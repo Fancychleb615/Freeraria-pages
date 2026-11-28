@@ -26,7 +26,11 @@
   settings.pvp = false; // always start with PvP off
 
   let inv = new Array(INV_SIZE).fill(null);
-  const equip = { head: null, chest: null, legs: null, acc1: null, acc2: null };
+  const ACC = ["acc1", "acc2", "acc3", "acc4", "acc5"];
+  const equip = { head: null, chest: null, legs: null, acc1: null, acc2: null, acc3: null, acc4: null, acc5: null };
+  const DAY_SECONDS = 600;               // one full day/night cycle = 10 minutes
+  let tod = 8 / 24;                      // time of day, 0..1 (0 = midnight)
+  let mobs = null, mobNetTimer = 0;
   let sel = 0, lastPlaceSlot = -1;
   let invDirty = true, craftTimer = 0, hudTimer = 0;
   let useCd = 0, mining = { x: -1, y: -1, layer: 0, dmg: 0, t: 0 };
@@ -37,13 +41,13 @@
   const toastSeen = {};
 
   const keys = {}, pressed = {};
-  const mouse = { x: 0, y: 0, left: false, right: false, leftPressed: false };
+  const mouse = { x: 0, y: 0, left: false, right: false, leftPressed: false, rightPressed: false };
 
   const player = {
     x: 0, y: 0, w: 12, h: 28, vx: 0, vy: 0, onGround: false, facing: 1, swing: null,
     name: "Player", color: PLAYER_COLORS[0], walk: 0, hurt: 0,
     hp: 100, maxHp: 100, dead: false, respawn: 0, lastHurt: -99, potionCd: 0,
-    climbing: false, canDouble: true
+    climbing: false, canDouble: true, iframes: 0, foodCd: 0
   };
 
   // ---------------------------------------------------------------- helpers
@@ -78,7 +82,7 @@
   const mouseWorld = () => ({ x: mouse.x / settings.zoom + cam.x, y: mouse.y / settings.zoom + cam.y });
   function inReach(tx, ty) {
     const cx = player.x + player.w / 2, cy = player.y + player.h / 2;
-    return Math.hypot((tx + 0.5) * TS - cx, (ty + 0.5) * TS - cy) <= REACH * TS;
+    return Math.hypot((tx + 0.5) * TS - cx, (ty + 0.5) * TS - cy) <= (REACH + (hasEffect("miner") ? 1.5 : 0)) * TS;
   }
   function seedFromText(text) {
     text = (text || "").trim();
@@ -87,6 +91,86 @@
     let h = 2166136261;
     for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
     return h | 0;
+  }
+
+  // ---------------------------------------------------------------- time of day
+  const hours = () => (tod * 24) % 24;
+  function daylight() {
+    const h = hours();
+    if (h >= 7 && h < 18) return 1;
+    if (h >= 20 || h < 5) return 0;
+    return h < 7 ? (h - 5) / 2 : 1 - (h - 18) / 2;
+  }
+  const isDay = () => { const h = hours(); return h >= 5.5 && h < 19.5; };
+  function clockText() {
+    const h = hours(), hh = Math.floor(h), mm = Math.floor((h - hh) * 60);
+    return (isDay() ? "\u2600 Day " : "\u263E Night ") + String(hh).padStart(2, "0") + ":" + String(mm).padStart(2, "0");
+  }
+  function skipTime(night) {
+    tod = night ? 20.5 / 24 : 7 / 24;
+    if (net && net.connected()) net.sendTime(tod);
+    toast(night ? "Skipped to night: slimes and eyes come out" : "Skipped to day");
+  }
+
+  // ---------------------------------------------------------------- mobs glue
+  const myActor = () => (net && net.connected() ? net.actorNr : 0);
+  const mobAuthority = () => !net || !net.connected() || net.isMaster();
+  const mobApi = {
+    world: () => world, isSolid: (x, y) => isSolid(x, y), getTile: (x, y) => getTile(x, y), getWall: (x, y) => getWall(x, y),
+    players: () => {
+      const out = [];
+      if (!player.dead) out.push(player);
+      for (const r of remotes.values()) if (!r.dead) out.push({ x: r.x, y: r.y, w: 12, h: 28 });
+      return out;
+    },
+    isAuthority: mobAuthority, isDay: () => isDay(), myActor
+  };
+  function hitMob(m, dmg, kx, ky) {
+    m.hurt = 0.2;
+    floatText(m.x + m.w / 2, m.y - 2, "-" + dmg, "#ffd060");
+    if (mobAuthority()) { const res = mobs.hit(m.id, dmg, kx, ky); if (res) mobDied(res, myActor()); }
+    else net.sendMobHit({ id: m.id, dmg, kx: Math.round(kx), ky: Math.round(ky) });
+  }
+  function mobDied(res, killer) {           // authority only
+    const msg = { id: res.id, t: res.type, x: res.x, y: res.y, k: killer, d: res.drops };
+    if (net && net.connected()) net.sendMobDie(msg);
+    onMobDie(msg);
+  }
+  function onMobDie(msg) {
+    mobs.remove(msg.id);
+    const col = { slime: "#5ccf5c", eye: "#c0303a", skeleton: "#ece6d4", bunny: "#f2ede4", bird: "#4a7ad8", sheep: "#f6f2ea" }[msg.t] || "#ccc";
+    for (let i = 0; i < 14; i++) particles.push({ x: msg.x, y: msg.y, vx: (Math.random() - 0.5) * 180, vy: -Math.random() * 180, life: 0.7, color: col });
+    if (msg.k === myActor() && msg.d && msg.d.length) {
+      msg.d.forEach(([id, n]) => give(id, n));
+      toast("+" + msg.d.map(([id, n]) => n + " " + ITEMS[id].name).join(", "));
+    }
+  }
+  function hitMobsInArc(sw) {
+    const it = sw.item, s = shoulder(player);
+    const dmg = sw.kind === "sword" ? it.dmg : Math.max(2, Math.round(it.power * 3));
+    const range = sw.kind === "sword" ? 38 : 28;
+    for (const m of [...mobs.all()]) {
+      const dx = m.x + m.w / 2 - s.x, dy = m.y + m.h / 2 - s.y;
+      if (Math.hypot(dx, dy) < range + Math.max(m.w, m.h) / 2 && dx * sw.facing > -8) hitMob(m, dmg, sw.facing * 140, -130);
+    }
+  }
+  function openChest(x, y) {
+    if (getTile(x, y) !== T.CHEST) return;
+    setTile(x, y, T.CHEST_OPEN);
+    if (net) net.sendTiles([[x, y, T.CHEST_OPEN, 0]]);
+    const loot = Items.chestLoot(WorldGen.chestRng(world.seed, x, y));
+    loot.forEach(([id, n]) => give(id, n));
+    toast("Chest: " + loot.map(([id, n]) => n + " " + ITEMS[id].name).join(", "));
+    burst(x, y, "#f2c230", 12);
+  }
+  function eat(slot) {
+    const it = ITEMS[inv[slot].id];
+    if (player.foodCd > 0) { toast("Still full: " + Math.ceil(player.foodCd) + "s", "foodcd"); return; }
+    if (player.hp >= player.maxHp) { toast("Already at full health", "fullhp"); return; }
+    player.hp = Math.min(player.maxHp, player.hp + it.heal);
+    player.foodCd = it.cooldown;
+    useOne(slot);
+    floatText(player.x + 6, player.y - 4, "+" + it.heal, "#6aff7a");
   }
 
   // ---------------------------------------------------------------- inventory
@@ -125,12 +209,14 @@
     for (const k of ["head", "chest", "legs"]) if (equip[k]) d += ITEMS[equip[k].id].def;
     const t = armorTiers();
     if (t[0] && t[0] === t[1] && t[1] === t[2]) d += 2; // full set bonus
+    if (hasEffect("shield")) d += 4;
     return d;
   }
   function armorTiers() { return ["head", "chest", "legs"].map((k) => equip[k] ? ITEMS[equip[k].id].tier : 0); }
-  const hasEffect = (e) => [equip.acc1, equip.acc2].some((s) => s && ITEMS[s.id].effect === e);
+  const hasEffect = (e) => ACC.some((k) => equip[k] && ITEMS[equip[k].id].effect === e);
+  const myAccs = () => ACC.map((k) => equip[k] && equip[k].id).filter(Boolean);
   function heldItem() { const s = inv[sel]; return s ? ITEMS[s.id] : null; }
-  function heldLight() { const it = heldItem(); return it && it.light ? it.light : 0; }
+  function heldLight() { const it = heldItem(); return Math.max(it && it.light ? it.light : 0, hasEffect("miner") ? 0.75 : 0); }
 
   function nearStations() {
     const out = {};
@@ -274,7 +360,8 @@
     toast("Test cabin built (" + changes.length + " edits)");
   }
   function testKit() {
-    [["ironOre", 30], ["goldOre", 40], ["ironBar", 40], ["goldBar", 60], ["wood", 120], ["stone", 120], ["mushroom", 12]].forEach(([id, n]) => give(id, n));
+    [["ironOre", 30], ["goldOre", 40], ["ironBar", 40], ["goldBar", 60], ["wood", 120], ["stone", 120], ["mushroom", 12],
+     ["gel", 20], ["lens", 4], ["bone", 12], ["feather", 10], ["wool", 8], ["meat", 6]].forEach(([id, n]) => give(id, n));
     toast("Test materials added. Craft near a workbench / furnace / anvil.");
   }
 
@@ -299,8 +386,9 @@
     const s = shoulder(player), m = mouseWorld();
     const aim = Math.atan2(m.y - s.y, m.x - s.x);
     player.facing = Math.cos(aim) >= 0 ? 1 : -1;
-    player.swing = { kind: it.kind, aim, facing: player.facing, t: 0, dur: it.speed, hit: false, item: it, icon: it.icon };
-    if (net) net.sendSwing({ k: it.kind, i: it.icon, a: +aim.toFixed(3), f: player.facing, d: it.speed });
+    const dur = it.speed * (hasEffect("miner") ? 0.8 : 1);
+    player.swing = { kind: it.kind, aim, facing: player.facing, t: 0, dur, hit: false, item: it, icon: it.icon };
+    if (net) net.sendSwing({ k: it.kind, i: it.icon, a: +aim.toFixed(3), f: player.facing, d: +dur.toFixed(3) });
   }
 
   function hitBlock(tx, ty, layer, power, hard, color) {
@@ -316,9 +404,11 @@
     const m = mouseWorld();
     const tx = Math.floor(m.x / TS), ty = Math.floor(m.y / TS);
     const it = sw.item;
+    hitMobsInArc(sw);
     if (sw.kind === "pickaxe") {
       const id = getTile(tx, ty);
       if (id === T.AIR || !inReach(tx, ty) || !inb(tx, ty)) return;
+      if (id === T.CHEST) { openChest(tx, ty); return; }
       const d = def(id);
       if (d.minTier && it.tier < d.minTier) { flashes.push({ x: tx, y: ty, t: 0.12 }); toast("You need a better pickaxe for " + d.name, "tier"); return; }
       if (hitBlock(tx, ty, 0, it.power, d.hard || 2, d.color)) {
@@ -352,11 +442,13 @@
 
   // ---------------------------------------------------------------- combat & health
   function applyDamage(dmg, kx, ky, by) {
-    if (player.dead) return;
+    if (player.dead || player.iframes > 0) return;
+    player.iframes = 0.5;
     const real = Math.max(1, Math.round(dmg - defense() * 0.5));
     player.hp -= real;
     player.hurt = 0.3; player.lastHurt = time;
-    player.vx = kx; player.vy = ky; player.onGround = false;
+    const kb = hasEffect("shield") ? 0.3 : 1;
+    player.vx = kx * kb; player.vy = ky * kb; player.onGround = false;
     floatText(player.x + 6, player.y - 4, "-" + real, "#ff6060");
     if (player.hp <= 0) die(by);
   }
@@ -412,7 +504,12 @@
             p.x += p.vx * dt / steps; p.y += p.vy * dt / steps;
             if (solidAt(p.x, p.y)) { p.stuck = true; p.life = 1.5; break; }
           }
-          if (p.mine && net) {
+          if (p.mine && p.life > 0) {
+            for (const m of [...mobs.all()]) {
+              if (overlap(p.x - 2, p.y - 2, 4, 4, m.x, m.y, m.w, m.h)) { hitMob(m, 11, Math.sign(p.vx) * 110, -80); p.life = 0; break; }
+            }
+          }
+          if (p.mine && net && p.life > 0) {
             for (const [actor, r] of remotes) {
               if (pvpAllowed(r) && overlap(p.x - 2, p.y - 2, 4, 4, r.x, r.y, 12, 28)) {
                 net.sendDamage({ t: actor, dmg: 11, kx: Math.sign(p.vx) * 160, ky: -120, by: player.name });
@@ -456,6 +553,10 @@
     const hurt = (ox, oy) => { const d = Math.hypot(ox - p.x, oy - p.y) / TS; return d < R + 1 ? Math.round(45 * (1 - d / (R + 1.5))) : 0; };
     const self = hurt(player.x + 6, player.y + 14);
     if (self > 0) applyDamage(self, Math.sign(player.x + 6 - p.x) * 300, -320, null);
+    for (const m of [...mobs.all()]) {
+      const d = hurt(m.x + m.w / 2, m.y + m.h / 2);
+      if (d > 0) hitMob(m, d, Math.sign(m.x + m.w / 2 - p.x) * 300, -300);
+    }
     if (net) for (const [actor, r] of remotes) {
       const d = hurt(r.x + 6, r.y + 14);
       if (d > 0 && pvpAllowed(r)) net.sendDamage({ t: actor, dmg: d, kx: Math.sign(r.x + 6 - p.x) * 300, ky: -320, by: player.name + "'s bomb" });
@@ -512,7 +613,7 @@
       player.vx *= 0.8;
       if (pressed.Space) { player.climbing = false; player.vy = -330; }
     } else {
-      if (jumpHeld && player.onGround) { player.vy = -370; player.onGround = false; }
+      if (jumpHeld && player.onGround) { player.vy = hasEffect("jump") ? -450 : -370; player.onGround = false; }
       else if (jumpEdge && !player.onGround && player.canDouble && hasEffect("doubleJump")) {
         player.vy = -340; player.canDouble = false;
         for (let i = 0; i < 10; i++) particles.push({ x: player.x + 6, y: player.y + 28, vx: (Math.random() - 0.5) * 120, vy: Math.random() * 40, life: 0.5, color: "#eaf4ff" });
@@ -565,7 +666,14 @@
       movePlayer(dt);
       handleUse(dt);
       if (time - player.lastHurt > 6 && player.hp < player.maxHp) player.hp = Math.min(player.maxHp, player.hp + 2 * dt);
+      if (hasEffect("regen") && player.hp < player.maxHp) {
+        player.hp = Math.min(player.maxHp, player.hp + 1.5 * dt);
+        if (Math.random() < dt * 3) particles.push({ x: player.x + Math.random() * 12, y: player.y + 20, vx: 0, vy: -30, life: 0.6, color: "#6aff7a", noGrav: true });
+      }
     }
+    tod = (tod + dt / DAY_SECONDS) % 1;
+    if (player.iframes > 0) player.iframes -= dt;
+    if (player.foodCd > 0) player.foodCd -= dt;
     if (player.potionCd > 0) player.potionCd -= dt;
     if (player.hurt > 0) player.hurt -= dt;
 
@@ -579,7 +687,8 @@
     if (mining.t > 2) mining = { x: -1, y: -1, layer: 0, dmg: 0, t: 0 };
 
     for (const r of remotes.values()) {
-      r.tx += r.vx * dt; r.ty += r.vy * dt * 0.5;
+      r.snapT = (r.snapT || 0) + dt;
+      if (r.snapT < 0.25) { r.tx += r.vx * dt; r.ty += r.vy * dt * 0.5; }
       const kk = Math.min(1, dt * 14);
       r.x += (r.tx - r.x) * kk; r.y += (r.ty - r.y) * kk;
       r.walk = Math.abs(r.vx) > 10 ? r.walk + dt * Math.abs(r.vx) / 12 : 0;
@@ -587,6 +696,22 @@
       if (r.hurt > 0) r.hurt -= dt;
     }
     updateProjectiles(dt);
+    if (mobs) {
+      mobs.update(dt);
+      if (!player.dead && player.iframes <= 0) {
+        for (const m of mobs.all()) {
+          const t = Mobs.TYPES[m.type];
+          if (t.dmg && overlap(player.x, player.y, player.w, player.h, m.x + 1, m.y + 1, m.w - 2, m.h - 2)) {
+            applyDamage(t.dmg, (player.x + 6 < m.x + m.w / 2 ? -1 : 1) * 230, -220, t.name);
+            break;
+          }
+        }
+      }
+      if (net && net.connected() && net.isMaster()) {
+        mobNetTimer -= dt;
+        if (mobNetTimer <= 0) { mobNetTimer = 0.1; net.sendMobs(mobs.snapshot()); }
+      }
+    }
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
       if (!p.noGrav) p.vy += 600 * dt;
@@ -604,7 +729,8 @@
           x: Math.round(player.x * 10) / 10, y: Math.round(player.y * 10) / 10,
           vx: Math.round(player.vx), vy: Math.round(player.vy), f: player.facing,
           h: h ? h.icon : "", lt: heldLight(), n: player.name, pvp: settings.pvp ? 1 : 0,
-          ar: armorTiers(), hp: Math.ceil(player.hp), dead: player.dead ? 1 : 0
+          ar: armorTiers(), hp: Math.ceil(player.hp), dead: player.dead ? 1 : 0, ac: myAccs(),
+          tod: net.isMaster() ? +tod.toFixed(4) : undefined
         });
       }
     }
@@ -626,10 +752,11 @@
     if (hudTimer <= 0) {
       hudTimer = 0.1;
       UI.setHP(player.hp, player.maxHp, defense());
+      UI.setClock(clockText(), !isDay());
       UI.setRoom(net && net.connected() ? net.roomName : null, net ? net.playerCount() : 1, net ? net.maxPlayers : 1);
     }
     for (const k in pressed) delete pressed[k];
-    mouse.leftPressed = false;
+    mouse.leftPressed = false; mouse.rightPressed = false;
   }
 
   function handleUse(dt) {
@@ -644,8 +771,10 @@
       else if (it.kind === "wall" && useCd <= 0) { if (tryPlaceWall(sel, tx, ty)) { useCd = 0.05; lastPlaceSlot = sel; } }
       else if (it.kind === "throw" && useCd <= 0) throwItem(sel);
       else if (it.kind === "potion" && mouse.leftPressed) drinkPotion(sel);
+      else if (it.kind === "food" && mouse.leftPressed) eat(sel);
       else if ((it.kind === "armor" || it.kind === "accessory") && mouse.leftPressed) quickEquip(sel);
     }
+    if (mouse.rightPressed && getTile(tx, ty) === T.CHEST && inReach(tx, ty)) { openChest(tx, ty); useCd = 0.2; }
     if (mouse.right && useCd <= 0) {
       let slot = it && (it.kind === "tile" || it.kind === "wall") ? sel : lastPlaceSlot;
       const ps = slot >= 0 ? inv[slot] : null;
@@ -658,8 +787,8 @@
     const s = inv[slot], it = ITEMS[s.id];
     let target = it.slot;
     if (it.kind === "accessory") {
-      if ([equip.acc1, equip.acc2].some((e) => e && e.id === s.id)) { toast("Already wearing that"); return; }
-      target = !equip.acc1 ? "acc1" : (!equip.acc2 ? "acc2" : "acc1");
+      if (ACC.some((k) => equip[k] && equip[k].id === s.id)) { toast("Already wearing that"); return; }
+      target = ACC.find((k) => !equip[k]) || "acc1";
     }
     inv[slot] = equip[target]; equip[target] = s;
     toast("Equipped " + it.name);
@@ -678,6 +807,27 @@
     ctx.fillStyle = "#1b1f4a"; ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = "#2f9e3a"; ctx.fillRect(0, bottom - 2, canvas.width, canvas.height);
     for (let x = off; x < canvas.width; x += w) ctx.drawImage(bg, Math.floor(x), bottom - h, w, h);
+    // day/night sky: tint, stars, sun and moon
+    const day = daylight();
+    if (day < 1) {
+      ctx.fillStyle = "rgba(6,8,32," + ((1 - day) * 0.6).toFixed(3) + ")";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "rgba(255,255,255," + (1 - day).toFixed(3) + ")";
+      for (let i = 0; i < 90; i++) {
+        const sx = ((i * 7919 % 1000) / 1000 * canvas.width - cam.x * 0.05 % canvas.width + canvas.width) % canvas.width;
+        const sy = (i * 104729 % 1000) / 1000 * canvas.height * 0.55;
+        ctx.fillRect(Math.round(sx), Math.round(sy), i % 7 === 0 ? 3 : 2, i % 7 === 0 ? 3 : 2);
+      }
+    }
+    const h24 = hours();
+    const arc = (start, len) => { const t = ((h24 - start + 24) % 24) / len; return t >= 0 && t <= 1 ? t : null; };
+    const tSun = arc(5, 15), tMoon = arc(19, 11);
+    const disc = (t, col, r) => {
+      const dx = canvas.width * (0.1 + 0.8 * t), dy = canvas.height * (0.42 - Math.sin(t * Math.PI) * 0.33);
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(Math.round(dx), Math.round(dy), r, 0, Math.PI * 2); ctx.fill();
+    };
+    if (tSun !== null) disc(tSun, "#fff3a0", 22);
+    if (tMoon !== null) { disc(tMoon, "#f2f2ff", 16); }
   }
 
   function drawArmor(x, y, tiers, f, legSwing) {
@@ -721,7 +871,8 @@
     ctx.fillStyle = hurt ? "#ff6060" : "#2d3550";
     ctx.fillRect(x + 2, y + 20, 3, 8 - Math.max(0, legSwing));
     ctx.fillRect(x + 7, y + 20, 3, 8 - Math.max(0, -legSwing));
-    ctx.fillStyle = "#3a2414";
+    const acc = p === player ? myAccs() : (p.ac || []);
+    ctx.fillStyle = acc.includes("swiftBoots") ? "#d0402a" : (acc.includes("springBoots") ? "#3fbf4a" : "#3a2414");
     ctx.fillRect(x + 2 + (f > 0 ? 0 : -1), y + 27 - Math.max(0, legSwing), 4, 1);
     ctx.fillRect(x + 7 + (f > 0 ? 0 : -1), y + 27 - Math.max(0, -legSwing), 4, 1);
     ctx.fillStyle = hurt ? "#ff8080" : p.color; ctx.fillRect(x + 2, y + 10, 8, 11);
@@ -729,6 +880,12 @@
     ctx.fillStyle = "#5a3a1e"; ctx.fillRect(x + 1, y, 10, 3); ctx.fillRect(f > 0 ? x + 1 : x + 9, y + 2, 2, 4);
     ctx.fillStyle = "#1a1a2a"; ctx.fillRect(f > 0 ? x + 7 : x + 4, y + 5, 1, 2);
     drawArmor(x, y, p === player ? armorTiers() : p.ar, f, legSwing);
+    if (acc.includes("shieldCharm")) {
+      const bx = f > 0 ? x - 2 : x + 10;
+      ctx.fillStyle = "#2f55a8"; ctx.fillRect(bx, y + 11, 4, 7);
+      ctx.fillStyle = "#f0c84a"; ctx.fillRect(bx + 1, y + 13, 2, 1); ctx.fillRect(bx + 1.5, y + 12, 1, 4);
+    }
+    if (acc.includes("minerCharm")) { ctx.fillStyle = "#fff2a0"; ctx.fillRect(f > 0 ? x + 8 : x + 2, y - 1, 2, 2); }
 
     const sx = x + p.w / 2, sy = y + 11;
     if (sw) {
@@ -835,6 +992,7 @@
       if (tiles[y * Wd + x] === T.LEAVES) ctx.drawImage(images.leaves, x * TS - 8, y * TS - 22, 32, 32);
 
     for (const r of remotes.values()) drawPlayer(r);
+    if (mobs) mobs.draw(ctx, images);
     drawPlayer(player);
     for (const p of projectiles) drawProjectile(p);
 
@@ -858,7 +1016,8 @@
       if (p.k === "bomb") sources.push({ x: p.x / TS, y: p.y / TS, s: 0.35 });
     }
     for (const l of lights) sources.push(l);
-    lightRes = Lighting.compute(world, vx0, vy0, vx1, vy1, sources);
+    if (mobs) for (const m of mobs.all()) { const L = Mobs.TYPES[m.type].light; if (L) sources.push({ x: (m.x + m.w / 2) / TS, y: (m.y + m.h / 2) / TS, s: L }); }
+    lightRes = Lighting.compute(world, vx0, vy0, vx1, vy1, sources, 0.45 + 0.55 * daylight());
     Lighting.draw(ctx, lightRes, TS);
 
     for (const f of flashes) {
@@ -935,7 +1094,8 @@
     for (const k in equip) equip[k] = null;
     Items.START_INVENTORY.forEach(([id, n]) => addItem(id, n));
     G.inv = inv;
-    sel = 0; player.hp = player.maxHp; player.dead = false;
+    sel = 0; player.hp = player.maxHp; player.dead = false; player.iframes = 0;
+    mobs = Mobs.create(mobApi, world.seed);
     spawnPlayer();
     running = true;
     UI.init(G);
@@ -953,7 +1113,7 @@
       localStorage.setItem("freeraria-settings", JSON.stringify({ zoom: settings.zoom, help: settings.help }));
       if (k === "pvp") { toast(v ? "PvP is ON. You can hurt (and be hurt by) other PvP players." : "PvP is OFF"); if (net) net.sendMsg(player.name + (v ? " turned PvP on" : " turned PvP off")); }
     },
-    testCabin, testKit
+    testCabin, testKit, skipTime
   };
 
   // ---------------------------------------------------------------- network glue
@@ -994,9 +1154,10 @@
       onState: (actor, d) => {
         if (!running) return;
         const r = remoteFor(actor);
-        r.tx = d.x; r.ty = d.y; r.vx = d.vx || 0; r.vy = d.vy || 0; r.facing = d.f || 1;
+        r.tx = d.x; r.ty = d.y; r.snapT = 0; r.vx = d.vx || 0; r.vy = d.vy || 0; r.facing = d.f || 1;
         r.held = d.h || ""; r.lt = d.lt || 0; r.pvp = !!d.pvp; r.ar = d.ar || [0, 0, 0];
-        r.hp = d.hp === undefined ? 100 : d.hp; r.dead = !!d.dead;
+        r.hp = d.hp === undefined ? 100 : d.hp; r.dead = !!d.dead; r.ac = d.ac || [];
+        if (d.tod !== undefined && actor === net.masterActor()) tod = d.tod;
         if (d.n) r.name = String(d.n).slice(0, 14);
         if (r.fresh) { r.x = r.tx; r.y = r.ty; r.fresh = false; }
       },
@@ -1018,6 +1179,10 @@
       },
       onProj: (actor, p) => spawnProj({ k: p.k, x: p.x, y: p.y, vx: p.vx, vy: p.vy }, false),
       onMsg: (text) => toast(text),
+      onMobs: (list) => { if (mobs && !net.isMaster()) mobs.applySnapshot(list); },
+      onMobHit: (h, actor) => { if (!mobs || !net.isMaster()) return; const res = mobs.hit(h.id, h.dmg, h.kx, h.ky); if (res) mobDied(res, actor); },
+      onMobDie: (msg) => { if (mobs) onMobDie(msg); },
+      onTime: (t) => { tod = t; toast(isDay() ? "Time skipped to day" : "Time skipped to night"); },
       onPeerJoin: () => toast("A player is joining..."),
       onPeerLeave: (actor) => { const r = remotes.get(actor); toast((r ? r.name : "A player") + " left the room"); remotes.delete(actor); },
       onDisconnect: () => { if (running) toast("Disconnected from Photon. You can keep playing offline."); else setButtons(true); }
@@ -1054,7 +1219,7 @@
     mouse.x = e.clientX; mouse.y = e.clientY;
     if (UI.isSettingsOpen()) UI.setSettings(false);
     if (e.button === 0) { mouse.left = true; mouse.leftPressed = true; }
-    if (e.button === 2) mouse.right = true;
+    if (e.button === 2) { mouse.right = true; mouse.rightPressed = true; }
   });
   window.addEventListener("mouseup", (e) => { if (e.button === 0) mouse.left = false; if (e.button === 2) mouse.right = false; });
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -1095,6 +1260,7 @@
     get inv() { return inv; }, get sel() { return sel; }, set sel(v) { sel = v; changed(); },
     get net() { return net; }, get images() { return images; }, projectiles,
     give, count, craft: (id) => craft(RECIPES.find((r) => r.out === id)), nearStations, defense,
+    get mobs() { return mobs; }, get tod() { return tod; }, set tod(v) { tod = v; }, isDay: () => isDay(), openChest: (x, y) => openChest(x, y),
     step(frames) { for (let i = 0; i < (frames || 1); i++) update(1 / 60); render(); }
   };
 })();

@@ -2,7 +2,8 @@
 // The game passes in a `G` object with its inventory state and callbacks.
 (function () {
   const $ = (id) => document.getElementById(id);
-  const EQUIP_SLOTS = [["head", "Helmet"], ["chest", "Chest"], ["legs", "Legs"], ["acc1", "Accessory"], ["acc2", "Accessory"]];
+  const EQUIP_SLOTS = [["head", "Helmet"], ["chest", "Chest"], ["legs", "Legs"], ["acc1", "Acc 1"], ["acc2", "Acc 2"], ["acc3", "Acc 3"], ["acc4", "Acc 4"], ["acc5", "Acc 5"]];
+  const ACC = ["acc1", "acc2", "acc3", "acc4", "acc5"];
   let G = null;
   let held = null;          // item stack picked up with the mouse { id, n }
   let heldFrom = null;      // where it came from, to put it back
@@ -143,9 +144,8 @@
 
   function fitsEquip(slot, stack) {
     const it = Items.ITEMS[stack.id];
-    if (slot === "acc1" || slot === "acc2") {
-      const other = slot === "acc1" ? G.equip.acc2 : G.equip.acc1;
-      return it.kind === "accessory" && !(other && other.id === stack.id);
+    if (ACC.includes(slot)) {
+      return it.kind === "accessory" && !ACC.some((k) => k !== slot && G.equip[k] && G.equip[k].id === stack.id);
     }
     return it.kind === "armor" && it.slot === slot;
   }
@@ -198,6 +198,12 @@
     $("roomPlayers").textContent = players + "/" + max;
   }
 
+  function setClock(text, night) {
+    const el = $("clock");
+    el.textContent = text;
+    el.classList.toggle("night", night);
+  }
+
   function setHP(hp, max, def) {
     $("hpFill").style.width = Math.max(0, hp / max * 100) + "%";
     $("hpText").textContent = "HP " + Math.max(0, Math.ceil(hp)) + "/" + max + (def ? "   DEF " + def : "");
@@ -215,6 +221,8 @@
     $("showHelp").onchange = (e) => G.setSetting("help", e.target.checked);
     $("btnTestCabin").onclick = () => { G.testCabin(); setSettings(false); };
     $("btnTestKit").onclick = () => { G.testKit(); };
+    $("btnNight").onclick = () => { G.skipTime(true); };
+    $("btnDay").onclick = () => { G.skipTime(false); };
     $("roomChip").onclick = () => {
       const el = $("roomName");
       const range = document.createRange(); range.selectNodeContents(el);
@@ -232,7 +240,7 @@
   }
 
   window.UI = {
-    init, refresh, toggleInventory, setSettings, setRoom, setHP,
+    init, refresh, toggleInventory, setSettings, setRoom, setHP, setClock,
     isInvOpen: () => invOpen, isSettingsOpen: () => setOpen,
     renderCrafting: () => { if (invOpen) renderCrafting(); }
   };

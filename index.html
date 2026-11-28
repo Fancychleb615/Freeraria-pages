@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Freeraria – test build</title>
-  <link rel="stylesheet" href="./style.css?v=5">
+  <link rel="stylesheet" href="./style.css?v=6">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -20,6 +20,7 @@
         Room <span id="roomName"></span> <span class="copy">⧉ copy</span>
         <div class="players">Players <span id="roomPlayers"></span></div>
       </div>
+      <div id="clock">Day 08:00</div>
       <div id="hpBar"><div id="hpFill"></div><span id="hpText"></span></div>
       <div class="hudButtons">
         <button id="btnInventory" title="Inventory & crafting (E)">Inventory [E]</button>
@@ -51,7 +52,8 @@
     <label class="small"><input type="checkbox" id="showHelp"> show controls at the bottom</label>
     <h3>Testing</h3>
     <button id="btnTestCabin">Build a test cabin next to me</button>
-    <button id="btnTestKit">Give test materials (ores, bars, wood, stone)</button>
+    <button id="btnTestKit">Give test materials (ores, bars, wood, stone, mob drops)</button>
+    <div class="row"><button id="btnNight">Skip to night</button><button id="btnDay">Skip to day</button></div>
     <button id="closeSettings" class="close">Close</button>
   </div>
 
@@ -96,14 +98,15 @@
   </script>
 
   <!-- bump ?v= on every update so browsers fetch the new files -->
-  <script src="./config.js?v=5"></script>
-  <script src="./items.js?v=5"></script>
-  <script src="./sprites.js?v=5"></script>
-  <script src="./assets.js?v=5"></script>
-  <script src="./worldGen.js?v=5"></script>
-  <script src="./lighting.js?v=5"></script>
-  <script src="./network.js?v=5"></script>
-  <script src="./ui.js?v=5"></script>
-  <script src="./game.js?v=5"></script>
+  <script src="./config.js?v=6"></script>
+  <script src="./items.js?v=6"></script>
+  <script src="./sprites.js?v=6"></script>
+  <script src="./assets.js?v=6"></script>
+  <script src="./worldGen.js?v=6"></script>
+  <script src="./lighting.js?v=6"></script>
+  <script src="./mobs.js?v=6"></script>
+  <script src="./network.js?v=6"></script>
+  <script src="./ui.js?v=6"></script>
+  <script src="./game.js?v=6"></script>
 </body>
 </html>

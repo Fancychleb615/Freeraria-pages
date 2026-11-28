@@ -9,8 +9,12 @@
 //   6 REQ_WORLD  new player asks the Master Client for the world
 //   7 PROJ       thrown item { k: "bomb" | "knife" | "glowstick", x, y, vx, vy }
 //   8 MSG        chat-style notice { text }
+//   9 MOBS       Master Client -> all: mob snapshot { m: [[id, type, x, y, vx, vy, hp, facing, onGround], ...] }
+//  10 MOB_HIT    player -> Master Client: { id, dmg, kx, ky }
+//  11 MOB_DIE    Master Client -> all: { id, t: type, x, y, k: killer actor, d: [[item, n], ...] } (killer gets the drops)
+//  12 TIME       time of day { tod } (Settings > skip to day/night)
 (function () {
-  const EV = { STATE: 1, TILES: 2, WORLD: 3, SWING: 4, DAMAGE: 5, REQ_WORLD: 6, PROJ: 7, MSG: 8 };
+  const EV = { STATE: 1, TILES: 2, WORLD: 3, SWING: 4, DAMAGE: 5, REQ_WORLD: 6, PROJ: 7, MSG: 8, MOBS: 9, MOB_HIT: 10, MOB_DIE: 11, TIME: 12 };
 
   function isConfigured() {
     const id = window.PHOTON_CONFIG && window.PHOTON_CONFIG.APP_ID;
@@ -37,6 +41,7 @@
       lbc,
       roomName: "",
       get actorNr() { return lbc.myActor() ? lbc.myActor().actorNr : 0; },
+      masterActor() { return lbc.isJoinedToRoom() ? lbc.myRoomMasterActorNr() : 0; },
       isMaster() { return lbc.isJoinedToRoom() && lbc.myRoomMasterActorNr() === lbc.myActor().actorNr; },
       playerCount() { return lbc.isJoinedToRoom() ? lbc.myRoomActorCount() : 0; },
       maxPlayers: cfg.MAX_PLAYERS || 5,
@@ -57,6 +62,10 @@
       sendDamage(d) { net.send(EV.DAMAGE, d, d.t); },
       sendProj(p) { net.send(EV.PROJ, p); },
       sendMsg(text) { net.send(EV.MSG, { text }); },
+      sendMobs(m) { net.send(EV.MOBS, { m }); },
+      sendMobHit(h) { net.send(EV.MOB_HIT, h, lbc.myRoomMasterActorNr()); },
+      sendMobDie(d) { net.send(EV.MOB_DIE, d); },
+      sendTime(tod) { net.send(EV.TIME, { tod }); },
       leave() { try { lbc.disconnect(); } catch (e) { /* ignore */ } }
     };
 
@@ -127,6 +136,10 @@
         case EV.DAMAGE: handlers.onDamage(content, actorNr); break;
         case EV.PROJ: handlers.onProj(actorNr, content); break;
         case EV.MSG: handlers.onMsg(content.text, actorNr); break;
+        case EV.MOBS: handlers.onMobs(content.m || [], actorNr); break;
+        case EV.MOB_HIT: handlers.onMobHit(content, actorNr); break;
+        case EV.MOB_DIE: handlers.onMobDie(content, actorNr); break;
+        case EV.TIME: handlers.onTime(content.tod, actorNr); break;
         case EV.REQ_WORLD:
           if (net.isMaster()) net.send(EV.WORLD, handlers.getWorldForSync(), actorNr);
           break;
