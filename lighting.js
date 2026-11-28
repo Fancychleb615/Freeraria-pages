@@ -20,7 +20,9 @@
   const og = overlay.getContext("2d");
 
   // x0..y1: visible tile rect. sources: [{x, y, s}] in tile units.
-  function compute(world, x0, y0, x1, y1, sources) {
+  // sun: strength of daylight (1 at noon, lower at night = moonlight).
+  function compute(world, x0, y0, x1, y1, sources, sunLevel) {
+    if (sunLevel === undefined) sunLevel = 1;
     tables();
     const { W, H, tiles, walls } = world;
     const rx0 = Math.max(0, x0 - MARGIN), ry0 = Math.max(0, y0 - MARGIN);
@@ -36,7 +38,7 @@
         if (y >= ry0) {
           const i = (y - ry0) * w + (x - rx0);
           fade[i] = opaque[t] ? SOLID_FADE : AIR_FADE;
-          if (sun && !opaque[t] && !walls[k]) L[i] = 1;
+          if (sun && !opaque[t] && !walls[k]) L[i] = sunLevel;
           if (emit[t] > L[i]) L[i] = emit[t];
         }
         if (opaque[t] || walls[k]) sun = false;

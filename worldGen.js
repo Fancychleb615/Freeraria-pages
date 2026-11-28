@@ -101,6 +101,52 @@
     api.set(x0 + 9, y0 + 5, T.ANVIL);
   }
 
+  // Mineshaft: a timber-framed corridor with torches, chests, skeleton spawn points
+  // and 1-2 rope shafts down to small side rooms. fy = floor row the corridor stands on.
+  function buildMineshaft(api, rng, x0, fy, len, chests, spawners) {
+    const ceil = fy - 3;
+    for (let x = x0; x <= x0 + len; x++) {
+      for (let y = fy - 2; y <= fy; y++) { api.set(x, y, T.AIR); api.setWall(x, y, WL.WOOD); }
+      api.setWall(x, ceil, WL.WOOD);
+      if (!Items.TILES[api.get(x, ceil)] || !Items.TILES[api.get(x, ceil)].solid) api.set(x, ceil, T.STONE);
+      api.set(x, fy + 1, T.PLANK);
+    }
+    // closed ends
+    for (let y = fy - 2; y <= fy; y++) { api.set(x0 - 1, y, T.STONE_BRICK); api.set(x0 + len + 1, y, T.STONE_BRICK); }
+    // timber frames + torches
+    for (let x = x0 + 2; x <= x0 + len - 1; x += 6) {
+      for (let y = fy - 2; y <= fy; y++) api.set(x, y, T.BEAM);
+      for (let bx = x - 1; bx <= x + 1; bx++) api.set(bx, ceil, T.PLANK);
+    }
+    for (let x = x0 + 5; x <= x0 + len - 1; x += 12) api.set(x, fy - 2, T.TORCH);
+    // chests and skeleton spawn points along the corridor
+    for (let x = x0 + 8 + Math.floor(rng() * 6); x < x0 + len - 2; x += 16 + Math.floor(rng() * 10)) {
+      if (api.get(x, fy) === T.AIR) { api.set(x, fy, T.CHEST); chests.push([x, fy]); }
+    }
+    for (let x = x0 + 6; x < x0 + len; x += 14) spawners.push([x, fy]);
+    // side shafts with rope down to a small room
+    const branches = 1 + Math.floor(rng() * 2);
+    for (let b = 0; b < branches; b++) {
+      const bx = x0 + 6 + Math.floor(rng() * (len - 12));
+      if (api.get(bx, fy) !== T.AIR) continue;
+      const depth = 8 + Math.floor(rng() * 5);
+      const ry = fy + depth;                       // room floor row
+      for (let y = fy + 1; y < ry - 3; y++) { api.set(bx, y, T.ROPE); api.setWall(bx, y, WL.WOOD); }
+      for (let x = bx - 3; x <= bx + 4; x++) {
+        for (let y = ry - 3; y <= ry; y++) { api.set(x, y, T.AIR); api.setWall(x, y, WL.PLANK); }
+        api.set(x, ry + 1, T.PLANK);
+        api.set(x, ry - 4, x === bx ? T.AIR : T.PLANK);
+      }
+      api.set(bx, ry - 3, T.ROPE); api.set(bx, ry - 4, T.ROPE);
+      api.set(bx - 3, ry - 2, T.TORCH);
+      api.set(bx + 4, ry, T.CHEST); chests.push([bx + 4, ry]);
+      spawners.push([bx + 1, ry]);
+    }
+  }
+
+  // Deterministic random stream for a chest at (x, y): same loot for every player.
+  function chestRng(seed, x, y) { return mulberry32(Math.floor(hash2(x, y, seed ^ 0x51ed27) * 4294967296)); }
+
   // ---- Generation ----
   function generate(seed) {
     seed = seed | 0;
@@ -188,30 +234,33 @@
       }
     }
 
-    // 7) structures: a starter cabin next to spawn, more cabins, underground shrines
-    const cabins = [spawnX + 9];
-    for (let tries = 0; cabins.length < 4 && tries < 40; tries++) {
-      const x = 20 + Math.floor(rng() * (W - 50));
-      if (cabins.every((c) => Math.abs(c - x) > 40)) cabins.push(x);
-    }
-    const flatGround = (x0) => {
-      let g = 0; for (let x = x0; x <= x0 + 9; x++) g = Math.max(g, surface[x]);
-      return g;
-    };
-    for (const x0 of cabins) {
-      const gy = flatGround(x0);
-      buildCabin(api, x0, gy);
-      for (let x = x0 - 1; x <= x0 + 10; x++) surface[x] = gy;
-    }
-    for (let i = 0; i < 4; i++) {
+    // 7) structures: ONE starter house next to spawn, underground shrines and mineshafts
+    const x0 = spawnX + 9;
+    let gy = 0; for (let x = x0; x <= x0 + 9; x++) gy = Math.max(gy, surface[x]);
+    buildCabin(api, x0, gy);
+    for (let x = x0 - 1; x <= x0 + 10; x++) surface[x] = gy;
+
+    for (let i = 0; i < 3; i++) {
       const cx = 30 + Math.floor(rng() * (W - 60));
       if (Math.abs(cx - spawnX) < 10) continue;
-      const cy = surface[cx] + 40 + Math.floor(rng() * 55);
+      const cy = surface[cx] + 45 + Math.floor(rng() * 50);
       if (cy < H - 12) buildShrine(api, cx, cy);
     }
 
-    return { W, H, seed, tiles, walls, surface, spawnX };
+    const chests = [], spawners = [];
+    const shafts = [];
+    for (let tries = 0; shafts.length < 3 && tries < 30; tries++) {
+      const len = 40 + Math.floor(rng() * 30);
+      const sx = 10 + Math.floor(rng() * (W - len - 20));
+      if (shafts.some((m) => Math.abs(m - sx) < 70)) continue;
+      const fy = Math.max(...Array.from({ length: len }, (_, i) => surface[sx + i])) + 32 + Math.floor(rng() * 40);
+      if (fy > H - 22) continue;
+      buildMineshaft(api, rng, sx, fy, len, chests, spawners);
+      shafts.push(sx);
+    }
+
+    return { W, H, seed, tiles, walls, surface, spawnX, chests, spawners, mineshafts: shafts };
   }
 
-  window.WorldGen = { W, H, T, generate, buildCabin, buildShrine, mulberry32 };
+  window.WorldGen = { W, H, T, generate, buildCabin, buildShrine, buildMineshaft, chestRng, mulberry32 };
 })();

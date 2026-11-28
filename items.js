@@ -4,7 +4,8 @@
   const T = {
     AIR: 0, GRASS: 1, DIRT: 2, STONE: 3, WOOD: 4, LEAVES: 5, DOOR_BOTTOM: 6, DOOR_TOP: 7,
     IRON_ORE: 8, GOLD_ORE: 9, PLANK: 10, STONE_BRICK: 11, PLATFORM: 12, ROPE: 13,
-    TORCH: 14, MUSHROOM: 15, WORKBENCH: 16, FURNACE: 17, ANVIL: 18
+    TORCH: 14, MUSHROOM: 15, WORKBENCH: 16, FURNACE: 17, ANVIL: 18,
+    CHEST: 19, CHEST_OPEN: 20, BEAM: 21
   };
 
   // solid: blocks movement · opaque: blocks light and hides the wall behind it
@@ -27,7 +28,10 @@
     [T.MUSHROOM]:    { name: "Mushroom",                          hard: 0.5, drop: "mushroom",   tex: "mushroom",   color: "#d8443a", ground: 1 },
     [T.WORKBENCH]:   { name: "Workbench",                         hard: 2,   drop: "workbench",  tex: "workbench",  color: "#a8743f", ground: 1, station: "workbench" },
     [T.FURNACE]:     { name: "Furnace",      light: 0.6,          hard: 3,   drop: "furnace",    tex: "furnace",    color: "#8d8d96", ground: 1, station: "furnace" },
-    [T.ANVIL]:       { name: "Anvil",                             hard: 3,   drop: "anvil",      tex: "anvil",      color: "#555b66", ground: 1, station: "anvil" }
+    [T.ANVIL]:       { name: "Anvil",                             hard: 3,   drop: "anvil",      tex: "anvil",      color: "#555b66", ground: 1, station: "anvil" },
+    [T.CHEST]:       { name: "Chest",                             hard: 2,   drop: null,         tex: "chest",      color: "#a8743f", ground: 1, chest: 1 },
+    [T.CHEST_OPEN]:  { name: "Open Chest",                        hard: 2,   drop: "plank",      tex: "chestOpen",  color: "#a8743f", ground: 1 },
+    [T.BEAM]:        { name: "Timber Beam",                       hard: 2,   drop: "wood",       tex: "beam",       color: "#8a5a2b" }
   };
 
   // ---- Background walls ----
@@ -86,12 +90,22 @@
     goldLegs:   { name: "Gold Leggings",   icon: "goldLegs",   kind: "armor", slot: "legs",  def: 3, tier: 2 },
 
     healPotion: { name: "Healing Potion", icon: "healPotion", kind: "potion", heal: 60, cooldown: 20 },
+    meat:       { name: "Raw Meat",       icon: "meat",       kind: "food", heal: 20, cooldown: 6 },
+    feather:    { name: "Feather",  icon: "feather", kind: "material" },
+    wool:       { name: "Wool",     icon: "wool",    kind: "material" },
+    gel:        { name: "Gel",      icon: "gel",     kind: "material" },
+    lens:       { name: "Lens",     icon: "lens",    kind: "material" },
+    bone:       { name: "Bone",     icon: "bone",    kind: "material" },
     bomb:       { name: "Bomb",           icon: "bomb",       kind: "throw", proj: "bomb",      cooldown: 0.6 },
     knife:      { name: "Throwing Knife", icon: "knife",      kind: "throw", proj: "knife",     cooldown: 0.28 },
     glowstick:  { name: "Glowstick",      icon: "glowstick",  kind: "throw", proj: "glowstick", cooldown: 0.4 },
     lantern:    { name: "Lantern",        icon: "lantern",    kind: "light", light: 1.35 },
     cloudCharm: { name: "Cloud Charm",    icon: "cloudCharm", kind: "accessory", effect: "doubleJump" },
-    swiftBoots: { name: "Swift Boots",    icon: "swiftBoots", kind: "accessory", effect: "speed" }
+    swiftBoots: { name: "Swift Boots",    icon: "swiftBoots", kind: "accessory", effect: "speed" },
+    springBoots:{ name: "Spring Boots",   icon: "springBoots",kind: "accessory", effect: "jump" },
+    regenBand:  { name: "Regen Band",     icon: "regenBand",  kind: "accessory", effect: "regen" },
+    minerCharm: { name: "Miner's Charm",  icon: "minerCharm", kind: "accessory", effect: "miner" },
+    shieldCharm:{ name: "Guardian Shield",icon: "shieldCharm",kind: "accessory", effect: "shield" }
   };
   for (const [id, it] of Object.entries(ITEMS)) {
     it.id = id;
@@ -114,6 +128,11 @@
     if (it.kind === "light") lines.push("Lights your surroundings while held");
     if (it.effect === "doubleJump") lines.push("Accessory: jump again in mid-air");
     if (it.effect === "speed") lines.push("Accessory: +35% run speed");
+    if (it.effect === "jump") lines.push("Accessory: jump about 50% higher");
+    if (it.effect === "regen") lines.push("Accessory: regenerate 1.5 HP per second");
+    if (it.effect === "miner") lines.push("Accessory: mine/swing 25% faster, +1.5 tiles reach, small light");
+    if (it.effect === "shield") lines.push("Accessory: +4 defense, much less knockback");
+    if (it.kind === "food") lines.push("Eat: heals " + it.heal + " HP · " + it.cooldown + "s cooldown");
     if (it.light && it.kind === "tile") lines.push("Lights your surroundings while held");
     return lines;
   }
@@ -122,6 +141,7 @@
   const R = (out, n, ing, station) => ({ out, n, ing, station: station || null });
   const RECIPES = [
     R("torch", 4, [["wood", 1]]),
+    R("torch", 8, [["wood", 1], ["gel", 1]]),
     R("plank", 2, [["wood", 1]]),
     R("workbench", 1, [["wood", 10]]),
     R("platform", 2, [["wood", 1]], "workbench"),
@@ -157,10 +177,30 @@
     R("goldHelmet", 1, [["goldBar", 12]], "anvil"),
     R("goldChest", 1, [["goldBar", 18]], "anvil"),
     R("goldLegs", 1, [["goldBar", 14]], "anvil"),
-    R("cloudCharm", 1, [["goldBar", 8], ["mushroom", 5]], "anvil")
+    R("cloudCharm", 1, [["goldBar", 6], ["feather", 8]], "anvil"),
+    R("springBoots", 1, [["ironBar", 4], ["wool", 6], ["gel", 10]], "anvil"),
+    R("regenBand", 1, [["goldBar", 3], ["mushroom", 6], ["meat", 3]], "anvil"),
+    R("minerCharm", 1, [["ironBar", 6], ["lens", 2], ["torch", 5]], "anvil"),
+    R("shieldCharm", 1, [["ironBar", 10], ["bone", 8]], "anvil")
   ];
+
+  // Chest loot: rolled from the world seed + chest position, so everyone gets the same chest.
+  const ACCESSORIES = ["swiftBoots", "cloudCharm", "springBoots", "regenBand", "minerCharm", "shieldCharm"];
+  function chestLoot(rng) {
+    const out = [["torch", 5 + Math.floor(rng() * 8)]];
+    const pool = [["ironBar", 3, 8], ["goldBar", 2, 6], ["healPotion", 1, 3], ["bomb", 2, 5], ["knife", 10, 20],
+                  ["glowstick", 4, 8], ["rope", 10, 20], ["meat", 2, 4], ["ironOre", 6, 14], ["goldOre", 5, 10]];
+    const picks = 2 + Math.floor(rng() * 2);
+    for (let i = 0; i < picks; i++) {
+      const [id, a, b] = pool[Math.floor(rng() * pool.length)];
+      out.push([id, a + Math.floor(rng() * (b - a + 1))]);
+    }
+    if (rng() < 0.45) out.push([ACCESSORIES[Math.floor(rng() * ACCESSORIES.length)], 1]);
+    if (rng() < 0.15) out.push([rng() < 0.5 ? "ironPick" : "ironSword", 1]);
+    return out;
+  }
 
   const START_INVENTORY = [["woodPick", 1], ["woodSword", 1], ["woodHammer", 1], ["torch", 15]];
 
-  window.Items = { T, TILES, W, WALLS, ITEMS, RECIPES, START_INVENTORY, describe };
+  window.Items = { T, TILES, W, WALLS, ITEMS, RECIPES, START_INVENTORY, ACCESSORIES, chestLoot, describe };
 })();
