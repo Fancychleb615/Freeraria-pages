@@ -4,15 +4,64 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Freeraria – test build</title>
-  <link rel="stylesheet" href="./style.css?v=3">
+  <link rel="stylesheet" href="./style.css?v=5">
 </head>
 <body>
   <canvas id="game"></canvas>
 
+  <!-- in-game HUD -->
+  <div id="hud" class="hidden">
+    <div id="hotbarWrap">
+      <div id="heldName"></div>
+      <div id="hotbar"></div>
+    </div>
+    <div id="topRight">
+      <div id="roomChip" title="Click to copy the room code">
+        Room <span id="roomName"></span> <span class="copy">⧉ copy</span>
+        <div class="players">Players <span id="roomPlayers"></span></div>
+      </div>
+      <div id="hpBar"><div id="hpFill"></div><span id="hpText"></span></div>
+      <div class="hudButtons">
+        <button id="btnInventory" title="Inventory & crafting (E)">Inventory [E]</button>
+        <button id="btnSettings" title="Settings (Esc)">⚙ Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="invPanel" class="hidden">
+    <div class="invLeft">
+      <h3>Inventory <span class="muted">(top row = hotbar · click to pick up / place)</span></h3>
+      <div id="invGrid"></div>
+      <h3>Equipment</h3>
+      <div id="equip"></div>
+    </div>
+    <div class="invRight">
+      <h3>Crafting</h3>
+      <div id="stations"></div>
+      <label class="small"><input type="checkbox" id="onlyCraftable"> only show what I can craft · shift-click = craft 5</label>
+      <div id="recipes"></div>
+    </div>
+  </div>
+
+  <div id="settingsPanel" class="hidden">
+    <h3>Settings</h3>
+    <button id="pvpToggle">PvP: OFF</button>
+    <p class="small muted">PvP only hurts players who also have it on. Your name shows red while it's on.</p>
+    <label>Zoom <input type="range" id="zoomRange" min="1" max="6" step="1"></label>
+    <label class="small"><input type="checkbox" id="showHelp"> show controls at the bottom</label>
+    <h3>Testing</h3>
+    <button id="btnTestCabin">Build a test cabin next to me</button>
+    <button id="btnTestKit">Give test materials (ores, bars, wood, stone)</button>
+    <button id="closeSettings" class="close">Close</button>
+  </div>
+
+  <div id="tooltip"></div>
+  <img id="cursorItem" alt="">
+
   <div id="overlay">
     <div class="panel">
       <h1>Freeraria</h1>
-      <p class="sub">test build · 2-player prototype</p>
+      <p class="sub">test build · up to 5 players</p>
 
       <label>Your name <input id="nameInput" maxlength="14" placeholder="Player"></label>
       <label>World seed <input id="seedInput" placeholder="random (host / solo only)"></label>
@@ -24,7 +73,7 @@
         <button id="btnSolo" class="solo">Solo Offline Test</button>
       </div>
       <p id="status"></p>
-      <p class="hint">A/D move · W/Space jump · 1–8 or wheel to pick · left-click use · right-click place · +/- zoom · R respawn</p>
+      <p class="hint">A/D move · W/Space jump · S drop through platforms · W/S climb rope · 1–0 or wheel pick · left-click use · right-click place · E inventory & crafting · H heal · Esc settings</p>
     </div>
   </div>
 
@@ -46,10 +95,15 @@
     }
   </script>
 
-  <script src="./config.js?v=3"></script>
-  <script src="./assets.js?v=3"></script>
-  <script src="./worldGen.js?v=3"></script>
-  <script src="./network.js?v=3"></script>
-  <script src="./game.js?v=3"></script>
+  <!-- bump ?v= on every update so browsers fetch the new files -->
+  <script src="./config.js?v=5"></script>
+  <script src="./items.js?v=5"></script>
+  <script src="./sprites.js?v=5"></script>
+  <script src="./assets.js?v=5"></script>
+  <script src="./worldGen.js?v=5"></script>
+  <script src="./lighting.js?v=5"></script>
+  <script src="./network.js?v=5"></script>
+  <script src="./ui.js?v=5"></script>
+  <script src="./game.js?v=5"></script>
 </body>
 </html>

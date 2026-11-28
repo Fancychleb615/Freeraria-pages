@@ -93,3 +93,110 @@ button.solo { grid-column: 1 / -1; background: #4f9a33; border-bottom-color: #2f
 
 #status { min-height: 18px; margin: 12px 0 4px; font-size: 13px; color: #ffd36b; }
 .hint { margin: 8px 0 0; font-size: 11px; color: #7f8aa8; line-height: 1.5; }
+
+/* ---------- in-game HUD ---------- */
+.hidden { display: none !important; }
+.muted { color: #8a94b4; font-weight: normal; }
+.small { font-size: 11px; }
+
+#hud { position: fixed; inset: 0; pointer-events: none; }
+#hud > * { pointer-events: auto; }
+
+#hotbarWrap { position: fixed; top: 8px; left: 10px; }
+#heldName { height: 16px; font-size: 13px; font-weight: bold; text-shadow: 1px 1px 0 #000; }
+#hotbar { display: flex; gap: 4px; }
+
+.slot {
+  position: relative;
+  width: 44px; height: 44px;
+  box-sizing: border-box;
+  background: rgba(55, 68, 125, 0.85);
+  border: 2px solid #26305e;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer;
+  user-select: none;
+}
+.slot:hover { border-color: #8fa4ff; }
+.slot.sel { border-color: #ffd85a; background: rgba(80, 92, 160, 0.95); }
+.slot img { width: 32px; height: 32px; image-rendering: pixelated; pointer-events: none; }
+.slot .num { position: absolute; top: 1px; left: 3px; font-size: 10px; color: #dfe5ff; }
+.slot .count { position: absolute; bottom: 1px; right: 3px; font-size: 11px; font-weight: bold; text-shadow: 1px 1px 0 #000; }
+
+#topRight { position: fixed; top: 8px; right: 10px; width: 240px; display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+#roomChip {
+  display: none;
+  padding: 6px 8px;
+  background: rgba(20, 26, 50, 0.85);
+  border: 2px solid #4a5a86;
+  font-size: 13px;
+  cursor: pointer;
+}
+#roomChip:hover { border-color: #8fe36a; }
+#roomName { font-weight: bold; color: #8fe36a; user-select: all; }
+#roomChip .copy { float: right; color: #9aa6c8; font-size: 11px; }
+#roomChip .players { font-size: 11px; color: #9aa6c8; }
+
+#hpBar { position: relative; height: 18px; background: rgba(20, 10, 14, 0.85); border: 2px solid #5a2630; }
+#hpFill { height: 100%; width: 100%; background: linear-gradient(#ff5a64, #c2232f); }
+#hpText { position: absolute; inset: 0; font-size: 12px; line-height: 18px; text-align: center; text-shadow: 1px 1px 0 #000; }
+.hudButtons { display: flex; gap: 6px; }
+.hudButtons button { flex: 1; padding: 5px 4px; font-size: 12px; }
+
+#invPanel {
+  position: fixed; top: 64px; left: 10px; right: 260px; max-width: 980px; bottom: 20px;
+  display: flex; gap: 16px;
+  padding: 10px 14px;
+  background: rgba(24, 30, 56, 0.94);
+  border: 3px solid #4a5a86;
+  overflow: hidden;
+}
+#invPanel h3, #settingsPanel h3 { margin: 6px 0; font-size: 14px; color: #ffd85a; }
+.invLeft { flex: 0 0 auto; }
+#invGrid { display: grid; grid-template-columns: repeat(10, 44px); gap: 4px; }
+#equip { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
+#equip .eq { display: flex; flex-direction: column; align-items: center; font-size: 10px; color: #9aa6c8; }
+#equip .def { font-size: 13px; color: #8fe36a; margin-left: 6px; }
+.invRight { flex: 1; display: flex; flex-direction: column; min-width: 220px; }
+#stations { font-size: 12px; margin-bottom: 4px; }
+#stations .st { color: #ff7a7a; margin-right: 6px; }
+#stations .st.on { color: #8fe36a; }
+#recipes { flex: 1; overflow-y: auto; margin-top: 6px; padding-right: 4px; }
+.recipe {
+  display: flex; gap: 8px; align-items: center;
+  padding: 4px 6px; margin-bottom: 3px;
+  background: rgba(40, 46, 80, 0.7);
+  border: 1px solid #333c66;
+  font-size: 12px;
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.recipe.can { opacity: 1; cursor: pointer; border-color: #4f9a33; }
+.recipe.can:hover { background: rgba(70, 110, 60, 0.7); }
+.recipe img { width: 32px; height: 32px; image-rendering: pixelated; }
+.recipe .ok { color: #8fe36a; }
+.recipe .no { color: #ff8080; }
+
+#settingsPanel {
+  position: fixed; top: 64px; right: 260px; width: 300px;
+  padding: 12px 16px;
+  background: rgba(24, 30, 56, 0.96);
+  border: 3px solid #4a5a86;
+  display: flex; flex-direction: column; gap: 8px;
+}
+#settingsPanel button { padding: 8px; font-size: 13px; }
+#pvpToggle { background: #555d7a; border-bottom-color: #383e55; }
+#pvpToggle.on { background: #c43a3a; border-bottom-color: #842222; }
+#settingsPanel .close { background: #555d7a; border-bottom-color: #383e55; }
+#settingsPanel label { margin: 0; }
+#settingsPanel input[type=range] { width: 100%; }
+
+#tooltip {
+  display: none; position: fixed; z-index: 30; pointer-events: none;
+  max-width: 260px; padding: 6px 8px;
+  background: rgba(10, 12, 24, 0.95); border: 1px solid #8fa4ff;
+  font-size: 12px; line-height: 1.4;
+}
+#cursorItem { display: none; position: fixed; z-index: 31; width: 32px; height: 32px; pointer-events: none; image-rendering: pixelated; }
+input[type=checkbox] { display: inline; width: auto; margin: 0 4px 0 0; }
+.invRight label.small { display: block; margin: 4px 0; line-height: 1.4; }
+#stations { line-height: 1.5; }

@@ -4,6 +4,9 @@
 // Note: on a public GitHub Pages site this ID is visible to anyone, which is normal for Photon client apps.
 window.PHOTON_CONFIG = {
   APP_ID: "d57b33c2-53f6-4b10-adf2-59ec1513f925",
-  APP_VERSION: "1.0",
-  REGION: "eu"
+  // Bump APP_VERSION whenever the network format changes, so old cached
+  // copies of the game can't join rooms made by the new version.
+  APP_VERSION: "1.1",
+  REGION: "eu",
+  MAX_PLAYERS: 5
 };
