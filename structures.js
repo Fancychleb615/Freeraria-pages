@@ -1,6 +1,7 @@
 // Structure builders. Each works on any api { get, set, getWall, setWall, setLiquid },
 // so they're used by world generation and by the in-game "build test cabin".
-// chests / spawners are arrays the builders push [x, y] into.
+// chests / spawners are arrays the builders push [x, y] into ([x, y, kind] for special loot).
+// Optional api.top(x) / api.fill(x) give the biome's surface and soil blocks (grass/dirt by default).
 (function () {
   const T = Items.T, WL = Items.W;
   const solid = (id) => !!(Items.TILES[id] && Items.TILES[id].solid);
@@ -9,8 +10,8 @@
   function flatten(api, x0, x1, gy, clearH) {
     for (let x = x0; x <= x1; x++) {
       for (let y = Math.max(0, gy - (clearH || 14)); y < gy; y++) { api.set(x, y, T.AIR); api.setWall(x, y, WL.NONE); }
-      for (let y = gy; y <= gy + 4; y++) if (!solid(api.get(x, y))) api.set(x, y, T.DIRT);
-      api.set(x, gy, T.GRASS);
+      for (let y = gy; y <= gy + 4; y++) if (!solid(api.get(x, y))) api.set(x, y, api.fill ? api.fill(x) : T.DIRT);
+      api.set(x, gy, api.top ? api.top(x) : T.GRASS);
     }
   }
   // Carve an open rectangle (inclusive), optionally with a background wall.
@@ -295,9 +296,65 @@
     else chest(api, x0 + 15, gy - 1, chests, T.SHADOW_CHEST);
   }
 
+  // ---------------------------------------------------------------- desert
+  // Sandstone-brick pyramid, half sunk into the sand. A corridor leads from one side to a
+  // dark chamber, and a rope shaft drops into a buried treasure room. cx = middle, gy = ground row.
+  // Footprint: cx-R-2 .. cx+R+2, gy-R+2 .. gy+8 (R = 20).
+  function buildPyramid(api, rng, cx, gy, chests) {
+    const R = 20, base = gy + 4;
+    const inside = (x, y) => y <= base && y >= base - R && Math.abs(x - cx) <= R - (base - y);
+    for (let x = cx - R - 2; x <= cx + R + 2; x++) {
+      for (let y = gy - R - 2; y <= base + 3; y++) {
+        if (inside(x, y)) { api.set(x, y, T.SANDSTONE_BRICK); api.setWall(x, y, WL.SANDSTONE_BRICK); }
+        else if (y < gy) { api.set(x, y, T.AIR); api.setWall(x, y, WL.NONE); }
+        else if (!solid(api.get(x, y))) api.set(x, y, T.SAND);
+      }
+    }
+    const dir = rng() < 0.5 ? -1 : 1;
+    // entrance corridor (3 tall) from the slope to the main chamber
+    for (let d = 7; d <= R - 4; d++) for (let y = gy - 3; y <= gy - 1; y++) api.set(cx + dir * d, y, T.AIR);
+    // main chamber
+    for (let x = cx - 6; x <= cx + 6; x++) for (let y = gy - 6; y <= gy - 1; y++) api.set(x, y, T.AIR);
+    for (const x of [cx - 4, cx + 4]) api.set(x, gy - 4, T.TORCH);
+    chest(api, cx - dir * 5, gy - 1, chests, T.CHEST); chests[chests.length - 1].push("pyramid");
+    // rope shaft down to the treasure room
+    for (let y = gy; y <= gy + 2; y++) api.set(cx, y, T.ROPE);
+    for (let x = cx - 4; x <= cx + 4; x++) for (let y = gy + 3; y <= gy + 6; y++) api.set(x, y, T.AIR);
+    for (let x = cx - 5; x <= cx + 5; x++) { api.set(x, gy + 7, T.SANDSTONE_BRICK); }
+    for (let y = gy + 2; y <= gy + 7; y++) { api.set(cx - 5, y, T.SANDSTONE_BRICK); api.set(cx + 5, y, T.SANDSTONE_BRICK); }
+    for (let y = gy + 3; y <= gy + 5; y++) api.set(cx, y, T.ROPE);
+    for (let x = cx - 5; x <= cx + 5; x++) for (let y = gy + 2; y <= gy + 7; y++) api.setWall(x, y, WL.SANDSTONE_BRICK);
+    chest(api, cx - 3, gy + 6, chests, T.CHEST); chests[chests.length - 1].push("pyramid");
+    chest(api, cx + 3, gy + 6, chests, T.CHEST); chests[chests.length - 1].push("pyramid");
+    api.set(cx - 2, gy + 4, T.TORCH);
+    // capstone
+    api.set(cx, base - R - 1, T.SANDSTONE_BRICK);
+  }
+
+  // Ruined desert colonnade: broken pillars, a fallen lintel and a half-buried chest. 14 wide.
+  function buildRuins(api, rng, x0, gy, chests) {
+    flatten(api, x0 - 1, x0 + 14, gy, 10);
+    for (let x = x0; x <= x0 + 13; x++) if (rng() < 0.75) api.set(x, gy, T.SANDSTONE_BRICK);
+    const pillars = [x0, x0 + 4, x0 + 9, x0 + 13];
+    let tallest = 0;
+    for (const px of pillars) {
+      const h = 2 + Math.floor(rng() * 6);
+      tallest = Math.max(tallest, h);
+      for (let y = gy - h; y < gy; y++) { api.set(px, y, T.SANDSTONE_BRICK); }
+      if (h >= 5) for (let y = gy - h; y < gy; y++) if (rng() < 0.7) api.setWall(px + (px === x0 + 13 ? -1 : 1), y, WL.SANDSTONE_BRICK);
+    }
+    // a lintel still resting on the two middle pillars, if they're tall enough
+    const lh = gy - Math.min(5, tallest);
+    if (tallest >= 4) for (let x = x0 + 4; x <= x0 + 9; x++) if (rng() < 0.8) api.set(x, lh - 1, T.SANDSTONE_BRICK);
+    for (let x = x0 + 5; x <= x0 + 8; x++) api.set(x, gy, T.SANDSTONE_BRICK);
+    api.set(x0 + 6, gy, T.AIR);
+    chest(api, x0 + 6, gy, chests);
+    api.set(x0 + 6, gy + 1, T.SANDSTONE_BRICK);
+  }
+
   window.Structures = {
     flatten, carve, buildCabin, buildWatchtower, buildCamp, buildWoodShrine, buildCache,
     buildShrine, buildMineshaft, buildUnderCabin, buildCavern, buildVault,
-    buildBridge, buildHellTower, buildFortress
+    buildBridge, buildHellTower, buildFortress, buildPyramid, buildRuins
   };
 })();

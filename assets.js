@@ -14,6 +14,12 @@
     ironPick:   { path: "./assets/Picaxe.png",            color: "#c0c0d0", label: "P2" }
   };
 
+  // optional background pictures (otherwise generated in backdrop.js). Sky-blue pixels become transparent.
+  const EXTRA = {
+    bgDesert: "Background-desert.png", bgSnow: "Background-snow.png",
+    bgJungle: "Background-jungle.png", bgHell: "Background-hell.png"
+  };
+
   function makeFallback(def) {
     const w = def.w || 16, h = def.h || 16;
     const c = document.createElement("canvas");
@@ -66,9 +72,16 @@
     // 3) generated pixel art for everything not overridden
     Object.assign(images, Sprites.buildAll(images, over));
 
+    // 4) optional biome / Underworld background pictures
+    await Promise.all(Object.entries(EXTRA).map(async ([key, name]) => {
+      const img = await loadOne("./assets/" + name);
+      if (img) { images[key] = img; found.push(name); }
+    }));
+
     const generated = Object.entries(Sprites.OVERRIDES)
       .filter(([k]) => !over[k])
-      .map(([k, names]) => ({ sprite: k, "drop this file in ./assets/ to replace it": names[0] }));
+      .map(([k, names]) => ({ sprite: k, "drop this file in ./assets/ to replace it": names[0] }))
+      .concat(Object.entries(EXTRA).filter(([k]) => !images[k]).map(([k, n]) => ({ sprite: k, "drop this file in ./assets/ to replace it": n })));
     console.info("[Freeraria] Generated sprites (404 errors above for these files are expected until you add them):");
     console.table(generated);
     if (found.length) console.info("[Freeraria] Using your override PNGs: " + found.join(", "));
@@ -76,5 +89,5 @@
     return { images, missing };
   }
 
-  window.Assets = { loadAll };
+  window.Assets = { loadAll, EXTRA };
 })();

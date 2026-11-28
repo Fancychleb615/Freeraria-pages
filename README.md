@@ -1,20 +1,27 @@
 # Freeraria (test build)
 
-A 2D side-scrolling sandbox prototype: a **1000×300** seeded world with background walls, mining,
-hammers, building, crafting, lighting, six ore tiers with armor sets, melee/ranged/magic weapons,
-climbable chains, accessories, a day/night cycle, mobs, surface and underground structures with loot,
-and an **Underworld** at the bottom with flowing lava, hell enemies and shadow chests. Online rooms hold
-up to 5 players (Photon Realtime). It runs as a plain static site on GitHub Pages, with no server of its own.
+A 2D side-scrolling sandbox prototype. The world is **2400×300** and generated from a seed. It has four overworld
+biomes (Forest, Desert, Snow, Jungle), each with its own trees, props, background and mobs.
+
+You can mine, use hammers, build with blocks and background walls, and craft. There is lighting, six ore tiers with
+armor sets, and melee, ranged and magic weapons. You can climb chains, wear accessories, and play through a day/night
+cycle with a moon that has phases. Surface and underground structures hold loot. At the bottom is a bright
+**Underworld** with flowing lava, hell enemies and shadow chests. The HUD has a corner minimap, and **M** opens a
+see-through world map with fog of war.
+
+Online rooms hold up to 5 players (Photon Realtime). The game is a plain static site on GitHub Pages with no server
+of its own.
 
 ## Play
 - **Solo Offline Test**: starts at once.
 - **Create Room**: host a world (optional seed). Click the room code in the top-right corner to copy it.
-- **Join Room**: type the host's room code. The host sends the seed plus every block, wall and lava change so far.
+- **Join Room**: type the host's room code. The host sends the seed and the world size, plus every block, wall and
+  lava change so far and the explored part of the map.
 
 ## Controls
 | Key | Action |
 | --- | --- |
-| A / D | move |
+| A / D | move (on **ice** you slide) |
 | W / Space | jump (hold for higher) · double jump with the Cloud Charm |
 | S | drop through platforms |
 | W / S on a rope or chain | climb (Space jumps off, A/D + Space jumps sideways). You can swing and shoot while hanging |
@@ -22,18 +29,45 @@ up to 5 players (Photon Realtime). It runs as a plain static site on GitHub Page
 | Left click | use the held item: swing/thrust, shoot a bow (needs arrows), cast a staff (uses mana), throw a boomerang, place a block or wall, throw, drink/eat, equip |
 | Right click | open a chest · place a block/wall (uses your last placeable when holding a tool) |
 | E | inventory, equipment and crafting |
-| H / M | quick-heal (Healing Potion) / quick mana (Mana Potion) |
-| Esc | settings (PvP toggle, zoom, testing tools: test cabin, test materials, skip day/night, teleport to the Underworld) |
+| **M** | **world map** (or click the minimap). Drag or arrow keys pan, mouse wheel or + / - zoom, M / Esc close |
+| H / **N** | quick-heal (Healing Potion) / quick mana (Mana Potion). Mana moved from M to N |
+| Esc | settings: PvP toggle, zoom, *reveal the whole map*, and testing tools (test cabin, test materials, skip day/night, teleport to the Underworld) |
 | + / - | zoom · R = unstuck (back to spawn) |
 
 ## The world
-Depth layout (rows): surface ~52–86 · dirt · stone with caves and ores · an **ash/obsidian band** around 224–252
-· the **Underworld** (an open cavern, roughly rows 240–290) with an ash floor, floating ash islands and lava lakes.
+The map is 2400 tiles wide and 300 tall. The size is set in `config.js` (`WORLD_CONFIG`, width 1000–4000, height
+260–400). The host's size is sent to everyone who joins.
+
+Depth layout in rows, for a height of 300:
+- surface around rows 30–95
+- each biome's soil and rock, down to about 60 tiles below the surface
+- stone with caves and ores
+- an **ash/obsidian band** around rows 224–252
+- the **Underworld**, an open cavern roughly rows 240–290, with an ash floor, floating islands and lava lakes
+
+**Biomes.** The world is split into wide strips that come from the seed. Spawn is always in the Forest.
+- One side of spawn: Forest · **Desert** · Forest · **Snow** · Forest to the edge.
+- The other side: Forest · **Jungle** · Forest · a smaller Desert · Forest.
+- Underground, biome borders are ragged.
+- Terrain blends between biomes: snowy mountains, flat dunes, rough jungle hills.
+
+| Biome | Ground | Underground | Tree | Props | Mobs (day / night) |
+| --- | --- | --- | --- | --- | --- |
+| Forest / Plains | grass, dirt | stone | **Oak**: 6–12 tall, root flares, side branches with leaf clusters, big layered canopy | tall grass, wildflowers, pebbles, mushrooms, fallen logs | bunnies, birds, sheep / slimes, wandering eyes |
+| Desert | sand | sandstone (+ stone) | **Cactus**: segmented, with arms | dry shrubs, pebbles | scorpions, vultures, antlions / mummies, scorpions, vultures |
+| Snow / Tundra | snow | ice and snow pockets in stone | **Boreal pine**: 9–16 tall, tiered and snow-laden | frosty shrubs, pebbles | arctic foxes, penguins, ice slimes / ice slimes, wolves |
+| Jungle | jungle grass, mud | mud pockets in stone, hanging vines | **Rich Mahogany**: 11–19 tall, wide canopy with vines, leafy branches | ferns, wildflowers, mushrooms | frogs, parrots, jungle slimes, hornets / jungle slimes, hornets |
+
+**Ground props** don't block movement. They break in one hit, are replaced when you build over them, sway in the
+wind and bend as you walk through. Vines fall when the block they hang from is mined.
+
+**Cave entrances.** About 14 sloped tunnels lead from the surface down into the cave network, so you can explore
+without digging straight down.
 
 **Ores and depths** (depth = tiles below the local surface)
 | Ore | Where | Pickaxe needed |
 | --- | --- | --- |
-| Copper | 3–90 (also in dirt) | any |
+| Copper | 3–90 (also in dirt, sand and snow) | any |
 | Iron | 8–170 | any |
 | Silver | 40–190 | Iron or better |
 | Gold | 70–175 | Iron or better |
@@ -41,50 +75,91 @@ Depth layout (rows): surface ~52–86 · dirt · stone with caves and ores · an
 | Obsidian | ash band, around lava | Gold or better |
 | Hellstone | Underworld only: in the ash near lava and in the floor/ceiling (glows) | Gold or better |
 
-**Structures** (all deterministic from the seed, spaced apart across the wider map)
-- Surface: **one starter house** next to spawn, 3 ruined **stone watchtowers** (rope up the inside, chest on top),
-  3 abandoned **camps** (lean-to, campfire, chest), 2 **wooden shrines**, 5 half-buried **loot caches**.
-- Underground: 6 **mineshafts** (timber frames, rope shafts, skeleton spawns), 6 **buried cabins / treasure rooms**,
-  4 **moss & crystal caverns** (glowing crystals drop Crystal Shards), 3 **stone vaults** (brick rooms with hanging
-  chains, several chests, skeletons), 4 brick **shrines**.
-- Underworld: a **hell-brick bridge** over every big lava lake (posts and braziers), 5–6 ruined **hell towers**
-  (chain ladder, Shadow Chest on top), 2 **fortresses** (two floors, chains, Shadow Chests; one has a free **Hellforge**).
+**Structures.** All come from the seed. The numbers are for a 2400-wide map and scale with the width.
+- **Surface:**
+  - **one starter house** next to spawn
+  - about 7 ruined **stone watchtowers**, 7 **camps**, 5 **wooden shrines** and 12 **loot caches**
+- **Desert:**
+  - a sandstone **pyramid** in each big desert. A corridor leads to a dark chamber, and a rope shaft drops into a
+    buried treasure room. Its 3 chests use the pyramid loot table.
+  - broken **desert ruins**
+- **Underground:**
+  - about 14 **mineshafts** and 14 **buried cabins**
+  - 10 **moss & crystal caverns**, 7 **stone vaults** and 10 brick **shrines**
+- **Underworld:**
+  - a **hell-brick bridge** over every big lava lake
+  - about 14 **hell towers**
+  - 4–5 **fortresses**, one of them with a free **Hellforge**
 
-**Chests** are opened with right-click (or a pickaxe hit). Loot is rolled from the seed plus the chest's position,
-so everyone gets the same chest. Whoever opens it first gets the loot. Tables: *surface* (copper, arrows, building
-stuff), *underground* (iron/silver/gold, potions, chains, bombs), *deep* (gold, mythril, mana potions, flaming arrows)
-and *Shadow Chest* (hellstone bars, obsidian, potions, and a good chance of an Inferno Staff, Hell Bow, Flamarang,
-Fiery Greatsword, Obsidian Skull or Lava Charm). Normal chests can also hold an accessory or a weapon.
+**Chests** open with right-click. Loot is rolled from the seed plus the chest's position, so everyone gets the same
+chest, and whoever opens it first gets the loot. The loot tables are:
+- *surface*: copper, arrows, building materials
+- *underground*: iron, silver, gold, potions, chains, bombs
+- *deep*: gold, mythril, mana potions, flaming arrows
+- *pyramid*: gold and silver bars, antlion mandibles, ancient cloth, a good chance of the Mandible Blade, Cloud Charm
+  or Swift Boots
+- *Shadow Chest*: hellstone bars, obsidian, and Underworld weapons and charms
+
+## Sky, backgrounds and the Underworld
+The background is drawn back to front, so the sky never shows through mountains, hills or tiles:
+1. A **sky gradient**: blue by day, orange and purple at sunset, deep navy at night, tinted per biome (warmer
+   over the desert, crisp over the snow, misty over the jungle).
+2. **Twinkling pixel stars**, a **pixel moon** whose phase changes every night, and the sun. Then drifting
+   clouds, plus an **aurora** over the snow biome at night.
+3. **Parallax layers** for each biome. They are tinted for dusk and night and cross-fade as you walk from one biome
+   into the next.
+   - **Forest:** distant blue mountains, then your `Background-plains.png`. Its painted sky is made transparent
+     when the game loads so the live sky shows behind its hills.
+   - **Desert:** mesas, dunes, and closer dunes with cacti.
+   - **Snow:** jagged peaks, pine hills, snowdrifts.
+   - **Jungle:** misty canopy with waterfalls, layered canopy, big leaves.
+4. **The Underworld backdrop** fades in as you go down: a fiery horizon, basalt pillars with flowing lavafalls,
+   stalactites and rising embers.
+
+**The Underworld is bright and readable.** It has a warm ember glow everywhere, and lava, hellstone and braziers
+shine extra bright down there. Shadows are tinted crimson instead of pitch black.
+
+## Maps
+- **Minimap** (top right, above the room code):
+  - follows you, showing terrain, lava and structures you've found
+  - shows a star at spawn and a coloured dot for every player
+  - labels the biome or depth you're in, with your coordinates
+- **World map (M):** a large, see-through overlay showing biomes, caves, lava, structures (with names when zoomed
+  in), spawn, and every player's position and name. It has a legend and shows the tile under the mouse.
+- **Fog of war:** areas are revealed around every player in the room, so teammates explore for each other. Your
+  explored map is saved in the browser for each world, and the host sends theirs to people who join. Settings →
+  *reveal the whole map* turns fog off for you.
+- The map is a 1-pixel-per-tile picture kept in memory. It's updated tile by tile when blocks or lava change, so
+  opening it never lags.
 
 ## Lava (flowing liquid)
 - Each tile holds 0–8 units of lava. Lava falls, spreads sideways and evens out, so digging next to a lake makes it pour into your tunnel.
-- Touching it: 40 damage every half second (minus defense), knockback upward, and you **catch fire** (5 HP/s for 4 s).
-  You sink slowly and can swim up by holding jump. Lava also burns mobs that aren't from the Underworld.
-- **Obsidian Skull**: never catch fire, lava damage halved. **Lava Charm**: 7 seconds of full lava immunity, refilling
-  when you're out of lava (shown in the status line). **Molten armor** set: never catch fire.
-- You can bridge over lava, wall it off with blocks (placing a block pushes the lava out), or let it drain.
-- Lava glows: it lights the Underworld along with hellstone, braziers and the fire mobs.
-- Multiplayer: the host simulates lava and sends only the tiles that changed (about 5 times a second). A still lake costs nothing.
+- **Touching it:** 40 damage every half second (minus defense), upward knockback, and you **catch fire** (5 HP/s for
+  4 s). You sink slowly and can swim up by holding jump. Lava also burns mobs that aren't from the Underworld.
+- **Obsidian Skull:** never catch fire, lava damage halved.
+- **Lava Charm:** 7 seconds of full lava immunity, refilling when you're out of lava (shown in the status line).
+- **Molten armor set:** never catch fire.
+- Multiplayer: the host simulates lava and sends only the tiles that changed, about 5 times a second.
 
 ## Combat and gear
 **Weapons**
 | Weapon | Type | Notes |
 | --- | --- | --- |
-| Wooden / Copper / Iron / Silver / Gold Sword | sword | 8 / 11 / 14 / 17 / 19 damage |
+| Wooden / Cactus / Copper / Iron / Silver / Gold Sword | sword | 8 / 10 / 11 / 14 / 17 / 19 damage |
+| Mandible Blade / Ice Blade | sword | 16 / 21 damage, slightly bigger swing |
 | Mythril Broadsword | sword | 28 damage, bigger swing |
 | Fiery Greatsword | sword | 40 damage, huge fiery swing |
-| Iron Spear / Mythril Halberd | spear | 13 / 27 damage, long thrust (3.4 / 4.1 tiles) |
+| Iron Spear / Jungle Spear / Mythril Halberd | spear | 13 / 18 / 27 damage, long thrust |
 | Wooden / Silver / Hell Bow | bow | +4 / +9 / +16 arrow damage. The Hell Bow turns every arrow into a fire arrow |
-| Wooden Arrow / Flaming Arrow | ammo | 5 / 8 damage. Flaming arrows glow and set PvP targets on fire |
+| Wooden Arrow / Flaming Arrow | ammo | 5 / 8 damage |
 | Spark Wand / Mythril Staff / Inferno Staff | magic | 11 / 25 (pierces 3) / 34 (fire blast) damage · 5 / 9 / 14 mana |
 | Wooden Boomerang / Mythril Chakram / Flamarang | boomerang | 10 / 24 / 32 damage, flies out and returns |
 | Throwing Knife / Bomb | thrown | Bombs break blocks, but not obsidian, hellstone, mythril or chests |
 
-Mana: 100, refills about 9 per second after a short pause. Mana Potions restore 100 (M).
-
-**Armor sets** (wear all three pieces for the bonus; armor is drawn on your character in its metal's color)
+**Armor sets** (wear all three pieces for the bonus; armor is drawn on your character)
 | Set | Defense (helm/chest/legs) | Full-set bonus |
 | --- | --- | --- |
+| Cactus | 1 / 2 / 1 | +1 defense, enemies that touch you take 6 damage |
 | Copper | 1 / 2 / 1 | +1 defense |
 | Iron | 2 / 3 / 2 | +2 defense |
 | Silver | 2 / 4 / 3 | +2 defense, +10% run speed |
@@ -92,49 +167,66 @@ Mana: 100, refills about 9 per second after a short pause. Mana Potions restore 
 | Mythril | 4 / 7 / 5 | +4 defense, +15% damage, +8% run speed |
 | Molten (hellstone) | 6 / 9 / 7 | +5 defense, +20% damage, never catch fire |
 
-**Accessories (5 slots, each kind counts once)**
-| Accessory | Effect | Get it |
-| --- | --- | --- |
-| Swift Boots | +35% run speed | anvil: 10 iron bars + 3 mushrooms · chests |
-| Spring Boots | jump ~50% higher | anvil: 4 iron bars + 6 wool + 10 gel · chests |
-| Cloud Charm | double jump | anvil: 6 gold bars + 8 feathers · chests |
-| Regen Band | +1.5 HP/s | anvil: 3 gold bars + 6 mushrooms + 3 meat · chests · skeletons |
-| Miner's Charm | swing 20% faster, +1.5 tiles reach, head lamp | anvil: 6 iron bars + 2 lenses + 5 torches · chests |
-| Guardian Shield | +4 defense, 70% less knockback | anvil: 10 iron bars + 8 bones · chests · skeletons |
-| Obsidian Skull | never catch fire, lava hurts half as much | furnace: 20 obsidian · Shadow Chests · fire imps (rare) |
-| Lava Charm | 7 s of lava immunity | hellforge: Obsidian Skull + 8 hellstone bars + 6 magma gel · Shadow Chests · bone serpent (rare) |
+Accessories (5 slots): Swift Boots, Spring Boots, Cloud Charm, Regen Band, Miner's Charm, Guardian Shield, Obsidian
+Skull, Lava Charm. See the tooltip in game for what each one does and how to get it.
+
+**Wood types.** Oak *Wood*, *Boreal Wood* (snow) and *Rich Mahogany* (jungle) all count as "Wood" in every recipe.
+Each also makes its own planks and walls. *Cactus* makes Cactus Blocks and cactus gear.
 
 ## Mobs
-- **Day, surface:** bunnies, birds, sheep (meat, feathers, wool). **Night, surface:** slimes (gel), wandering eyes (lens).
-- **Caves, mineshafts, vaults:** skeletons (bones, torches, iron bars, rare accessories).
-- **Underworld (any time):**
-  | Enemy | Behavior | Drops |
-  | --- | --- | --- |
-  | Fire Imp | hovers near you, shoots slow fireballs that set you on fire, teleports around | Demon Horn, hellstone, potions, Obsidian Skull (rare) |
-  | Hellbat | fast, erratic swooping flyer that sets you on fire | Hellbat Wing, hellstone |
-  | Lava Slime | big hops, sets you on fire, leaves a puddle of lava when it dies | Magma Gel, gel |
-  | Bone Serpent | a 10-segment worm that burrows through blocks. Every segment hurts and can be hit | Serpent Scales, bones, hellstone bars, Lava Charm (rare) |
-- Multiplayer: the room's host runs all mob AI (fireballs are synced like mobs), hits are sent to the host, and drops go to whoever lands the killing blow.
+- **Forest:** bunnies, birds, sheep by day · slimes and wandering eyes at night.
+- **Desert:**
+  - **Scorpions** chase and lunge. Drop: stinger.
+  - **Vultures** circle and dive. Drop: feathers.
+  - **Antlions** sit in the sand and lob sand balls. Drop: mandibles, sand.
+  - **Mummies** shamble around at night. Drop: ancient cloth, bones.
+- **Snow:**
+  - **Arctic foxes** and **penguins** are passive. Drop: fur, meat, feathers.
+  - **Ice slimes** drop gel and sometimes a frost core.
+  - **Wolves** come out at night: fast, with lunges. Drop: fur, meat, sometimes a frost core.
+- **Jungle:**
+  - **Frogs** and **parrots** are passive.
+  - **Jungle slimes** drop gel and sometimes a vine.
+  - **Hornets** keep their distance and shoot stingers. Drop: stinger.
+- **Caves:** skeletons. **Underworld:** fire imps (fireballs, teleporting), hellbats, lava slimes, bone serpents.
+- Multiplayer: the room's host runs all mob AI (shots are synced like mobs), hits are sent to the host, and drops go
+  to whoever lands the killing blow.
 
 ## Recipes
 | Station | Makes |
 | --- | --- |
 | by hand | Torch ×4 (×8 with gel), Wood Plank ×2, Workbench, Campfire |
-| Workbench | Platforms, Door, Rope, walls, Stone Brick, wooden tools, **Wooden Bow, Wooden Arrow ×10 (wood + stone), Flaming Arrow ×10 (10 arrows + torch), Wooden Boomerang, Spark Wand (10 wood, 2 lenses, 3 crystal shards)**, Healing Potion, **Mana Potion (crystal shard + 2 gel)**, Glowsticks, Furnace, Anvil, **copper tools and armor** |
-| Furnace | Copper Bar (3 ore), Iron Bar (3), Silver Bar (4), Gold Bar (4), Mythril Bar (5), Hell Brick ×2 (2 ash + obsidian), Obsidian/Hell Brick walls, Obsidian Skull |
-| Anvil | Iron, silver, gold and mythril tools, weapons and armor · **Chain ×10 (1 iron bar)** · Iron Spear · Silver Bow · Gold Hammer · Mythril Broadsword/Halberd/Chakram/Staff (mythril + 8 crystal shards) · **Hellforge (furnace + 15 obsidian + 10 hellstone)** · lantern, bombs, knives, accessories |
-| Hellforge | Hellstone Bar (3 hellstone + 1 obsidian) · Molten Pickaxe · Molten armor · Fiery Greatsword (+3 serpent scales) · Hell Bow (+4 hellbat wings) · Flamarang (+2 demon horns) · Lava Charm · Brazier |
+| Workbench | Platforms, Door, Rope, walls, Stone Brick, wooden tools, Wooden Bow, arrows, Wooden Boomerang, Spark Wand, potions, Glowsticks, Furnace, Anvil, copper tools and armor · **Boreal Plank ×2 (1 boreal wood), Mahogany Plank ×2 (1 rich mahogany), Cactus Block (1 cactus), Sandstone Brick (2 sandstone)** · **walls ×4: boreal, mahogany, sandstone, sandstone brick, snow, ice, mud** · **Cactus Pickaxe (15 cactus), Cactus Sword (10), Cactus Helmet/Chestplate/Leggings (15/25/20)** |
+| Furnace | Copper/Iron/Silver/Gold/Mythril Bars, Hell Brick, Obsidian/Hell Brick walls, Obsidian Skull |
+| Anvil | Iron, silver, gold and mythril tools, weapons and armor · Chain ×10 · Hellforge · lantern, bombs, knives, accessories · **Mandible Blade (4 antlion mandibles + 2 ancient cloth + 6 copper bars)** · **Ice Blade (2 frost cores + 4 fur + 8 silver bars + 10 ice)** · **Jungle Spear (6 stingers + 6 vines + 10 rich mahogany + 4 iron bars)** |
+| Hellforge | Hellstone Bar, Molten Pickaxe, Molten armor, Fiery Greatsword, Hell Bow, Flamarang, Lava Charm, Brazier |
 
-Exact amounts are in `crafting.js` and in the in-game crafting panel ("only show what I can craft" helps).
+Exact amounts are in `crafting.js` and in the in-game crafting panel.
 
 ## Replacing generated sprites with your own PNGs
-Your textures in `assets/` are used as they are. Every other sprite is drawn in code (`sprites.js`).
-To replace one, add a PNG with the exact name below to `assets/` and push. It's picked up automatically.
-Items are 16×16. Tools and weapons point like `wood picaxe.png`: handle bottom-left, head/tip top-right.
-Mobs face right.
+Your textures in `assets/` are used as they are:
+- `Background-plains.png`, `Grassblock.png`, `Dirtblock.png`, `Stone.png`, `Wood for tree.png`, `Leaves.png`,
+  `Wood Door open.png`, `wood picaxe.png`, `Picaxe.png`
+- `Leaves.png`'s colour tints the generated oak canopies.
+- `Wood for tree.png` is the oak trunk and colours oak roots, branches and fallen logs.
+
+Every other sprite is drawn in code (`sprites.js` and `backdrop.js`). To replace one, add a PNG with the exact name
+below to `assets/` and push; it's picked up automatically.
+- Items and blocks are 16×16.
+- Tools and weapons point like `wood picaxe.png`: handle bottom-left, head or tip top-right.
+- Mobs face right.
 
 | Sprite | File in `assets/` |
 | --- | --- |
+| **Biome blocks** | `Sand.png`, `Sandstone.png`, `Snow.png`, `Ice.png`, `Mud.png`, `JungleGrass.png`, `BorealPlank.png`, `MahoganyPlank.png`, `CactusBlock.png`, `SandstoneBrick.png` |
+| **Tree trunks** | `BorealTrunk.png`, `MahoganyTrunk.png`, `Cactus.png`, `CactusTop.png` (16×16; oak = your `Wood for tree.png`) |
+| **Tree canopies** | `OakCanopy.png` / `OakCanopy2.png` (64×54), `PineCanopy.png` (48×92) / `PineCanopy2.png` (40×76), `JungleCanopy.png` / `JungleCanopy2.png` (80×64). The canopy sits on the top trunk tile |
+| **Branches and roots** | `OakBranch.png` (20×14), `JungleBranch.png` (26×18), `BorealTwig.png` (12×8), `CactusArm.png` (16×24), `OakRoots.png` / `BorealRoots.png` / `MahoganyRoots.png` (32×8, trunk in the middle 16 px), all pointing right |
+| **Ground props** | `TallGrass.png`, `FlowerRed.png`, `FlowerYellow.png`, `FlowerBlue.png`, `FlowerPink.png`, `FlowerWhite.png`, `Pebbles.png`, `DryShrub.png`, `FrostyShrub.png`, `JungleFern.png`, `Vine.png` (16×16), `FallenLog.png` (32×16) |
+| **Biome walls** (drawn darker automatically) | `SandstoneWall.png`, `SnowWall.png`, `IceWall.png`, `MudWall.png`, `BorealWall.png`, `MahoganyWall.png`, `SandstoneBrickWall.png` |
+| **Biome items** | `BorealWood.png`, `RichMahogany.png`, `CactusItem.png`, `VineItem.png`, `Stinger.png`, `AntlionMandible.png`, `AncientCloth.png`, `Fur.png`, `FrostCore.png`, `CactusPickaxe.png`, `CactusSword.png`, `MandibleBlade.png`, `IceBlade.png`, `JungleSpear.png`, `CactusHelmet.png`, `CactusChestplate.png`, `CactusLeggings.png` |
+| **Biome mobs** | `Scorpion.png` (16×10), `Vulture.png` (18×12), `Antlion.png` (16×12), `SandBall.png` (8×8), `Mummy.png` (14×28), `ArcticFox.png` (16×10), `Penguin.png` (10×13), `IceSlime.png` (16×16), `Wolf.png` (20×13), `Frog.png` (10×8), `Parrot.png` (12×10), `JungleSlime.png` (16×16), `Hornet.png` (14×12), `StingerShot.png` (8×8, flying right) |
+| **Backgrounds** (optional, any size; sky-blue pixels become transparent) | `Background-desert.png`, `Background-snow.png`, `Background-jungle.png` (each biome's main layer, like `Background-plains.png`), `Background-hell.png` (the Underworld's far layer) |
 | Pickaxes | `CopperPicaxe.png`, `GoldPicaxe.png`, `SilverPicaxe.png`, `MythrilPicaxe.png`, `MoltenPicaxe.png` (iron = your `Picaxe.png`) |
 | Swords | `wood sword.png` (or `WoodSword.png`), `CopperSword.png`, `IronSword.png`, `SilverSword.png`, `GoldSword.png`, `MythrilBroadsword.png`, `FieryGreatsword.png` |
 | Spears | `IronSpear.png`, `MythrilHalberd.png` |
@@ -143,53 +235,65 @@ Mobs face right.
 | Boomerangs | `WoodBoomerang.png`, `MythrilChakram.png`, `Flamarang.png` |
 | Hammers | `WoodHammer.png`, `IronHammer.png`, `GoldHammer.png` |
 | Ores (blocks) | `CopperOre.png`, `IronOre.png`, `SilverOre.png`, `GoldOre.png`, `MythrilOre.png`, `Hellstone.png` |
-| Hell / cave blocks | `Ash.png`, `Obsidian.png`, `HellBrick.png`, `MossyStone.png`, `Crystal.png`, `Lava.png` (16×16 lava texture) |
+| Hell / cave blocks | `Ash.png`, `Obsidian.png`, `HellBrick.png`, `MossyStone.png`, `Crystal.png`, `Lava.png` |
 | Bars | `CopperBar.png`, `IronBar.png`, `SilverBar.png`, `GoldBar.png`, `MythrilBar.png`, `HellstoneBar.png` |
-| Armor (per metal: Copper, Iron, Silver, Gold, Mythril, Molten) | `<Metal>Helmet.png`, `<Metal>Chestplate.png`, `<Metal>Leggings.png`, e.g. `MoltenChestplate.png` |
+| Armor (per metal: Copper, Iron, Silver, Gold, Mythril, Molten) | `<Metal>Helmet.png`, `<Metal>Chestplate.png`, `<Metal>Leggings.png` |
 | Building | `WoodPlank.png`, `StoneBrick.png`, `Platform.png`, `Rope.png`, `Chain.png`, `Torch.png`, `Campfire.png`, `Brazier.png`, `Mushroom.png`, `TimberBeam.png` |
 | Stations | `Workbench.png`, `Furnace.png`, `Anvil.png`, `Hellforge.png` |
-| Walls (drawn darker automatically) | `DirtWall.png`, `StoneWall.png`, `WoodWall.png`, `PlankWall.png`, `StoneBrickWall.png`, `ObsidianWall.png`, `HellBrickWall.png` |
+| Walls | `DirtWall.png`, `StoneWall.png`, `WoodWall.png`, `PlankWall.png`, `StoneBrickWall.png`, `ObsidianWall.png`, `HellBrickWall.png` |
 | Chests | `Chest.png`, `ChestOpen.png`, `ShadowChest.png`, `ShadowChestOpen.png` |
 | Potions and misc | `HealingPotion.png`, `ManaPotion.png`, `Lantern.png`, `Glowstick.png`, `Bomb.png`, `ThrowingKnife.png` |
 | Accessories | `CloudCharm.png`, `SwiftBoots.png`, `SpringBoots.png`, `RegenBand.png`, `MinersCharm.png`, `GuardianShield.png`, `ObsidianSkull.png`, `LavaCharm.png` |
 | Materials | `RawMeat.png`, `Feather.png`, `Wool.png`, `Gel.png`, `Lens.png`, `Bone.png`, `CrystalShard.png`, `DemonHorn.png`, `HellbatWing.png`, `MagmaGel.png`, `SerpentScale.png` |
-| Surface/cave mobs | `Bunny.png`, `Bird.png`, `Slime.png` (16×16), `Sheep.png` (24×16), `WanderingEye.png`, `Skeleton.png` (12×28) |
-| Underworld mobs | `FireImp.png` (16×16), `Hellbat.png` (16×12), `LavaSlime.png` (16×16), `BoneSerpentHead.png` / `BoneSerpentBody.png` (16×16, head facing right), `Fireball.png` (8×8, flying right) |
+| Surface/cave mobs | `Bunny.png`, `Bird.png`, `Slime.png`, `Sheep.png` (24×16), `WanderingEye.png`, `Skeleton.png` (12×28) |
+| Underworld mobs | `FireImp.png`, `Hellbat.png` (16×12), `LavaSlime.png`, `BoneSerpentHead.png` / `BoneSerpentBody.png`, `Fireball.png` (8×8) |
 
-The browser console prints this table on every load. The 404 errors you see there for these names are
-expected: the game checks for each override and uses the drawn sprite when it isn't there.
+The browser console prints this table on every load. The 404 errors you see there for these names are expected:
+the game checks for each optional file and uses the drawn sprite when it isn't there.
 
 ## Files (no build step, loaded in this order)
-- `index.html`: page, HUD, panels, Photon SDK loader (bump the `?v=` numbers on every update)
-- `config.js`: Photon `APP_ID`, `APP_VERSION`, `REGION`, `MAX_PLAYERS`
-- `accessories.js`: accessory effects, armor set bonuses, armor colors
-- `items.js`: tiles, walls, items, armor sets, tooltips, starting inventory
-- `crafting.js`: every recipe, chest loot tables
-- `sprites.js`: generated pixel art and the override list · `assets.js`: loads PNGs, overrides and generated sprites
-- `structures.js`: every structure builder (house, towers, camps, caches, mineshafts, cabins, caverns, vaults, bridges, hell towers, fortresses)
-- `worldGen.js`: seeded terrain, layers, caves, ores, lava lakes, structure placement, chest loot seeds
-- `liquids.js`: flowing lava (active-cell simulation, host-authoritative, delta sync)
-- `lighting.js`: sunlight, light sources, lava glow and the soft darkness overlay
-- `mobs.js`: mob types, AI, spawning/despawning, snapshots, drawing (incl. the bone serpent's segments)
-- `network.js`: Photon rooms and events (edits, swings, damage, projectiles, mobs, time, lava)
-- `ui.js`: hotbar, inventory, equipment, crafting, settings, room code, HP/mana/status
-- `main.js`: player, physics (climbing, lava), items, weapons and projectiles, day/night, chests, rendering, network glue
+- `index.html`: page, HUD (minimap, room code, bars), panels, Photon SDK loader. Bump the `?v=` numbers on every update.
+- `config.js`: Photon `APP_ID`, `APP_VERSION`, `REGION`, `MAX_PLAYERS`, and `WORLD_CONFIG` (world width and height).
+- `accessories.js`: accessory effects, armor set bonuses, armor colors.
+- `items.js`: tiles, walls, items, armor sets, tooltips, starting inventory.
+- `crafting.js`: every recipe, ingredient groups ("any wood"), chest loot tables.
+- `sprites.js`: generated pixel art (blocks, trees, props, items, mobs) and the override list.
+- `assets.js`: loads your PNGs, overrides, optional backgrounds and the generated sprites.
+- `structures.js`: every structure builder, including the pyramid and desert ruins.
+- `biomes.js`: biome definitions (blocks, trees, mobs, colors), biome strips from the seed, blend weights.
+- `worldGen.js`: seeded terrain per biome, layers, caves, cave entrances, ores, lava lakes, structures, trees, ground props.
+- `liquids.js`: flowing lava (active-cell simulation, host-authoritative, delta sync).
+- `lighting.js`: sunlight, light sources, lava glow, the bright crimson-lit Underworld, the darkness overlay.
+- `chunks.js`: chunked tile rendering (16×16-tile chunks cached as images, rebuilt only when something in them changes).
+- `backdrop.js`: sky gradient, stars, moon phases, sun, clouds, aurora, biome parallax layers, the Underworld backdrop.
+- `mapUI.js`: the map picture, fog of war (saved and shared), the minimap and the M world map.
+- `mobs.js`: mob types and AI (walkers, slimes, flyers, turrets, shots), biome spawning, snapshots, drawing.
+- `network.js`: Photon rooms and events (edits, swings, damage, projectiles, mobs, time, lava, world sync).
+- `ui.js`: hotbar, inventory, equipment, crafting, settings, room code, HP/mana/status.
+- `main.js`: player, physics (climbing, lava, ice), items, weapons, day/night, chests, rendering order, trees and
+  props, input, network glue.
 
-**Performance:** rendering, lighting, lava and mobs only touch what's near the camera/players (tiles off screen
-aren't drawn or lit, still lava isn't simulated, mobs despawn far from everyone). World generation takes ~0.1 s.
-Joining players get the seed plus only the edits (blocks, walls, lava), not the whole map.
+**Performance**
+- Tiles are drawn from cached chunks. Only chunks on screen are built, at most 220 are kept, and they are rebuilt
+  only when an edit touches them.
+- Lighting, lava, mobs, swaying props and canopies only work on what's near the camera or the players.
+- The world map is a picture updated per edited tile.
+- World generation takes about 0.1–0.15 s for 2400×300.
+- Joining players get the seed, the size and only the edits (blocks, walls, lava) plus the explored map
+  (about 7.5 KB), not the whole world.
+- In testing: 1–3 ms per frame, including at zoom 1 on a large window.
 
 ## Test locally
-Serve the folder (browsers block some features on `file://`):
+Serve the folder (browsers block some features on `file://`, e.g. making the sky of `Background-plains.png` transparent):
 
 ```
 python -m http.server 8000
 ```
 
 Open http://localhost:8000. For multiplayer, open it in two tabs: create a room in one and join from the other.
-Settings → *Give test materials* and *Teleport to the Underworld* help you try the late-game content quickly.
+Settings → *Give test materials* and *Teleport to the Underworld* help you try content quickly.
 
 ## Deploy to GitHub Pages
-1. Bump the `?v=` numbers in `index.html` (for example `?v=7` → `?v=8`) so players get the new files.
-2. If you changed what goes over the network, bump `APP_VERSION` in `config.js` (now `1.3`).
+1. Bump the `?v=` numbers in `index.html` (now `?v=8`) so players get the new files.
+2. If you changed what goes over the network or the world generation, bump `APP_VERSION` in `config.js` (now `1.4`).
 3. Commit and push to `main`. Pages serves the repo root at https://fancychleb615.github.io/Freeraria-pages/ within a few minutes.

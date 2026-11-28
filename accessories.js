@@ -15,6 +15,7 @@
 
   // full-set bonuses: def = extra defense, dmg = damage multiplier, speed = run speed multiplier
   const SETS = {
+    cactus:  { def: 1, thorns: 6,              text: "+1 defense, enemies that touch you take 6 damage" },
     copper:  { def: 1,                         text: "+1 defense" },
     iron:    { def: 2,                         text: "+2 defense" },
     silver:  { def: 2, speed: 1.1,             text: "+2 defense, +10% run speed" },
@@ -25,6 +26,7 @@
 
   // armor material colors [main, light, dark] used to draw armor on players
   const ARMOR_PAL = {
+    cactus:  ["#4a9a3a", "#8ad06a", "#2a5a22"],
     copper:  ["#d9733a", "#f6b07a", "#8a3e1a"],
     iron:    ["#b4bac4", "#eef1f6", "#666d79"],
     silver:  ["#d8dde6", "#ffffff", "#8a93a3"],

@@ -1,10 +1,14 @@
 // Tile lighting: sunlight falls down open columns (no block and no wall),
 // torches/lanterns/glowsticks add light, then light spreads and fades.
 // The result is drawn as a soft dark overlay over the world.
+// The Underworld is never pitch black: it has a warm ember glow everywhere, lava and
+// hellstone shine brighter there, and its shadows are tinted deep crimson instead of black.
 (function () {
   const MARGIN = 12;
   const AIR_FADE = 0.085;    // light lost per tile through open space (~12 tile torch radius)
   const SOLID_FADE = 0.28;   // light lost per tile through blocks
+  const HELL_AMBIENT = 0.62; // minimum light in the Underworld's open air
+  const HELL_ROCK = 0.34;    // ...and inside its rock (so terrain edges stay readable)
 
   let opaque = null, emit = null;
   function tables() {
@@ -26,6 +30,7 @@
     tables();
     const { W, H, tiles, walls, liquid } = world;
     const hellTop = world.hellTop || H;
+    const hellCeil = world.hellCeil;
     const rx0 = Math.max(0, x0 - MARGIN), ry0 = Math.max(0, y0 - MARGIN);
     const rx1 = Math.min(W - 1, x1 + MARGIN), ry1 = Math.min(H - 1, y1 + MARGIN);
     const w = rx1 - rx0 + 1, h = ry1 - ry0 + 1;
@@ -41,8 +46,13 @@
           fade[i] = opaque[t] ? SOLID_FADE : AIR_FADE;
           if (sun && !opaque[t] && !walls[k]) L[i] = sunLevel;
           if (emit[t] > L[i]) L[i] = emit[t];
-          if (liquid && liquid[k]) { const e = 0.55 + liquid[k] * 0.05; if (e > L[i]) L[i] = e; }
-          if (y >= hellTop && !opaque[t] && L[i] < 0.16) L[i] = 0.16;   // faint red glow of the Underworld
+          const hell = y >= hellTop || (hellCeil && y >= hellCeil[x] - 1);
+          if (liquid && liquid[k]) { const e = (hell ? 0.9 : 0.55) + liquid[k] * 0.05; if (e > L[i]) L[i] = e; }
+          if (hell) {
+            if (emit[t] && emit[t] * 1.5 > L[i]) L[i] = Math.min(1.2, emit[t] * 1.5);   // hellstone, braziers glow brighter
+            const amb = opaque[t] ? HELL_ROCK : HELL_AMBIENT;
+            if (L[i] < amb) L[i] = amb;
+          }
         }
         if (opaque[t] || walls[k]) sun = false;
       }
@@ -77,14 +87,23 @@
   }
 
   // Draws the darkness overlay in world space (ctx already transformed).
-  function draw(ctx, res, TS) {
+  // world (optional): rows in the Underworld get crimson shadows instead of black.
+  function draw(ctx, res, TS, world) {
     if (!res) return;
     if (overlay.width !== res.w || overlay.height !== res.h) { overlay.width = res.w; overlay.height = res.h; }
     const img = og.createImageData(res.w, res.h);
     const d = img.data;
-    for (let i = 0; i < res.L.length; i++) {
-      const l = Math.min(1, res.L[i]);
-      d[i * 4 + 3] = Math.round(255 * (1 - l) * (1 - l * 0.15));
+    const hellTop = world ? world.hellTop - 4 : Infinity;
+    for (let row = 0; row < res.h; row++) {
+      const y = res.ry0 + row;
+      const hell = y >= hellTop ? Math.min(1, (y - hellTop) / 8) : 0;
+      const r = Math.round(70 * hell), g = Math.round(10 * hell), b = Math.round(4 * hell);
+      for (let col = 0; col < res.w; col++) {
+        const i = row * res.w + col;
+        const l = Math.min(1, res.L[i]);
+        d[i * 4] = r; d[i * 4 + 1] = g; d[i * 4 + 2] = b;
+        d[i * 4 + 3] = Math.round(255 * (1 - l) * (1 - l * 0.15));
+      }
     }
     og.putImageData(img, 0, 0);
     ctx.save();

@@ -1,14 +1,17 @@
-// Deterministic world generation: same seed => same world on every machine.
+// Deterministic world generation: same seed (and size) => same world on every machine.
 // Integer hashing only (Math.imul), so every browser builds identical worlds.
 // Layers: tiles (foreground), walls (background) and liquid (lava, 0-8 per tile).
 //
-// Depth layout (H = 300):
-//   surface ~60-90 · dirt · stone with caves and ores · ash/obsidian band ~226-245
+// Overworld biomes (biomes.js) run left to right; spawn is always in the Forest.
+// Depth layout (scaled to the world height, numbers for H = 300):
+//   surface ~30-95 · biome soil/rock · stone with caves and ores · ash/obsidian band ~226-245
 //   · the Underworld: open hellish cavern with ash floor, lava lakes, towers, fortresses.
 (function () {
-  const W = 1000, H = 300;
+  const CFG = window.WORLD_CONFIG || {};
+  const clampInt = (v, a, b, d) => { v = Math.round(+v); return isFinite(v) ? Math.max(a, Math.min(b, v)) : d; };
+  const DEFAULT_W = clampInt(CFG.WIDTH, 1000, 4000, 2400), DEFAULT_H = clampInt(CFG.HEIGHT, 260, 400, 300);
   const T = Items.T, WL = Items.W;
-  const S = Structures;
+  const S = Structures, B = Biomes;
 
   // ---- PRNG + noise ----
   function mulberry32(a) {
@@ -53,16 +56,20 @@
 
   // Deterministic random stream for a chest at (x, y): same loot for every player.
   function chestRng(seed, x, y) { return mulberry32(Math.floor(hash2(x, y, seed ^ 0x51ed27) * 4294967296)); }
-  // Which loot table a chest uses, from where it is.
+  // Which loot table a chest uses, from what built it or where it is.
   function chestKind(world, x, y, tile) {
     if (tile === T.SHADOW_CHEST) return "shadow";
+    const tag = world.chestTags && world.chestTags[y * world.W + x];
+    if (tag) return tag;
     if (y < world.surface[Math.max(0, Math.min(world.W - 1, x))] + 14) return "surface";
-    return y > 170 ? "deep" : "under";
+    return y > Math.round(170 * world.H / 300) ? "deep" : "under";
   }
 
   // ---- Generation ----
-  function generate(seed) {
+  function generate(seed, Wreq, Hreq) {
     seed = seed | 0;
+    const W = clampInt(Wreq || DEFAULT_W, 1000, 4000, DEFAULT_W), H = clampInt(Hreq || DEFAULT_H, 260, 400, DEFAULT_H);
+    const k = H / 300;                          // depth scale
     const tiles = new Uint8Array(W * H);
     const walls = new Uint8Array(W * H);
     const liquid = new Uint8Array(W * H);
@@ -70,50 +77,82 @@
     const rng = mulberry32(seed ^ 0x9e3779b9);
     const idx = (x, y) => y * W + x;
     const inb = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
+    const spawnX = Math.floor(W / 2);
+    const scaleN = (n) => Math.max(1, Math.round(n * W / 1000));
+
+    // biomes
+    const biome = B.zones(seed, W);
+    const biomeW = B.smoothWeights(biome, W, 45);      // backgrounds blend over ~90 tiles
+    const terrW = B.smoothWeights(biome, W, 22);       // terrain height blends over ~44 tiles
+    const tw = (x, b) => terrW[x * B.COUNT + b];
+    const bAt = (x, y) => B.LIST[biome[B.jitterX(x, y, seed, W)]];
+    const topOf = (x) => B.LIST[biome[x]].top;
+    const soilOf = (x) => B.LIST[biome[x]].soil;
+
     const api = {
       get: (x, y) => inb(x, y) ? tiles[idx(x, y)] : T.STONE,
       set: (x, y, v) => { if (!inb(x, y)) return; tiles[idx(x, y)] = v; if (Items.TILES[v] && Items.TILES[v].solid) liquid[idx(x, y)] = 0; },
       getWall: (x, y) => inb(x, y) ? walls[idx(x, y)] : 0,
       setWall: (x, y, v) => { if (inb(x, y)) walls[idx(x, y)] = v; },
-      setLiquid: (x, y, v) => { if (inb(x, y)) liquid[idx(x, y)] = v; }
+      setLiquid: (x, y, v) => { if (inb(x, y)) liquid[idx(x, y)] = v; },
+      top: (x) => topOf(Math.max(0, Math.min(W - 1, x))),
+      fill: (x) => soilOf(Math.max(0, Math.min(W - 1, x)))
     };
-    const spawnX = Math.floor(W / 2);
 
-    // 1) rolling surface
-    for (let x = 0; x < W; x++) surface[x] = Math.round(52 + fbm1(x * 0.018, seed, 5) * 34);
+    // 1) rolling surface, shaped by biome: snowy mountains, flat dunes, rough jungle hills
+    for (let x = 0; x < W; x++) {
+      let h = 52 + fbm1(x * 0.018, seed, 5) * 34;
+      h -= tw(x, B.SNOW) * (fbm1(x * 0.026, seed + 808, 4) * 30 + 2);
+      h = lerp(h, 64 + Math.sin(x * 0.07) * 2 + fbm1(x * 0.045, seed + 707, 3) * 7, tw(x, B.DESERT) * 0.75);
+      h += tw(x, B.JUNGLE) * (fbm1(x * 0.08, seed + 909, 3) - 0.5) * 14;
+      surface[x] = Math.max(26, Math.min(98, Math.round(h)));
+    }
     for (let x = spawnX - 4; x <= spawnX + 4; x++) surface[x] = surface[spawnX];
 
     // 2) layer boundaries for the deep world
     const ashTop = new Int16Array(W), hellCeil = new Int16Array(W), hellFloor = new Int16Array(W);
     for (let x = 0; x < W; x++) {
-      ashTop[x] = 224 + Math.floor(fbm1(x * 0.05, seed + 31, 3) * 10);
-      hellCeil[x] = 240 + Math.floor(fbm1(x * 0.03, seed + 77, 4) * 12);
-      hellFloor[x] = 276 + Math.floor(fbm1(x * 0.025, seed + 91, 4) * 14);
+      ashTop[x] = Math.round(224 * k) + Math.floor(fbm1(x * 0.05, seed + 31, 3) * 10);
+      hellCeil[x] = Math.round(240 * k) + Math.floor(fbm1(x * 0.03, seed + 77, 4) * 12);
+      hellFloor[x] = Math.min(H - 6, Math.round(276 * k) + Math.floor(fbm1(x * 0.025, seed + 91, 4) * 14));
     }
 
-    // 3) grass / dirt / stone / ash / hell air / ash floor + natural background walls
+    // 3) blocks + natural background walls. Each biome has its own soil and rock
+    //    down to ~55-65 tiles under the surface; below that it's stone everywhere.
     for (let x = 0; x < W; x++) {
       const s = surface[x];
       const dirtDepth = 6 + Math.floor(noise1(x * 0.11, seed + 555) * 7);
+      const deepEnd = s + 55 + Math.floor(noise1(x * 0.05, seed + 333) * 12);
       for (let y = s; y < H; y++) {
         const i = idx(x, y);
-        let t;
-        if (y === s) t = T.GRASS;
-        else if (y <= s + dirtDepth) t = T.DIRT;
-        else if (y < ashTop[x]) t = T.STONE;
+        let t, wl = 0;
+        if (y < ashTop[x]) {
+          const bio = y <= s + 2 ? B.LIST[biome[x]] : bAt(x, y);
+          if (y === s) t = bio.top;
+          else if (y <= s + dirtDepth + (bio.id === B.DESERT ? 4 : 0)) { t = bio.soil; wl = bio.wallSoil; }
+          else if (y < deepEnd && bio.id !== B.FOREST) {
+            const n = fbm2(x * 0.07, y * 0.09, seed + 2468, 3);
+            if (bio.id === B.DESERT) t = n > 0.66 ? T.STONE : T.SANDSTONE;
+            else if (bio.id === B.SNOW) t = n > 0.56 ? T.ICE : (n < 0.3 ? T.SNOW : T.STONE);
+            else t = n > 0.55 ? T.MUD : T.STONE;
+            wl = bio.wallDeep;
+          } else { t = T.STONE; wl = WL.STONE; }
+          if (y < s + 2) wl = 0;
+        }
         else if (y < hellCeil[x]) t = fbm2(x * 0.08, y * 0.12, seed + 1234, 2) > 0.6 ? T.OBSIDIAN : T.ASH;
         else if (y < hellFloor[x]) t = T.AIR;
         else t = T.ASH;
         tiles[i] = t;
-        if (y >= s + 2 && y < ashTop[x]) walls[i] = y > s + dirtDepth ? WL.STONE : WL.DIRT;
+        walls[i] = wl;
       }
     }
 
     // 4) caves: wider caverns deeper down; a few openings through the ash ceiling
+    const CAVE_ROCK = new Set([T.STONE, T.ASH, T.SANDSTONE, T.ICE, T.MUD, T.SNOW]);
     for (let x = 0; x < W; x++) {
       for (let y = surface[x] + 10; y < hellCeil[x]; y++) {
         const i = idx(x, y), t = tiles[i];
-        if (t !== T.STONE && t !== T.ASH) continue;
+        if (!CAVE_ROCK.has(t)) continue;
         const depth = Math.min((y - surface[x]) / 90, 1);
         const n = fbm2(x * 0.055, y * 0.085, seed + 4242, 3);
         const limit = t === T.ASH ? 0.74 : 0.69 - depth * 0.07;
@@ -126,57 +165,69 @@
       if (n > 0.71 && y > hellCeil[x] + 4 && y < hellFloor[x] - 5) tiles[idx(x, y)] = T.ASH;
     }
 
-    // 5) ore veins at their depths (relative to the surface; never into the ash band)
-    function vein(tile, count, minD, maxD, rMin, rMax, into) {
+    // 5) open cave entrances: sloped tunnels from the surface down into the caves
+    const caveMouths = [];
+    for (let tries = 0; caveMouths.length < scaleN(6) && tries < 400; tries++) {
+      const x = 20 + Math.floor(rng() * (W - 40));
+      if (Math.abs(x - spawnX) < 45 || caveMouths.some((m) => Math.abs(m - x) < 60)) continue;
+      caveMouths.push(x);
+      let y = surface[x] - 1, dir = rng() < 0.5 ? -1 : 1, fx = x;
+      const len = 30 + Math.floor(rng() * 40);
+      for (let s = 0; s < len; s++) {
+        const r = s < 4 ? 2.6 : 1.8 + rng() * 1.6;
+        for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+          if (dx * dx + dy * dy > r * r) continue;
+          const tx = Math.round(fx) + dx, ty = Math.round(y) + dy;
+          if (!inb(tx, ty) || ty >= ashTop[tx] - 2) continue;
+          const t = tiles[idx(tx, ty)];
+          if (t !== T.AIR && t !== T.ASH && t !== T.OBSIDIAN) tiles[idx(tx, ty)] = T.AIR;
+          if (ty > surface[tx] && !walls[idx(tx, ty)]) walls[idx(tx, ty)] = B.LIST[biome[tx]].wallSoil;   // no black holes near the top
+        }
+        fx += dir * (0.6 + rng() * 0.7);
+        y += 0.55 + rng() * 0.5;
+        if (rng() < 0.08) dir = -dir;
+        if (fx < 5 || fx > W - 6) break;
+        // stop once we've broken into an existing cave
+        if (s > 18 && tiles[idx(Math.round(fx), Math.round(y) + 3)] === T.AIR && tiles[idx(Math.round(fx), Math.round(y) + 4)] === T.AIR) break;
+      }
+    }
+
+    // 6) ore veins at their depths (relative to the surface; never into the ash band)
+    const ORE_ROCK = new Set([T.STONE, T.SANDSTONE, T.ICE, T.MUD]);
+    function vein(tile, count, minD, maxD, rMin, rMax) {
       for (let i = 0; i < count; i++) {
         let x = Math.floor(rng() * W);
-        let y = surface[x] + minD + Math.floor(rng() * (maxD - minD));
-        if (!into && y >= ashTop[x] - 1) continue;
+        let y = surface[x] + Math.round(minD * k) + Math.floor(rng() * (maxD - minD) * k);
+        if (y >= ashTop[x] - 1) continue;
         const steps = 2 + Math.floor(rng() * 5);
         for (let s = 0; s < steps; s++) {
           const r = rMin + rng() * (rMax - rMin);
           for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
             if (dx * dx + dy * dy > r * r) continue;
             const t = api.get(x + dx, y + dy);
-            const ok = into ? t === into : (t === T.STONE || ((tile === T.COPPER_ORE || tile === T.IRON_ORE) && t === T.DIRT && rng() < 0.4));
+            const ok = ORE_ROCK.has(t) || ((tile === T.COPPER_ORE || tile === T.IRON_ORE) && (t === T.DIRT || t === T.SAND || t === T.SNOW) && rng() < 0.4);
             if (ok) api.set(x + dx, y + dy, tile);
           }
           x += Math.round(rng() * 2 - 1); y += Math.round(rng() * 2 - 1);
         }
       }
     }
-    vein(T.COPPER_ORE, 560, 3, 90, 0.8, 1.9);
-    vein(T.IRON_ORE, 520, 8, 170, 0.8, 1.8);
-    vein(T.SILVER_ORE, 330, 40, 190, 0.7, 1.6);
-    vein(T.GOLD_ORE, 240, 70, 175, 0.7, 1.5);
-    vein(T.MYTHRIL_ORE, 170, 115, 175, 0.6, 1.4);
+    vein(T.COPPER_ORE, scaleN(560), 3, 90, 0.8, 1.9);
+    vein(T.IRON_ORE, scaleN(520), 8, 170, 0.8, 1.8);
+    vein(T.SILVER_ORE, scaleN(330), 40, 190, 0.7, 1.6);
+    vein(T.GOLD_ORE, scaleN(240), 70, 175, 0.7, 1.5);
+    vein(T.MYTHRIL_ORE, scaleN(170), 115, 175, 0.6, 1.4);
 
-    // 6) trees on flat grass (not right at spawn)
-    let lastTree = -10;
-    for (let x = 3; x < W - 3; x++) {
-      const s = surface[x];
-      if (surface[x - 1] !== s || surface[x + 1] !== s || x - lastTree < 5) continue;
-      if (Math.abs(x - spawnX) < 4) continue;
-      if (rng() < 0.28) {
-        const height = 4 + Math.floor(rng() * 4);
-        for (let i = 1; i < height; i++) tiles[idx(x, s - i)] = T.WOOD;
-        tiles[idx(x, s - height)] = T.LEAVES;
-        lastTree = x;
-      }
-    }
-
-    // 7) mushrooms on grass and on cave floors
+    // 7) mushrooms on cave floors (surface ones come with the other ground props below)
     for (let x = 1; x < W - 1; x++) {
-      const s = surface[x];
-      if (api.get(x, s - 1) === T.AIR && rng() < 0.05) api.set(x, s - 1, T.MUSHROOM);
-      for (let y = s + 12; y < ashTop[x] - 1; y++) {
+      for (let y = surface[x] + 12; y < ashTop[x] - 1; y++) {
         if (tiles[idx(x, y)] === T.AIR && tiles[idx(x, y + 1)] === T.STONE && rng() < 0.012) tiles[idx(x, y)] = T.MUSHROOM;
       }
     }
 
     // 8) lava lakes on the Underworld floor
     const lakes = [];
-    for (let tries = 0; lakes.length < 11 && tries < 60; tries++) {
+    for (let tries = 0; lakes.length < scaleN(11) && tries < scaleN(60); tries++) {
       const w = 22 + Math.floor(rng() * 40);
       const lx = 20 + Math.floor(rng() * (W - w - 40));
       if (lakes.some((l) => lx < l.x1 + 12 && lx + w > l.x0 - 12)) continue;
@@ -198,7 +249,7 @@
         if (api.get(x, y) === T.ASH && rng() < 0.35) api.set(x, y, rng() < 0.4 ? T.OBSIDIAN : T.HELLSTONE);
       }
     }
-    for (let i = 0; i < 320; i++) {
+    for (let i = 0; i < scaleN(320); i++) {
       let x = Math.floor(rng() * W);
       let y = rng() < 0.5 ? hellFloor[x] + 1 + Math.floor(rng() * (H - hellFloor[x] - 3)) : hellCeil[x] - 1 - Math.floor(rng() * 8);
       for (let s = 0; s < 4; s++) {
@@ -209,10 +260,12 @@
 
     // ---- structures ----
     const chests = [], spawners = [], structures = [];
-    const used = [];                         // [x0, x1, y0, y1] rects already built
+    const used = [];                         // [x0, x1, y0, y1] rects already built (plus the spawn area)
+    const built = [];                        // only real buildings: no trees grow on them
     const free = (x0, x1, y0, y1, pad) => x0 > 4 && x1 < W - 5 && !used.some((r) => x0 < r[1] + pad && x1 > r[0] - pad && y0 < r[3] + pad && y1 > r[2] - pad);
-    const mark = (name, x0, x1, y0, y1) => { used.push([x0, x1, y0, y1]); structures.push({ name, x: Math.round((x0 + x1) / 2), y: Math.round((y0 + y1) / 2) }); };
+    const mark = (name, x0, x1, y0, y1) => { used.push([x0, x1, y0, y1]); built.push([x0, x1, y0, y1]); structures.push({ name, x: Math.round((x0 + x1) / 2), y: Math.round((y0 + y1) / 2) }); };
     const groundAt = (x0, x1) => { let g = 0; for (let x = x0; x <= x1; x++) g = Math.max(g, surface[x]); return g; };
+    const nearMouth = (x0, x1) => caveMouths.some((m) => m > x0 - 12 && m < x1 + 12);
 
     // ONE starter house next to spawn
     {
@@ -223,13 +276,48 @@
       used.push([spawnX - 40, spawnX + 40, 0, 120]);       // keep spawn clear of other surface builds
     }
 
+    // desert pyramids (one per big desert strip) and ruins
+    const deserts = [];
+    for (let x = 0; x < W; x++) {
+      if (biome[x] !== B.DESERT) continue;
+      let e = x; while (e + 1 < W && biome[e + 1] === B.DESERT) e++;
+      deserts.push([x, e]); x = e;
+    }
+    for (const [d0, d1] of deserts) {
+      if (d1 - d0 >= 70) {
+        for (let tries = 0; tries < 40; tries++) {
+          const cx = d0 + 30 + Math.floor(rng() * (d1 - d0 - 60));
+          if (nearMouth(cx - 23, cx + 23)) continue;
+          const gy = groundAt(cx - 22, cx + 22);
+          if (!free(cx - 22, cx + 22, gy - 20, gy + 8, 12)) continue;
+          S.buildPyramid(api, rng, cx, gy, chests);
+          for (let x = cx - 22; x <= cx + 22; x++) surface[x] = gy;
+          for (let x = cx - 20; x <= cx + 20; x++) surface[x] = gy + 4 - (20 - Math.abs(x - cx));
+          mark("Pyramid", cx - 22, cx + 22, gy - 20, gy + 8);
+          break;
+        }
+      }
+      let ruins = 0;
+      for (let tries = 0; ruins < Math.max(1, Math.round((d1 - d0) / 120)) && tries < 60; tries++) {
+        const x0 = d0 + 5 + Math.floor(rng() * Math.max(1, d1 - d0 - 25));
+        if (x0 + 15 > d1 || nearMouth(x0, x0 + 14)) continue;
+        const gy = groundAt(x0 - 1, x0 + 14);
+        if (!free(x0 - 1, x0 + 14, gy - 10, gy + 2, 14)) continue;
+        S.buildRuins(api, rng, x0, gy, chests);
+        for (let x = x0 - 1; x <= x0 + 14; x++) surface[x] = gy;
+        mark("Desert ruins", x0 - 1, x0 + 14, gy - 10, gy + 2);
+        ruins++;
+      }
+    }
+
     // surface structures, spaced well apart
     const SURFACE = [["Watchtower", 3, 8, S.buildWatchtower], ["Camp", 3, 13, S.buildCamp],
                      ["Wooden shrine", 2, 10, S.buildWoodShrine], ["Loot cache", 5, 5, S.buildCache]];
     for (const [name, count, width, fn] of SURFACE) {
       let made = 0;
-      for (let tries = 0; made < count && tries < 200; tries++) {
+      for (let tries = 0; made < scaleN(count) && tries < 200 * W / 1000; tries++) {
         const x0 = 10 + Math.floor(rng() * (W - 30));
+        if (nearMouth(x0, x0 + width)) continue;
         const gy = groundAt(x0 - 1, x0 + width);
         if (!free(x0 - 1, x0 + width, gy - 24, gy + 3, 32)) continue;
         fn(api, rng, x0, gy, chests);
@@ -243,7 +331,7 @@
     const deepY = (x0, x1, minD, maxD) => {
       let g = groundAt(x0, x1), lim = 999;
       for (let x = x0; x <= x1; x++) lim = Math.min(lim, ashTop[x]);
-      const y = g + minD + Math.floor(rng() * (maxD - minD));
+      const y = g + Math.round(minD * k) + Math.floor(rng() * (maxD - minD) * k);
       return y < lim - 6 ? y : null;
     };
     const UNDER = [
@@ -255,7 +343,7 @@
     ];
     for (const [name, count, plan] of UNDER) {
       let made = 0;
-      for (let tries = 0; made < count && tries < 80; tries++) {
+      for (let tries = 0; made < scaleN(count) && tries < 80 * W / 1000; tries++) {
         const x0 = 15 + Math.floor(rng() * (W - 100));
         const p = plan(x0);
         if (!p || !free(p[0], p[1], p[2], p[3], 6)) continue;
@@ -280,7 +368,7 @@
       }
     };
     let forts = 0;
-    for (let tries = 0; forts < 2 && tries < 200; tries++) {
+    for (let tries = 0; forts < scaleN(2) && tries < 200 * W / 1000; tries++) {
       const x0 = 20 + Math.floor(rng() * (W - 60));
       if (onLake(x0 - 2, x0 + 36)) continue;
       const gy = floorAt(x0, x0 + 34);
@@ -291,7 +379,7 @@
       forts++;
     }
     let towers = 0;
-    for (let tries = 0; towers < 6 && tries < 200; tries++) {
+    for (let tries = 0; towers < scaleN(6) && tries < 200 * W / 1000; tries++) {
       const x0 = 10 + Math.floor(rng() * (W - 30));
       if (onLake(x0 - 1, x0 + 9)) continue;
       const gy = floorAt(x0 - 1, x0 + 8);
@@ -302,13 +390,65 @@
       towers++;
     }
 
+    // 12) trees: each biome has its own kind. Needs flat natural ground and open sky.
+    const isTop = (x) => B.NATURAL_TOP.has(tiles[idx(x, surface[x])]);
+    const lastTree = new Int32Array(B.COUNT).fill(-99);
+    for (let x = 3; x < W - 3; x++) {
+      const s = surface[x], bio = B.LIST[biome[x]];
+      if (tiles[idx(x, s)] !== bio.top) continue;
+      if (Math.abs(surface[x - 1] - s) > 1 || Math.abs(surface[x + 1] - s) > 1 || x - lastTree[bio.id] < bio.gap) continue;
+      if (Math.abs(x - spawnX) < 4 || built.some((r) => x >= r[0] - 1 && x <= r[1] + 1 && s >= r[2] - 2 && s <= r[3] + 1)) continue;
+      if (rng() >= bio.treeChance) continue;
+      const height = bio.tree[0] + Math.floor(rng() * (bio.tree[1] - bio.tree[0] + 1));
+      if (s - height - 4 < 2) continue;
+      let clear = true;
+      for (let i = 1; i <= height + 1 && clear; i++) if (tiles[idx(x, s - i)] !== T.AIR || walls[idx(x, s - i)]) clear = false;
+      if (!clear) continue;
+      for (let i = 1; i <= height; i++) tiles[idx(x, s - i)] = bio.trunk;
+      if (bio.crown) tiles[idx(x, s - height)] = bio.crown;
+      lastTree[bio.id] = x;
+    }
+
+    // 13) ground props: grass tufts, flowers, pebbles, shrubs, mushrooms, fallen logs
+    for (let x = 1; x < W - 2; x++) {
+      const s = surface[x], bio = B.LIST[biome[x]];
+      if (!isTop(x) || tiles[idx(x, s - 1)] !== T.AIR || walls[idx(x, s - 1)]) continue;
+      const r = rng();
+      let t = 0;
+      if (bio.id === B.FOREST) {
+        if (r < 0.015 && surface[x + 1] === s && isTop(x + 1) && tiles[idx(x + 1, s - 1)] === T.AIR && !walls[idx(x + 1, s - 1)]) {
+          tiles[idx(x, s - 1)] = T.LOG; tiles[idx(x + 1, s - 1)] = T.LOG_R; x++; continue;
+        }
+        t = r < 0.36 ? T.TALL_GRASS : r < 0.48 ? T.FLOWER : r < 0.53 ? T.PEBBLE : r < 0.565 ? T.MUSHROOM : 0;
+      } else if (bio.id === B.DESERT) t = r < 0.08 ? T.DRY_SHRUB : r < 0.13 ? T.PEBBLE : 0;
+      else if (bio.id === B.SNOW) t = r < 0.12 ? T.SNOW_SHRUB : r < 0.16 ? T.PEBBLE : 0;
+      else t = r < 0.45 ? T.JUNGLE_PLANT : r < 0.56 ? T.FLOWER : r < 0.59 ? T.MUSHROOM : 0;
+      if (t) tiles[idx(x, s - 1)] = t;
+    }
+    // jungle vines hanging from cave ceilings and overhangs near the surface
+    for (let x = 1; x < W - 1; x++) {
+      if (biome[x] !== B.JUNGLE) continue;
+      for (let y = surface[x] + 1; y < surface[x] + 60 && y < H - 8; y++) {
+        const above = tiles[idx(x, y - 1)];
+        if (tiles[idx(x, y)] !== T.AIR || (above !== T.MUD && above !== T.JUNGLE_GRASS) || rng() > 0.3) continue;
+        const len = 2 + Math.floor(rng() * 5);
+        for (let i = 0; i < len && tiles[idx(x, y + i)] === T.AIR && !liquid[idx(x, y + i)]; i++) tiles[idx(x, y + i)] = T.VINE;
+      }
+    }
+
     // never leave lava floating in mid-air or inside blocks
     for (let i = 0; i < W * H; i++) if (liquid[i] && Items.TILES[tiles[i]] && Items.TILES[tiles[i]].solid) liquid[i] = 0;
 
+    // chests with their own loot table (pyramid treasure)
+    const chestTags = {};
+    for (const c of chests) if (c[2]) chestTags[c[1] * W + c[0]] = c[2];
+
     let hellTop = 0; for (let x = 0; x < W; x++) hellTop += hellCeil[x];
     hellTop = Math.round(hellTop / W) - 6;
-    return { W, H, seed, tiles, walls, liquid, surface, spawnX, chests, spawners, structures, lakes, hellTop, ashTop, hellCeil, hellFloor };
+    let hellCeilMin = H; for (let x = 0; x < W; x++) hellCeilMin = Math.min(hellCeilMin, hellCeil[x]);
+    return { W, H, seed, tiles, walls, liquid, surface, spawnX, chests, chestTags, spawners, structures, lakes, caveMouths,
+             hellTop, hellCeilMin, ashTop, hellCeil, hellFloor, biome, biomeW };
   }
 
-  window.WorldGen = { W, H, T, generate, chestRng, chestKind, mulberry32, buildCabin: S.buildCabin };
+  window.WorldGen = { W: DEFAULT_W, H: DEFAULT_H, T, generate, chestRng, chestKind, mulberry32, hash2, buildCabin: S.buildCabin };
 })();

@@ -1,6 +1,7 @@
 // Freeraria main: game loop, player, items, combat, building, rendering, network glue.
 // Data lives in items.js / accessories.js / crafting.js, the world in worldGen.js +
-// structures.js, lava in liquids.js, mobs in mobs.js and Photon in network.js.
+// structures.js + biomes.js, lava in liquids.js, mobs in mobs.js and Photon in network.js.
+// Drawing: backdrop.js (sky + parallax), chunks.js (cached tiles), lighting.js, mapUI.js (maps).
 (function () {
   "use strict";
 
@@ -26,7 +27,7 @@
   let images = null, world = null, net = null, running = false;
   const mods = new Map(), wmods = new Map();           // every block / wall edit since generation
   const cam = { x: 0, y: 0 };
-  const settings = Object.assign({ pvp: false, zoom: 3, help: true }, JSON.parse(localStorage.getItem("freeraria-settings") || "{}"));
+  const settings = Object.assign({ pvp: false, zoom: 3, help: true, mapReveal: false }, JSON.parse(localStorage.getItem("freeraria-settings") || "{}"));
   settings.pvp = false; // always start with PvP off
 
   let inv = new Array(INV_SIZE).fill(null);
@@ -39,6 +40,7 @@
   let invDirty = true, craftTimer = 0, hudTimer = 0;
   let useCd = 0, mining = { x: -1, y: -1, layer: 0, dmg: 0, t: 0 };
   let netTimer = 0, time = 0, lightRes = null;
+  let chunks = null, mapui = null, days = 0, revealTimer = 0, minimapTimer = 0, mapSaveTimer = 0;
   const remotes = new Map();
   const projectiles = [], particles = [], flashes = [], toasts = [], lights = [];
   let fps = 0, fpsAcc = 0, fpsFrames = 0;
@@ -69,9 +71,20 @@
   const inb = (x, y) => x >= 0 && y >= 0 && x < world.W && y < world.H;
   function getTile(x, y) { if (y < 0) return T.AIR; if (!inb(x, y)) return T.STONE; return world.tiles[y * world.W + x]; }
   function getWall(x, y) { return inb(x, y) ? world.walls[y * world.W + x] : 0; }
-  function setTile(x, y, id) { if (!inb(x, y)) return; const i = y * world.W + x; world.tiles[i] = id; mods.set(i, id); if (liquids) liquids.touched(x, y); }
+  function setTile(x, y, id) {
+    if (!inb(x, y)) return;
+    const i = y * world.W + x; world.tiles[i] = id; mods.set(i, id);
+    if (liquids) liquids.touched(x, y);
+    if (chunks) chunks.mark(x, y);
+    if (mapui) mapui.markTile(x, y);
+  }
   const liquidAt = (x, y) => (inb(x, y) ? world.liquid[y * world.W + x] : 0);
-  function setWall(x, y, id) { if (!inb(x, y)) return; const i = y * world.W + x; world.walls[i] = id; wmods.set(i, id); }
+  function setWall(x, y, id) {
+    if (!inb(x, y)) return;
+    const i = y * world.W + x; world.walls[i] = id; wmods.set(i, id);
+    if (chunks) chunks.mark(x, y);
+    if (mapui) mapui.markTile(x, y);
+  }
   const def = (id) => TILES[id] || {};
   const isSolid = (x, y) => !!def(getTile(x, y)).solid;
   const groundOK = (x, y) => isSolid(x, y + 1) || getTile(x, y + 1) === T.PLATFORM;
@@ -113,9 +126,12 @@
     const h = hours(), hh = Math.floor(h), mm = Math.floor((h - hh) * 60);
     return (isDay() ? "\u2600 Day " : "\u263E Night ") + String(hh).padStart(2, "0") + ":" + String(mm).padStart(2, "0");
   }
+  // the clock is sent as days + time of day (the day count picks the moon phase)
+  function setClock(t) { t = +t || 0; days = Math.max(0, Math.floor(t)); tod = t - days; }
   function skipTime(night) {
-    tod = night ? 20.5 / 24 : 7 / 24;
-    if (net && net.connected()) net.sendTime(tod);
+    if (night) tod = 20.5 / 24;
+    else { if (hours() >= 7) days++; tod = 7 / 24; }
+    if (net && net.connected()) net.sendTime(days + tod);
     toast(night ? "Skipped to night: slimes and eyes come out" : "Skipped to day");
   }
 
@@ -151,7 +167,10 @@
   function onMobDie(msg) {
     mobs.remove(msg.id);
     const col = { slime: "#5ccf5c", eye: "#c0303a", skeleton: "#ece6d4", bunny: "#f2ede4", bird: "#4a7ad8", sheep: "#f6f2ea",
-                  fireImp: "#c8321e", hellbat: "#a02a1a", lavaSlime: "#ff6a1e", boneSerpent: "#f2ead8", fireball: "#ffb02e" }[msg.t] || "#ccc";
+                  fireImp: "#c8321e", hellbat: "#a02a1a", lavaSlime: "#ff6a1e", boneSerpent: "#f2ead8", fireball: "#ffb02e",
+                  scorpion: "#b8783a", vulture: "#5a3e2a", antlion: "#d8b46a", sandball: "#e0c078", mummy: "#d8c8a0",
+                  arcticFox: "#f6f8fb", penguin: "#1e2230", iceSlime: "#a8e0f8", wolf: "#8a8e98", frog: "#4aa83a",
+                  parrot: "#e0302a", jungleSlime: "#5ab040", hornet: "#e8b020", stingerShot: "#c8a020" }[msg.t] || "#ccc";
     for (let i = 0; i < 14; i++) particles.push({ x: msg.x, y: msg.y, vx: (Math.random() - 0.5) * 180, vy: -Math.random() * 180, life: 0.7, color: col });
     if (msg.k === myActor() && msg.d && msg.d.length) {
       msg.d.forEach(([id, n]) => give(id, n));
@@ -266,24 +285,34 @@
     }
     return out;
   }
+  // a recipe ingredient may be a group ("wood" takes Wood, Boreal Wood or Rich Mahogany)
+  function ingCount(id) { let c = 0; for (const g of Crafting.ingredientIds(id)) c += count(g); return c; }
+  function removeIng(id, n) {
+    if (ingCount(id) < n) return false;
+    for (const g of Crafting.ingredientIds(id)) { const m = Math.min(n, count(g)); if (m > 0) { removeItem(g, m); n -= m; } if (n <= 0) break; }
+    return true;
+  }
   function canCraft(r, near) {
     if (r.station && !(near || nearStations())[r.station]) return false;
-    return r.ing.every(([id, n]) => count(id) >= n);
+    return r.ing.every(([id, n]) => ingCount(id) >= n);
   }
   function recipeList() { const near = nearStations(); return RECIPES.map((r) => ({ recipe: r, can: canCraft(r, near) })); }
   function craft(r) {
     if (!canCraft(r)) return false;
     if (!roomFor(r.out, r.n)) { toast("No room in your inventory"); return false; }
-    r.ing.forEach(([id, n]) => removeItem(id, n));
+    r.ing.forEach(([id, n]) => removeIng(id, n));
     addItem(r.out, r.n);
     toast("Crafted " + ITEMS[r.out].name + (r.n > 1 ? " ×" + r.n : ""));
     return true;
   }
 
   // ---------------------------------------------------------------- world
-  function buildWorld(seed, modList, wallList, liquidList) {
+  // W, H: world size (the host's, sent with the world); explored: the host's map fog data
+  function buildWorld(seed, modList, wallList, liquidList, explored, W, H) {
     const t0 = performance.now();
-    world = WorldGen.generate(seed);
+    if (mapui) mapui.save();
+    chunks = null; mapui = null;
+    world = WorldGen.generate(seed, W, H);
     world.horizon = Math.round(world.surface.reduce((a, b) => a + b, 0) / world.W);
     mods.clear(); wmods.clear();
     liquids = Liquids.create(world, {
@@ -293,14 +322,27 @@
     (modList || []).forEach(([x, y, id]) => setTile(x, y, id));
     (wallList || []).forEach(([x, y, id]) => setWall(x, y, id));
     liquids.loadMods(liquidList);
+    chunks = Chunks.create(world, { TS, images });
+    mapui = MapUI.create(world, { minimap: document.getElementById("minimap"), players: mapPlayers, settings });
+    mapui.importExplored(explored);
     console.info("[Freeraria] World " + world.W + "x" + world.H + " generated in " + Math.round(performance.now() - t0) + " ms, " + world.structures.length + " structures");
   }
   function worldForSync() {
     const m = [], w = [];
     mods.forEach((id, i) => m.push([i % world.W, (i / world.W) | 0, id]));
     wmods.forEach((id, i) => w.push([i % world.W, (i / world.W) | 0, id]));
-    return { seed: world.seed, mods: m, wmods: w, lmods: liquids ? liquids.forSync() : [] };
+    return { seed: world.seed, W: world.W, H: world.H, mods: m, wmods: w, lmods: liquids ? liquids.forSync() : [],
+             ex: mapui ? mapui.exportExplored() : "" };
   }
+  // everyone shown on the maps
+  function mapPlayers() {
+    const out = [];
+    if (!player.dead) out.push({ x: player.x + 6, y: player.y + 14, name: player.name, color: player.color, me: true });
+    for (const r of remotes.values()) if (!r.dead) out.push({ x: r.x + 6, y: r.y + 14, name: r.name, color: r.color, me: false });
+    return out;
+  }
+  const playerCenter = () => ({ x: player.x + 6, y: player.y + 14 });
+  const tileHash = (x, y, k) => WorldGen.hash2(x, y, (world.seed | 0) + (k || 0));
   function spawnPlayer() {
     const tx = world.spawnX;
     let ty = 0;
@@ -319,8 +361,11 @@
       if (id === T.AIR) return;
       setTile(tx, ty, T.AIR);
       changes.push([tx, ty, T.AIR, 0]);
-      burst(tx, ty, def(id).color, 6);
+      burst(tx, ty, def(id).color, def(id).deco ? 3 : 6);
       if (doGive && def(id).drop) give(def(id).drop, 1);
+      if (id === T.LOG && getTile(tx + 1, ty) === T.LOG_R) remove(tx + 1, ty);       // fallen logs are 2 wide
+      if (id === T.LOG_R && getTile(tx - 1, ty) === T.LOG) remove(tx - 1, ty);
+      if (def(getTile(tx, ty + 1)).hang) remove(tx, ty + 1);                         // vines hanging below
     };
     const clearDoorTop = (tx, ty) => { if (getTile(tx, ty) === T.DOOR_TOP) { setTile(tx, ty, T.AIR); changes.push([tx, ty, T.AIR, 0]); } };
     const fellAbove = (tx, ty) => { let yy = ty - 1; while (def(getTile(tx, yy)).tree) { remove(tx, yy); yy--; } };
@@ -348,16 +393,20 @@
     return false;
   }
 
+  // empty, or only a ground prop (grass, flower, pebble...) that building replaces
+  const freeAt = (x, y) => { const id = getTile(x, y); return id === T.AIR || !!def(id).deco; };
+  const clearProp = (x, y) => (getTile(x, y) !== T.AIR && def(getTile(x, y)).deco ? breakTile(x, y, false) : []);
   function tryPlaceTile(slot, tx, ty) {
     const s = inv[slot]; if (!s) return false;
     const it = ITEMS[s.id];
     if (!inReach(tx, ty) || tx < 0 || tx >= world.W || ty < 1 || ty >= world.H - 1) return false;
-    if (getTile(tx, ty) !== T.AIR) return false;
+    if (!freeAt(tx, ty)) return false;
     let changes;
     if (it.tile === T.DOOR_BOTTOM) {
-      if (getTile(tx, ty - 1) !== T.AIR || !groundOK(tx, ty)) return false;
+      if (!freeAt(tx, ty - 1) || !groundOK(tx, ty)) return false;
+      const pre = clearProp(tx, ty).concat(clearProp(tx, ty - 1));
       setTile(tx, ty, T.DOOR_BOTTOM); setTile(tx, ty - 1, T.DOOR_TOP);
-      changes = [[tx, ty, T.DOOR_BOTTOM, 0], [tx, ty - 1, T.DOOR_TOP, 0]];
+      changes = pre.concat([[tx, ty, T.DOOR_BOTTOM, 0], [tx, ty - 1, T.DOOR_TOP, 0]]);
     } else {
       const d = def(it.tile);
       if (d.ground && !groundOK(tx, ty)) return false;
@@ -370,8 +419,9 @@
       const touching = getWall(tx, ty) || getTile(tx - 1, ty) || getTile(tx + 1, ty) || getTile(tx, ty - 1) || getTile(tx, ty + 1);
       if (!touching) return false;
       if (d.solid && playersOverlap(tx * TS, ty * TS, TS, TS)) return false;
+      const pre = clearProp(tx, ty);
       setTile(tx, ty, it.tile);
-      changes = [[tx, ty, it.tile, 0]];
+      changes = pre.concat([[tx, ty, it.tile, 0]]);
     }
     useOne(slot);
     if (net) net.sendTiles(changes);
@@ -402,6 +452,7 @@
     const changes = [];
     const api = {
       get: getTile, getWall,
+      top: (x) => Biomes.at(world, x).top, fill: (x) => Biomes.at(world, x).soil,
       set: (x, y, v) => { if (inb(x, y) && getTile(x, y) !== v) { setTile(x, y, v); changes.push([x, y, v, 0]); } },
       setWall: (x, y, v) => { if (inb(x, y) && getWall(x, y) !== v) { setWall(x, y, v); changes.push([x, y, v, 1]); } }
     };
@@ -413,7 +464,9 @@
     [["copperBar", 40], ["ironBar", 60], ["silverBar", 50], ["goldBar", 60], ["mythrilBar", 60], ["hellstoneBar", 60],
      ["obsidian", 40], ["hellstone", 20], ["wood", 120], ["stone", 120], ["mushroom", 12], ["crystalShard", 15],
      ["gel", 20], ["lens", 4], ["bone", 12], ["feather", 10], ["wool", 8], ["meat", 6],
-     ["demonHorn", 3], ["batWing", 5], ["magmaGel", 8], ["serpentScale", 4], ["woodArrow", 100]].forEach(([id, n]) => give(id, n));
+     ["demonHorn", 3], ["batWing", 5], ["magmaGel", 8], ["serpentScale", 4], ["woodArrow", 100],
+     ["cactus", 60], ["borealWood", 30], ["mahoganyWood", 30], ["sand", 30], ["sandstone", 30], ["snow", 20], ["ice", 20], ["mud", 20],
+     ["stinger", 8], ["antlionMandible", 5], ["ancientCloth", 4], ["fur", 6], ["frostCore", 3], ["vine", 8]].forEach(([id, n]) => give(id, n));
     toast("Test materials added. Craft near a workbench / furnace / anvil / hellforge.");
   }
   // Settings > Testing: drop into the Underworld (on a safe spot, not in lava)
@@ -803,27 +856,35 @@
     return false;
   }
 
+  function iceUnderPlayer() {
+    const row = Math.floor((player.y + player.h + 1) / TS);
+    const x0 = Math.floor(player.x / TS), x1 = Math.floor((player.x + player.w - 0.001) / TS);
+    for (let x = x0; x <= x1; x++) if (def(getTile(x, row)).slippery) return true;
+    return false;
+  }
   function movePlayer(dt) {
     const typing = UI.isSettingsOpen() && document.activeElement && document.activeElement.tagName === "INPUT";
     const k = typing ? {} : keys;
-    const left = k.KeyA || k.ArrowLeft, right = k.KeyD || k.ArrowRight;
-    const up = k.KeyW || k.ArrowUp, down = k.KeyS || k.ArrowDown;
+    const arrows = !(mapui && mapui.isOpen());          // arrow keys pan the big map while it's open
+    const left = k.KeyA || (arrows && k.ArrowLeft), right = k.KeyD || (arrows && k.ArrowRight);
+    const up = k.KeyW || (arrows && k.ArrowUp), down = k.KeyS || (arrows && k.ArrowDown);
     const dir = (right ? 1 : 0) - (left ? 1 : 0);
     const climbCol = climbAtPlayer(), onRope = climbCol >= 0;
     if (onRope && (up || down)) player.climbing = true;
     if (!onRope) player.climbing = false;
     player.inLava = lavaAtRect(player.x, player.y, player.w, player.h);
     const lava = player.inLava;
-    const jumpEdge = pressed.Space || (!player.climbing && (pressed.KeyW || pressed.ArrowUp));
+    const jumpEdge = pressed.Space || (!player.climbing && (pressed.KeyW || (arrows && pressed.ArrowUp)));
     const jumpHeld = k.Space || (!player.climbing && up);
 
     const speed = 125 * speedMult() * (lava ? 0.5 : 1);
-    const accel = player.onGround || player.climbing ? 1300 : 750;
+    const onIce = player.onGround && iceUnderPlayer();
+    const accel = (player.onGround || player.climbing ? 1300 : 750) * (onIce ? 0.3 : 1);
     if (dir !== 0) {
       player.vx += clamp(dir * speed - player.vx, -accel * dt, accel * dt);
       if (!player.swing) player.facing = dir;
     } else {
-      const fr = player.onGround || player.climbing ? 1600 : 300;
+      const fr = (player.onGround || player.climbing ? 1600 : 300) * (onIce ? 0.1 : 1);
       player.vx -= clamp(player.vx, -fr * dt, fr * dt);
     }
 
@@ -935,7 +996,8 @@
         if (Math.random() < dt * 3) particles.push({ x: player.x + Math.random() * 12, y: player.y + 20, vx: 0, vy: -30, life: 0.6, color: "#6aff7a", noGrav: true });
       }
     }
-    tod = (tod + dt / DAY_SECONDS) % 1;
+    tod += dt / DAY_SECONDS;
+    if (tod >= 1) { tod -= 1; days++; }
     if (player.iframes > 0) player.iframes -= dt;
     if (player.foodCd > 0) player.foodCd -= dt;
     if (player.potionCd > 0) player.potionCd -= dt;
@@ -973,7 +1035,8 @@
           const touching = Mobs.boxes(m).some(([x, y, w, h]) => overlap(player.x, player.y, player.w, player.h, x + 1, y + 1, w - 2, h - 2));
           if (touching) {
             applyDamage(t.dmg, (player.x + 6 < m.x + m.w / 2 ? -1 : 1) * 230, -220, t.name, t.burn);
-            if (t.projectile) hitMob(m, 99, 0, 0);   // a fireball bursts on you
+            if (t.projectile) hitMob(m, 99, 0, 0);   // a fireball / stinger / sand ball bursts on you
+            else { const set = setBonus(); if (set && set.thorns) hitMob(m, set.thorns, (m.x + m.w / 2 < player.x + 6 ? -1 : 1) * 120, -90); }
             break;
           }
         }
@@ -989,8 +1052,22 @@
       if (liquidNetTimer <= 0) {
         liquidNetTimer = 0.2;
         const ch = liquids.takeChanges();
+        if (ch && mapui) for (const [i] of ch) mapui.markIndex(i);
         if (ch && net && net.connected() && net.isMaster()) net.sendLiquid(ch);
       }
+    }
+    // maps: reveal around every player, keep the minimap fresh, save explored areas now and then
+    if (mapui) {
+      revealTimer -= dt;
+      if (revealTimer <= 0) {
+        revealTimer = 0.2;
+        for (const p of mapPlayers()) mapui.reveal(p.x / TS, p.y / TS, 26);
+      }
+      mapui.update(dt, keys, canvas);
+      minimapTimer -= dt;
+      if (minimapTimer <= 0) { minimapTimer = 0.1; mapui.flush(); mapui.drawMinimap(playerCenter()); }
+      mapSaveTimer -= dt;
+      if (mapSaveTimer <= 0) { mapSaveTimer = 15; mapui.save(); }
     }
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
@@ -1010,7 +1087,7 @@
           vx: Math.round(player.vx), vy: Math.round(player.vy), f: player.facing,
           h: h ? h.icon : "", lt: heldLight(), n: player.name, pvp: settings.pvp ? 1 : 0,
           ar: armorMats(), hp: Math.ceil(player.hp), dead: player.dead ? 1 : 0, ac: myAccs(), bn: player.burn > 0 ? 1 : 0,
-          tod: net.isMaster() ? +tod.toFixed(4) : undefined
+          tod: net.isMaster() ? +(days + tod).toFixed(4) : undefined
         });
       }
     }
@@ -1043,7 +1120,7 @@
 
   function handleUse(dt) {
     useCd -= dt;
-    if (UI.isInvOpen()) return;
+    if (UI.isInvOpen() || (mapui && mapui.isOpen())) return;
     const s = inv[sel], it = s ? ITEMS[s.id] : null;
     const m = mouseWorld();
     const tx = Math.floor(m.x / TS), ty = Math.floor(m.y / TS);
@@ -1081,40 +1158,6 @@
   }
 
   // ---------------------------------------------------------------- render
-  function drawBackground() {
-    const bg = images.background;
-    const scale = Math.max(1, Math.ceil(canvas.height / bg.height));
-    const w = bg.width * scale, h = bg.height * scale;
-    const off = -((cam.x * settings.zoom * 0.2) % w + w) % w;
-    const horizon = (world.horizon + 2) * TS;
-    const viewMid = cam.y + canvas.height / settings.zoom / 2;
-    const bottom = Math.round(canvas.height / 2 + (horizon - viewMid) * settings.zoom * 0.5 + h * 0.08);
-    ctx.fillStyle = "#1b1f4a"; ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = "#2f9e3a"; ctx.fillRect(0, bottom - 2, canvas.width, canvas.height);
-    for (let x = off; x < canvas.width; x += w) ctx.drawImage(bg, Math.floor(x), bottom - h, w, h);
-    // day/night sky: tint, stars, sun and moon
-    const day = daylight();
-    if (day < 1) {
-      ctx.fillStyle = "rgba(6,8,32," + ((1 - day) * 0.6).toFixed(3) + ")";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.fillStyle = "rgba(255,255,255," + (1 - day).toFixed(3) + ")";
-      for (let i = 0; i < 90; i++) {
-        const sx = ((i * 7919 % 1000) / 1000 * canvas.width - cam.x * 0.05 % canvas.width + canvas.width) % canvas.width;
-        const sy = (i * 104729 % 1000) / 1000 * canvas.height * 0.55;
-        ctx.fillRect(Math.round(sx), Math.round(sy), i % 7 === 0 ? 3 : 2, i % 7 === 0 ? 3 : 2);
-      }
-    }
-    const h24 = hours();
-    const arc = (start, len) => { const t = ((h24 - start + 24) % 24) / len; return t >= 0 && t <= 1 ? t : null; };
-    const tSun = arc(5, 15), tMoon = arc(19, 11);
-    const disc = (t, col, r) => {
-      const dx = canvas.width * (0.1 + 0.8 * t), dy = canvas.height * (0.42 - Math.sin(t * Math.PI) * 0.33);
-      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(Math.round(dx), Math.round(dy), r, 0, Math.PI * 2); ctx.fill();
-    };
-    if (tSun !== null) disc(tSun, "#fff3a0", 22);
-    if (tMoon !== null) { disc(tMoon, "#f2f2ff", 16); }
-  }
-
   function drawArmor(x, y, tiers, f, legSwing) {
     const [hd, ch, lg] = tiers || [0, 0, 0];
     if (lg) {
@@ -1245,7 +1288,7 @@
     const z = settings.zoom;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingEnabled = false;
-    drawBackground();
+    Backdrop.draw(ctx, { world, cam, zoom: z, hours: hours(), day: daylight(), time, days });
 
     const ox = Math.round(cam.x * z), oy = Math.round(cam.y * z);
     ctx.setTransform(z, 0, 0, z, -ox, -oy);
@@ -1256,30 +1299,18 @@
     const vy1 = Math.min(world.H - 1, Math.ceil((cam.y + canvas.height / z) / TS) + 1);
     const Wd = world.W, tiles = world.tiles, walls = world.walls;
 
-    // background layer: walls (darker) or a dark backdrop underground
-    for (let y = vy0; y <= vy1; y++) for (let x = vx0; x <= vx1; x++) {
-      const i = y * Wd + x;
-      if (def(tiles[i]).opaque) continue;
-      const w = walls[i];
-      if (w) ctx.drawImage(images[WALLS[w].tex], x * TS, y * TS, TS, TS);
-      else if (y > world.surface[x]) { ctx.fillStyle = y >= world.hellTop ? (y > world.hellTop + 20 ? "#3a120a" : "#2a0d08") : "#120e0b"; ctx.fillRect(x * TS, y * TS, TS, TS); }
-    }
+    // walls, cave backdrop and blocks come from cached 16x16-tile chunks
+    chunks.draw(ctx, vx0, vy0, vx1, vy1);
 
-    // foreground blocks
+    // tree roots, branches and cactus arms (behind the props and canopies)
+    drawTreeExtras(vx0, vy0, vx1, vy1);
+
+    // per-frame tiles: doors, swaying ground props, vines, fallen logs
     for (let y = vy0; y <= vy1; y++) for (let x = vx0; x <= vx1; x++) {
       const id = tiles[y * Wd + x];
-      if (id === T.AIR || id === T.DOOR_TOP) continue;
       if (id === T.DOOR_BOTTOM) { ctx.drawImage(images.door, x * TS, (y - 1) * TS, TS, TS * 2); continue; }
-      const d = def(id);
-      if (d.tex) ctx.drawImage(images[d.tex], x * TS, y * TS, TS, TS);
-      if (d.opaque) {
-        // thin shadow on edges that face open space, so blocks pop against walls
-        ctx.fillStyle = "rgba(0,0,0,0.38)";
-        if (!def(getTile(x, y - 1)).opaque) ctx.fillRect(x * TS, y * TS, TS, 1);
-        if (!def(getTile(x, y + 1)).opaque) ctx.fillRect(x * TS, y * TS + TS - 1, TS, 1);
-        if (!def(getTile(x - 1, y)).opaque) ctx.fillRect(x * TS, y * TS, 1, TS);
-        if (!def(getTile(x + 1, y)).opaque) ctx.fillRect(x * TS + TS - 1, y * TS, 1, TS);
-      }
+      const d = TILES[id];
+      if (d && d.deco) drawProp(id, d, x, y);
     }
 
     // lava (drawn from the bottom of each tile; full when lava is above it)
@@ -1304,9 +1335,8 @@
       for (let i = 0; i < Math.ceil(r * 4); i++) ctx.fillRect(px + cracks[i][0], py + cracks[i][1], cracks[i][2], cracks[i][3]);
     }
 
-    // tree canopies
-    for (let y = vy0; y <= Math.min(world.H - 1, vy1 + 2); y++) for (let x = vx0; x <= vx1; x++)
-      if (tiles[y * Wd + x] === T.LEAVES) ctx.drawImage(images.leaves, x * TS - 8, y * TS - 22, 32, 32);
+    // big tree canopies (each biome's own shape), drawn over trunks and branches
+    drawCanopies(vx0, vy0, vx1, vy1);
 
     for (const r of remotes.values()) drawPlayer(r);
     if (mobs) mobs.draw(ctx, images, { x0: cam.x, y0: cam.y, x1: cam.x + canvas.width / z, y1: cam.y + canvas.height / z });
@@ -1339,7 +1369,13 @@
     for (const l of lights) sources.push(l);
     if (mobs) for (const m of mobs.all()) { const L = Mobs.TYPES[m.type].light; if (L) sources.push({ x: (m.x + m.w / 2) / TS, y: (m.y + m.h / 2) / TS, s: L }); }
     lightRes = Lighting.compute(world, vx0, vy0, vx1, vy1, sources, 0.45 + 0.55 * daylight());
-    Lighting.draw(ctx, lightRes, TS);
+    Lighting.draw(ctx, lightRes, TS, world);
+    // warm volcanic colour grade over the Underworld
+    if (vy1 >= world.hellTop - 6) {
+      const hy = Math.max(vy0, world.hellTop - 6);
+      ctx.fillStyle = "rgba(255,96,32,0.07)";
+      ctx.fillRect(vx0 * TS, hy * TS, (vx1 - vx0 + 1) * TS, (vy1 - hy + 1) * TS);
+    }
 
     for (const f of flashes) {
       ctx.fillStyle = "rgba(255,255,255," + (f.t / 0.12 * 0.65) + ")";
@@ -1347,7 +1383,7 @@
     }
 
     // cursor cell
-    if (!player.dead && !UI.isInvOpen()) {
+    if (!player.dead && !UI.isInvOpen() && !(mapui && mapui.isOpen())) {
       const m = mouseWorld();
       const cx = Math.floor(m.x / TS), cy = Math.floor(m.y / TS);
       const it = heldItem();
@@ -1357,6 +1393,90 @@
       ctx.strokeRect(cx * TS, (cy - h + 1) * TS, TS, TS * h);
     }
     drawOverlayText();
+    if (mapui && mapui.isOpen()) { mapui.flush(); mapui.drawFull(ctx); }
+  }
+
+  // ---- trees, props: drawn every frame (they sway or reach outside their tile)
+  const TREE_KIND = {};
+  TREE_KIND[T.WOOD] = TREE_KIND[T.LEAVES] = "oak";
+  TREE_KIND[T.BOREAL] = TREE_KIND[T.PINE_TOP] = "boreal";
+  TREE_KIND[T.MAHOGANY] = TREE_KIND[T.JUNGLE_TOP] = "mahogany";
+  TREE_KIND[T.CACTUS] = "cactus";
+  const FLOWERS = ["flowerRed", "flowerYellow", "flowerBlue", "flowerPink", "flowerWhite"];
+  const sameTree = (a, b) => TREE_KIND[a] && TREE_KIND[a] === TREE_KIND[b];
+  function drawFlipped(img, x, y, flip) {
+    if (!flip) { ctx.drawImage(img, Math.round(x), Math.round(y)); return; }
+    ctx.save(); ctx.translate(Math.round(x) + img.width, Math.round(y)); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0); ctx.restore();
+  }
+  function drawTreeExtras(vx0, vy0, vx1, vy1) {
+    const Wd = world.W, tiles = world.tiles;
+    for (let y = Math.max(1, vy0 - 1); y <= Math.min(world.H - 2, vy1 + 1); y++) {
+      for (let x = Math.max(1, vx0 - 2); x <= Math.min(Wd - 2, vx1 + 2); x++) {
+        const id = tiles[y * Wd + x], kind = TREE_KIND[id];
+        if (!kind || def(id).crown) continue;
+        const below = tiles[(y + 1) * Wd + x], above = tiles[(y - 1) * Wd + x];
+        const px = x * TS, py = y * TS;
+        if (kind !== "cactus" && def(below).solid) {
+          // root flare: middle always, sides only where the ground is level
+          const img = images[kind + "Roots"];
+          ctx.drawImage(img, 8, 0, 16, 8, px, py + 8, 16, 8);
+          if (isSolid(x - 1, y + 1) && !isSolid(x - 1, y)) ctx.drawImage(img, 0, 0, 8, 8, px - 8, py + 8, 8, 8);
+          if (isSolid(x + 1, y + 1) && !isSolid(x + 1, y)) ctx.drawImage(img, 24, 0, 8, 8, px + 16, py + 8, 8, 8);
+          continue;
+        }
+        if (!sameTree(below, id) || !sameTree(above, id)) continue;
+        const h = tileHash(x, y, 7);
+        if (kind === "cactus") {
+          if (h < 0.34 && tileHash(x, y + 1, 7) >= 0.34) {          // an arm here (never two stacked)
+            const side = tileHash(x, y, 8) < 0.5 ? -1 : 1;
+            if (!isSolid(x + side, y) && !isSolid(x + side, y - 1)) drawFlipped(images.cactusArm, side > 0 ? px + 11 : px + 5 - 16, py - 8, side < 0);
+          }
+          continue;
+        }
+        if (h > 0.2 || !sameTree(tiles[(y + 2) * Wd + x], id)) continue;
+        const side = tileHash(x, y, 9) < 0.5 ? -1 : 1;
+        if (isSolid(x + side, y)) continue;
+        const img = kind === "oak" ? images.oakBranch : kind === "mahogany" ? images.jungleBranch : images.borealTwig;
+        const dy = kind === "mahogany" ? -2 : kind === "oak" ? 2 : 5;
+        drawFlipped(img, side > 0 ? px + 13 : px + 3 - img.width, py + dy, side < 0);
+      }
+    }
+  }
+  function drawCanopies(vx0, vy0, vx1, vy1) {
+    const Wd = world.W, tiles = world.tiles;
+    for (let y = Math.max(0, vy0 - 7); y <= Math.min(world.H - 1, vy1 + 4); y++) {
+      for (let x = Math.max(0, vx0 - 3); x <= Math.min(Wd - 1, vx1 + 3); x++) {
+        const c = def(tiles[y * Wd + x]).crown;
+        if (!c) continue;
+        const v = tileHash(x, y, 11), flip = tileHash(x, y, 12) < 0.5;
+        const cx = x * TS + 8;
+        if (c === "oak") { const img = v < 0.5 ? images.oakCanopy : images.oakCanopy2; drawFlipped(img, cx - img.width / 2, y * TS + 18 - img.height, flip); }
+        else if (c === "pine") { const img = v < 0.5 ? images.pineCanopy : images.pineCanopy2; drawFlipped(img, cx - img.width / 2, y * TS - 10, flip); }
+        else if (c === "jungle") { const img = v < 0.5 ? images.jungleCanopy : images.jungleCanopy2; drawFlipped(img, cx - img.width / 2, y * TS - 24, flip); }
+      }
+    }
+  }
+  // ground props sway in the wind and bend away from players walking through them
+  function drawProp(id, d, x, y) {
+    const px = x * TS, py = y * TS;
+    if (id === T.LOG_R) return;
+    if (id === T.LOG) { ctx.drawImage(images.log, px, py); return; }
+    const img = id === T.FLOWER ? images[FLOWERS[Math.floor(tileHash(x, y, 13) * FLOWERS.length)]] : images[d.tex];
+    if (!img) return;
+    if (!d.sway) { ctx.drawImage(img, px, py, TS, TS); return; }
+    let off = Math.sin(time * 1.7 + x * 0.9) * 1.1;
+    const push = (bx, by, bw, bh) => {
+      if (by + bh <= py || by >= py + TS) return;
+      const dx = (px + 8) - (bx + bw / 2);
+      if (Math.abs(dx) < 11) off += Math.sign(dx || 1) * 3 * (1 - Math.abs(dx) / 11);
+    };
+    if (!player.dead) push(player.x, player.y, player.w, player.h);
+    for (const r of remotes.values()) if (!r.dead) push(r.x, r.y, 12, 28);
+    const hang = !!d.hang;
+    for (let k = 0; k < 4; k++) {
+      const f = hang ? (k + 1) / 4 : (4 - k) / 4;            // the free end moves the most
+      ctx.drawImage(img, 0, k * 4, 16, 4, px + Math.round(off * f), py + k * 4, TS, 4);
+    }
   }
 
   function drawOverlayText() {
@@ -1394,7 +1514,7 @@
     ctx.fillStyle = "rgba(255,255,255,0.75)";
     const pos = "X " + Math.floor((player.x + 6) / TS) + " Y " + Math.floor((player.y + 28) / TS) + "  " + fps + " fps  seed " + world.seed + (settings.pvp ? "  PvP ON" : "");
     ctx.fillText(pos, 12, canvas.height - 18);
-    if (settings.help) ctx.fillText("A/D move  W/Space jump  S drop  W/S climb rope/chain  1-0/wheel pick  LMB use  RMB place  E inventory+crafting  H heal  M mana  Esc settings", 12, canvas.height - 32);
+    if (settings.help) ctx.fillText("A/D move  W/Space jump  S drop  W/S climb rope/chain  1-0/wheel pick  LMB use  RMB place  E inventory+crafting  M map  H heal  N mana  Esc settings", 12, canvas.height - 32);
   }
 
   // ---------------------------------------------------------------- loop
@@ -1425,16 +1545,17 @@
 
   // object the UI works with
   const G = {
-    get images() { return images; }, inv, equip,
+    get images() { return images; }, inv, equip, ingCount,
     get sel() { return sel; }, select: (i) => { sel = i; changed(); },
     defense, nearStations, recipeList, count, craft, changed, toast,
     addItem: (id, n) => addItem(id, n), settings,
     setSetting(k, v) {
       settings[k] = v;
-      localStorage.setItem("freeraria-settings", JSON.stringify({ zoom: settings.zoom, help: settings.help }));
+      localStorage.setItem("freeraria-settings", JSON.stringify({ zoom: settings.zoom, help: settings.help, mapReveal: settings.mapReveal }));
       if (k === "pvp") { toast(v ? "PvP is ON. You can hurt (and be hurt by) other PvP players." : "PvP is OFF"); if (net) net.sendMsg(player.name + (v ? " turned PvP on" : " turned PvP off")); }
     },
-    testCabin, testKit, skipTime, toHell
+    testCabin, testKit, skipTime, toHell,
+    toggleMap: () => { if (mapui && running) mapui.toggle(playerCenter(), canvas); }
   };
 
   // ---------------------------------------------------------------- network glue
@@ -1466,11 +1587,11 @@
       onFail: () => { if (!running) setButtons(true); },
       onReady: (info) => {
         player.color = PLAYER_COLORS[(net.actorNr - 1) % PLAYER_COLORS.length];
-        if (info.host) buildWorld(seed, [], []);
+        if (info.host) buildWorld(seed, [], [], [], null);
         startGame();
         toast(info.host ? "Room \"" + info.room + "\" created. Click the room code (top right) to copy it." : "Joined room \"" + info.room + "\"");
       },
-      onWorld: (s, m, w, l) => buildWorld(s, m, w, l),
+      onWorld: (c) => buildWorld(c.seed, c.mods || [], c.wmods || [], c.lmods || [], c.ex || "", c.W, c.H),
       getWorldForSync: worldForSync,
       onState: (actor, d) => {
         if (!running) return;
@@ -1478,7 +1599,7 @@
         r.tx = d.x; r.ty = d.y; r.snapT = 0; r.vx = d.vx || 0; r.vy = d.vy || 0; r.facing = d.f || 1;
         r.held = d.h || ""; r.lt = d.lt || 0; r.pvp = !!d.pvp; r.ar = Array.isArray(d.ar) ? d.ar : ["", "", ""];
         r.hp = d.hp === undefined ? 100 : d.hp; r.dead = !!d.dead; r.ac = d.ac || []; r.bn = d.bn || 0;
-        if (d.tod !== undefined && actor === net.masterActor()) tod = d.tod;
+        if (d.tod !== undefined && actor === net.masterActor()) setClock(d.tod);
         if (d.n) r.name = String(d.n).slice(0, 14);
         if (r.fresh) { r.x = r.tx; r.y = r.ty; r.fresh = false; }
       },
@@ -1500,12 +1621,12 @@
       },
       onProj: (actor, p) => spawnProj({ k: p.k, x: p.x, y: p.y, vx: p.vx, vy: p.vy, icon: p.i || "", range: p.r || 0.45, owner: actor,
                                         fire: p.i === "flamarang" }, false),
-      onLiquid: (list) => { if (liquids && !net.isMaster()) liquids.apply(list); },
+      onLiquid: (list) => { if (liquids && !net.isMaster()) { liquids.apply(list); if (mapui) for (const [i] of list) mapui.markIndex(i); } },
       onMsg: (text) => toast(text),
       onMobs: (list) => { if (mobs && !net.isMaster()) mobs.applySnapshot(list); },
       onMobHit: (h, actor) => { if (!mobs || !net.isMaster()) return; const res = mobs.hit(h.id, h.dmg, h.kx, h.ky); if (res) mobDied(res, actor); },
       onMobDie: (msg) => { if (mobs) onMobDie(msg); },
-      onTime: (t) => { tod = t; toast(isDay() ? "Time skipped to day" : "Time skipped to night"); },
+      onTime: (t) => { setClock(t); toast(isDay() ? "Time skipped to day" : "Time skipped to night"); },
       onPeerJoin: () => toast("A player is joining..."),
       onPeerLeave: (actor) => { const r = remotes.get(actor); toast((r ? r.name : "A player") + " left the room"); remotes.delete(actor); },
       onDisconnect: () => { if (running) toast("Disconnected from Photon. You can keep playing offline."); else setButtons(true); }
@@ -1528,27 +1649,35 @@
     if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault();
     if (/^Digit[0-9]$/.test(e.code)) { const n = +e.code.slice(5); sel = n === 0 ? 9 : n - 1; changed(); }
     if (e.code === "KeyE" && !e.repeat) UI.toggleInventory();
-    if (e.code === "Escape") { if (UI.isInvOpen()) UI.toggleInventory(false); else UI.setSettings(!UI.isSettingsOpen()); }
+    const mapOpen = mapui && mapui.isOpen();
+    if (e.code === "Escape") {
+      if (mapOpen) mapui.close();
+      else if (UI.isInvOpen()) UI.toggleInventory(false);
+      else UI.setSettings(!UI.isSettingsOpen());
+    }
+    if (e.code === "KeyM" && !e.repeat) G.toggleMap();
     if (e.code === "KeyH" && !e.repeat && !player.dead) quickHeal();
-    if (e.code === "KeyM" && !e.repeat && !player.dead) quickMana();
-    if (e.key === "=" || e.key === "+") G.setSetting("zoom", Math.min(6, settings.zoom + 1));
-    if (e.key === "-" || e.key === "_") G.setSetting("zoom", Math.max(1, settings.zoom - 1));
+    if (e.code === "KeyN" && !e.repeat && !player.dead) quickMana();
+    if (e.key === "=" || e.key === "+") { if (mapOpen) mapui.zoom(canvas, 1.25); else G.setSetting("zoom", Math.min(6, settings.zoom + 1)); }
+    if (e.key === "-" || e.key === "_") { if (mapOpen) mapui.zoom(canvas, 1 / 1.25); else G.setSetting("zoom", Math.max(1, settings.zoom - 1)); }
     if (e.code === "KeyR" && !e.repeat && !player.dead) spawnPlayer();
   });
   window.addEventListener("keyup", (e) => { keys[e.code] = false; });
   window.addEventListener("blur", () => { for (const k in keys) keys[k] = false; mouse.left = mouse.right = false; });
 
-  canvas.addEventListener("mousemove", (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
+  canvas.addEventListener("mousemove", (e) => { mouse.x = e.clientX; mouse.y = e.clientY; if (mapui) mapui.onMouseMove(e, canvas); });
   canvas.addEventListener("mousedown", (e) => {
     mouse.x = e.clientX; mouse.y = e.clientY;
+    if (mapui && e.button === 0 && mapui.onMouseDown(e, canvas)) return;   // dragging the big map
     if (UI.isSettingsOpen()) UI.setSettings(false);
     if (e.button === 0) { mouse.left = true; mouse.leftPressed = true; }
     if (e.button === 2) { mouse.right = true; mouse.rightPressed = true; }
   });
-  window.addEventListener("mouseup", (e) => { if (e.button === 0) mouse.left = false; if (e.button === 2) mouse.right = false; });
+  window.addEventListener("mouseup", (e) => { if (e.button === 0) mouse.left = false; if (e.button === 2) mouse.right = false; if (mapui) mapui.onMouseUp(); });
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   canvas.addEventListener("wheel", (e) => {
     e.preventDefault();
+    if (mapui && mapui.onWheel(e, canvas)) return;                          // zoom the big map
     if (running) { sel = (sel + (e.deltaY > 0 ? 1 : -1) + HOTBAR) % HOTBAR; changed(); }
   }, { passive: false });
 
@@ -1558,7 +1687,7 @@
     if (net) { net.leave(); net = null; }
     player.name = (ui.name.value || "").trim() || "Player";
     player.color = PLAYER_COLORS[0];
-    buildWorld(seedFromText(ui.seed.value), [], []);
+    buildWorld(seedFromText(ui.seed.value), [], [], [], null);
     startGame();
     toast("Solo offline test. Seed " + world.seed);
   });
@@ -1569,8 +1698,10 @@
   ui.name.value = localStorage.getItem("freeraria-name") || "";
   setButtons(false);
   setStatus("Loading textures...");
+  window.addEventListener("beforeunload", () => { if (mapui) mapui.save(); });
   Assets.loadAll().then(({ images: imgs, missing }) => {
     images = imgs;
+    Backdrop.init(images);
     setButtons(true);
     if (!Net.available()) setStatus("Photon SDK couldn't load (offline?). Solo Offline Test still works.");
     else if (!Net.isConfigured()) setStatus("Add your Photon App ID to config.js for online play. Solo works now.");
@@ -1586,6 +1717,8 @@
     give, count, craft: (id) => craft(RECIPES.find((r) => r.out === id)), nearStations, defense,
     get mobs() { return mobs; }, get tod() { return tod; }, set tod(v) { tod = v; }, isDay: () => isDay(), openChest: (x, y) => openChest(x, y),
     get liquids() { return liquids; }, toHell, PROJ, setBonus, dmgMult,
+    get map() { return mapui; }, get chunks() { return chunks; }, get days() { return days; }, set days(v) { days = v; },
+    biomeAt: (tx) => Biomes.at(world, tx), ingCount, breakTile, tryPlaceTile, setTile, getTile,
     spawnMob(type, dx, dy) { return mobs.spawn(type, player.x + (dx || 0) * TS, player.y + (dy || 0) * TS); },
     step(frames) { for (let i = 0; i < (frames || 1); i++) update(1 / 60); render(); }
   };

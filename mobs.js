@@ -1,5 +1,9 @@
 // Mobs: passive daytime animals, night slimes and wandering eyes, underground skeletons,
-// and the Underworld: fire imps (with fireballs), hellbats, lava slimes and bone serpents.
+// the Underworld (fire imps with fireballs, hellbats, lava slimes, bone serpents) and
+// biome mobs: Desert (scorpions, vultures, antlions, mummies), Snow (arctic foxes, penguins,
+// ice slimes, wolves) and Jungle (frogs, parrots, jungle slimes, hornets).
+// Behaviour comes from flags: ai = walker | slime | flyer | turret, move = hop | walk | bird
+// for passive animals, night = only at night, projectile = a shot (synced like a mob).
 // The room's Master Client (or you, in Solo) runs all mob AI and spawning and sends
 // snapshots ~10x per second. Everyone else just draws the mobs smoothly.
 // Fireballs are "mobs" too (projectile: 1), so they sync for free.
@@ -7,23 +11,48 @@
   const TS = 16;
   // drops: [item, min, max, chance]
   const TYPES = {
-    bunny:    { name: "Bunny",         w: 10, h: 9,  hp: 12, passive: 1, sprite: "bunny", drops: [["meat", 1, 1, 1]] },
-    bird:     { name: "Bird",          w: 9,  h: 8,  hp: 6,  passive: 1, sprite: "bird",  drops: [["feather", 1, 2, 1]] },
-    sheep:    { name: "Sheep",         w: 20, h: 14, hp: 30, passive: 1, sprite: "sheep", drops: [["wool", 2, 3, 1], ["meat", 1, 2, 1]], kb: 0.6, stepUp: 1 },
-    slime:    { name: "Slime",         w: 14, h: 11, hp: 22, dmg: 9,  hostile: 1, sprite: "slime", drops: [["gel", 1, 3, 1]], kb: 0.8 },
-    eye:      { name: "Wandering Eye", w: 14, h: 12, hp: 28, dmg: 13, hostile: 1, fly: 1, sprite: "eye", drops: [["lens", 1, 1, 0.6]], light: 0.3 },
-    skeleton: { name: "Skeleton",      w: 12, h: 28, hp: 45, dmg: 16, hostile: 1, sprite: "skeleton", kb: 0.7, stepUp: 1,
+    bunny:    { name: "Bunny",         w: 10, h: 9,  hp: 12, passive: 1, move: "hop", sprite: "bunny", drops: [["meat", 1, 1, 1]] },
+    bird:     { name: "Bird",          w: 9,  h: 8,  hp: 6,  passive: 1, move: "bird", sprite: "bird",  drops: [["feather", 1, 2, 1]] },
+    sheep:    { name: "Sheep",         w: 20, h: 14, hp: 30, passive: 1, move: "walk", amble: 25, run: 70, sprite: "sheep", drops: [["wool", 2, 3, 1], ["meat", 1, 2, 1]], kb: 0.6, stepUp: 1 },
+    slime:    { name: "Slime",         w: 14, h: 11, hp: 22, dmg: 9,  hostile: 1, ai: "slime", night: 1, sprite: "slime", drops: [["gel", 1, 3, 1]], kb: 0.8 },
+    eye:      { name: "Wandering Eye", w: 14, h: 12, hp: 28, dmg: 13, hostile: 1, fly: 1, ai: "flyer", speed: 140, night: 1, draw: "rot", sprite: "eye", drops: [["lens", 1, 1, 0.6]], light: 0.3 },
+    skeleton: { name: "Skeleton",      w: 12, h: 28, hp: 45, dmg: 16, hostile: 1, ai: "walker", speed: 80, sight: 16, lunge: 1, sprite: "skeleton", kb: 0.7, stepUp: 1,
                 drops: [["bone", 1, 3, 1], ["torch", 2, 4, 0.4], ["ironBar", 1, 2, 0.25], ["shieldCharm", 1, 1, 0.03], ["regenBand", 1, 1, 0.02]] },
     // ---- Underworld ----
-    fireImp:  { name: "Fire Imp",      w: 12, h: 15, hp: 70, dmg: 18, hostile: 1, fly: 1, hell: 1, fireImmune: 1, burn: 1, sprite: "fireImp", light: 0.45, kb: 0.6,
+    fireImp:  { name: "Fire Imp",      w: 12, h: 15, hp: 70, dmg: 18, hostile: 1, fly: 1, hell: 1, fireImmune: 1, burn: 1, draw: "flap", sprite: "fireImp", light: 0.45, kb: 0.6,
                 drops: [["demonHorn", 1, 1, 0.5], ["hellstone", 2, 5, 0.4], ["healPotion", 1, 1, 0.08], ["obsidianSkull", 1, 1, 0.02]] },
-    hellbat:  { name: "Hellbat",       w: 14, h: 10, hp: 40, dmg: 20, hostile: 1, fly: 1, hell: 1, fireImmune: 1, burn: 1, sprite: "hellbat", light: 0.25,
+    hellbat:  { name: "Hellbat",       w: 14, h: 10, hp: 40, dmg: 20, hostile: 1, fly: 1, hell: 1, fireImmune: 1, burn: 1, ai: "flyer", speed: 230, swoop: 1, draw: "flap", sprite: "hellbat", light: 0.25,
                 drops: [["batWing", 1, 1, 0.7], ["hellstone", 1, 2, 0.25]] },
-    lavaSlime:{ name: "Lava Slime",    w: 14, h: 11, hp: 60, dmg: 18, hostile: 1, hell: 1, fireImmune: 1, burn: 1, sprite: "lavaSlime", light: 0.45, kb: 0.7,
+    lavaSlime:{ name: "Lava Slime",    w: 14, h: 11, hp: 60, dmg: 18, hostile: 1, hell: 1, fireImmune: 1, burn: 1, ai: "slime", jump: 1.15, sprite: "lavaSlime", light: 0.45, kb: 0.7,
                 drops: [["magmaGel", 1, 3, 1], ["gel", 1, 2, 0.5]], leavesLava: 1 },
     boneSerpent: { name: "Bone Serpent", w: 14, h: 14, hp: 380, dmg: 26, hostile: 1, fly: 1, noclip: 1, hell: 1, fireImmune: 1, sprite: "serpentHead", kb: 0.15,
                 drops: [["serpentScale", 2, 4, 1], ["bone", 5, 10, 1], ["hellstoneBar", 3, 6, 0.6], ["lavaCharm", 1, 1, 0.05]], segments: 10 },
-    fireball: { name: "Fireball",      w: 8,  h: 8,  hp: 1,  dmg: 16, hostile: 1, fly: 1, hell: 1, fireImmune: 1, burn: 1, sprite: "fireball", light: 0.6, projectile: 1, drops: [] }
+    fireball: { name: "Fireball",      w: 8,  h: 8,  hp: 1,  dmg: 16, hostile: 1, fly: 1, hell: 1, fireImmune: 1, burn: 1, draw: "rot", sprite: "fireball", light: 0.6, projectile: 1, drops: [] },
+    // ---- Desert ----
+    scorpion: { name: "Scorpion",      w: 14, h: 9,  hp: 34, dmg: 12, hostile: 1, ai: "walker", speed: 95, sight: 14, lunge: 1, sprite: "scorpion", kb: 0.8,
+                drops: [["stinger", 1, 1, 0.6]] },
+    vulture:  { name: "Vulture",       w: 16, h: 10, hp: 30, dmg: 13, hostile: 1, fly: 1, ai: "flyer", speed: 170, swoop: 1, draw: "flap", sprite: "vulture",
+                drops: [["feather", 1, 3, 1]] },
+    antlion:  { name: "Antlion",       w: 14, h: 10, hp: 45, dmg: 10, hostile: 1, ai: "turret", shoots: "sandball", sprite: "antlion", kb: 0,
+                drops: [["antlionMandible", 1, 1, 0.7], ["sand", 2, 5, 1]] },
+    sandball: { name: "Sand Ball",     w: 7,  h: 7,  hp: 1,  dmg: 9,  hostile: 1, fly: 1, projectile: 1, grav: 420, draw: "rot", sprite: "sandball", drops: [] },
+    mummy:    { name: "Mummy",         w: 12, h: 28, hp: 70, dmg: 18, hostile: 1, ai: "walker", speed: 58, sight: 18, night: 1, sprite: "mummy", kb: 0.5, stepUp: 1,
+                drops: [["ancientCloth", 1, 2, 0.6], ["bone", 1, 2, 0.5]] },
+    // ---- Snow ----
+    arcticFox:{ name: "Arctic Fox",    w: 14, h: 9,  hp: 14, passive: 1, move: "walk", amble: 40, run: 115, sprite: "arcticFox", drops: [["fur", 1, 2, 1], ["meat", 1, 1, 0.6]] },
+    penguin:  { name: "Penguin",       w: 9,  h: 12, hp: 12, passive: 1, move: "walk", amble: 14, run: 45, sprite: "penguin", drops: [["feather", 1, 1, 0.8]] },
+    iceSlime: { name: "Ice Slime",     w: 14, h: 11, hp: 30, dmg: 11, hostile: 1, ai: "slime", sprite: "iceSlime", kb: 0.8,
+                drops: [["gel", 1, 3, 1], ["frostCore", 1, 1, 0.3]] },
+    wolf:     { name: "Wolf",          w: 18, h: 12, hp: 55, dmg: 17, hostile: 1, ai: "walker", speed: 150, sight: 22, lunge: 1, night: 1, sprite: "wolf", kb: 0.6, stepUp: 1,
+                drops: [["fur", 1, 2, 1], ["meat", 1, 1, 0.5], ["frostCore", 1, 1, 0.1]] },
+    // ---- Jungle ----
+    frog:     { name: "Frog",          w: 9,  h: 7,  hp: 6,  passive: 1, move: "hop", sprite: "frog", drops: [["meat", 1, 1, 0.3]] },
+    parrot:   { name: "Parrot",        w: 11, h: 9,  hp: 8,  passive: 1, move: "bird", sprite: "parrot", drops: [["feather", 1, 2, 1]] },
+    jungleSlime:{ name: "Jungle Slime", w: 14, h: 11, hp: 36, dmg: 13, hostile: 1, ai: "slime", jump: 1.1, sprite: "jungleSlime", kb: 0.8,
+                drops: [["gel", 2, 4, 1], ["vine", 1, 1, 0.25]] },
+    hornet:   { name: "Hornet",        w: 13, h: 11, hp: 40, dmg: 15, hostile: 1, fly: 1, ai: "flyer", speed: 190, swoop: 1, shoots: "stingerShot", draw: "flap", sprite: "hornet",
+                drops: [["stinger", 1, 1, 0.7]] },
+    stingerShot:{ name: "Stinger",     w: 6,  h: 6,  hp: 1,  dmg: 10, hostile: 1, fly: 1, projectile: 1, draw: "rot", sprite: "stingerShot", drops: [] }
   };
   const TYPE_LIST = Object.keys(TYPES);
   const MAX_MOBS = 30;
@@ -125,9 +154,9 @@
       const day = api.isDay();
       if (t.passive) {
         const n = nearest(m, 12);
-        const scared = m.flee > 0 || (n && n.d < (m.type === "bird" ? 5 : 3.5) * TS);
+        const scared = m.flee > 0 || (n && n.d < (t.move === "bird" ? 5 : 3.5) * TS);
         if (scared && n) m.dir = n.dx > 0 ? -1 : 1;
-        if (m.type === "bird" && scared && m.flying <= 0) m.flying = 2.5;
+        if (t.move === "bird" && scared && m.flying <= 0) m.flying = 2.5;
         if (m.flying > 0) {
           m.flying -= dt;
           m.vy = Math.max(m.vy - 700 * dt, -120);
@@ -135,9 +164,9 @@
         } else {
           m.vy = Math.min(m.vy + 1200 * dt, 600);
           if (m.onGround && m.kbT <= 0) {
-            if (m.type === "sheep") {
-              if (m.timer <= 0) { m.walkSpeed = scared ? 70 : (rng() < 0.6 ? 25 : 0); if (!scared && rng() < 0.4) m.dir = -m.dir; m.timer = 1 + rng() * 2; }
-              m.vx = m.dir * (scared ? 70 : (m.walkSpeed || 0));
+            if (t.move === "walk") {
+              if (m.timer <= 0) { m.walkSpeed = scared ? t.run : (rng() < 0.6 ? t.amble : 0); if (!scared && rng() < 0.4) m.dir = -m.dir; m.timer = 1 + rng() * 2; }
+              m.vx = m.dir * (scared ? t.run : (m.walkSpeed || 0));
               if (m.blocked) m.vy = -300;
             } else {
               m.vx *= 0.8;
@@ -149,31 +178,54 @@
             }
           }
         }
-      } else if (m.type === "slime" || m.type === "lavaSlime") {
+      } else if (t.ai === "slime") {
         m.vy = Math.min(m.vy + 1200 * dt, 600);
         if (m.onGround && m.kbT <= 0) {
           m.vx *= 0.85;
           if (m.timer <= 0) {
             const n = nearest(m, 35);
             const dir = n ? Math.sign(n.dx) || 1 : (rng() < 0.5 ? -1 : 1);
-            const big = m.type === "lavaSlime" ? 1.15 : 1;
+            const big = t.jump || 1;
             m.vy = -(240 + rng() * 140) * big; m.vx = dir * (70 + rng() * 50) * big;
             m.timer = 0.9 + rng() * 0.9;
           }
         }
-      } else if (m.type === "eye" || m.type === "hellbat") {
-        const bat = m.type === "hellbat";
-        const n = day && !bat ? null : nearest(m, 45);
+      } else if (t.ai === "flyer") {
+        const bat = !!t.swoop, leaving = day && t.night;      // night flyers drift away at dawn
+        const n = leaving ? null : nearest(m, 45);
         let desX, desY;
-        if (day && !bat) { desX = m.dir * 80; desY = -120; }
+        if (leaving) { desX = m.dir * 80; desY = -120; }
         else if (n) {
-          const k = (bat ? 230 : 140) / Math.max(1, n.d);
+          const k = t.speed / Math.max(1, n.d);
           desX = n.dx * k + (bat ? Math.sin(time * 7 + m.id) * 90 : 0);
           desY = n.dy * k + Math.sin(time * (bat ? 9 : 3) + m.id) * (bat ? 70 : 30);
+          if (t.shoots) {                                     // hornets keep a little distance and fire stingers
+            if (n.d < 7 * TS) { desX = -n.dx * k * 0.6; desY = -n.dy * k * 0.3 - 40; }
+            m.shootCd -= dt;
+            if (m.shootCd <= 0 && n.d < 18 * TS) {
+              m.shootCd = 1.8 + rng() * 1.4;
+              const sp = 210, kk = sp / Math.max(1, n.d);
+              spawn(t.shoots, m.x + m.w / 2 - 3, m.y + m.h / 2 - 3, { vx: n.dx * kk, vy: n.dy * kk, owner: m.id });
+            }
+          }
         } else { desX = m.dir * 60; desY = Math.sin(time * 2 + m.id) * 25; }
         if (m.kbT <= 0) {
           const a = Math.min(1, dt * (bat ? 2.6 : 1.4)); // lazy steering: overshoots and swoops back
           m.vx += (desX - m.vx) * a; m.vy += (desY - m.vy) * a;
+        }
+      } else if (t.ai === "turret") {
+        // antlions sit in the sand and lob sand balls in an arc
+        m.vy = Math.min(m.vy + 1200 * dt, 600);
+        if (m.kbT <= 0) m.vx *= 0.7;
+        const n = nearest(m, 18);
+        m.shootCd -= dt;
+        if (n) {
+          m.facing = n.dx > 0 ? 1 : -1;
+          if (m.shootCd <= 0 && n.d < 16 * TS) {
+            m.shootCd = 2.2 + rng() * 1.2;
+            const g = TYPES[t.shoots].grav, tt = clamp(n.d / 230, 0.45, 1.1);
+            spawn(t.shoots, m.x + m.w / 2 - 3, m.y - 4, { vx: n.dx / tt, vy: n.dy / tt - 0.5 * g * tt, owner: m.id });
+          }
         }
       } else if (m.type === "fireImp") {
         const n = nearest(m, 40);
@@ -204,20 +256,21 @@
         ang += clamp(diff, -2.4 * dt, 2.4 * dt);
         const sp = n && n.d < 6 * TS ? 210 : 165;
         if (m.kbT <= 0) { m.vx = Math.cos(ang) * sp; m.vy = Math.sin(ang) * sp; }
-      } else if (m.type === "fireball") {
+      } else if (t.projectile) {
         if (m.life > 4) { mobs.delete(m.id); return; }
+        if (t.grav) m.vy = Math.min(m.vy + t.grav * dt, 500);
         m.x += m.vx * dt; m.y += m.vy * dt;
         if (solidRect(m.x, m.y, m.w, m.h)) mobs.delete(m.id);
         return;
-      } else if (m.type === "skeleton") {
+      } else if (t.ai === "walker") {
         m.vy = Math.min(m.vy + 1200 * dt, 600);
-        const n = nearest(m, 16);
+        const n = nearest(m, t.sight || 16);
         const chasing = n && Math.abs(n.dy) < 8 * TS;
         if (m.kbT <= 0 && m.onGround) {
           if (chasing) {
             m.dir = Math.sign(n.dx) || m.dir;
-            if (Math.abs(n.dx) < 2.5 * TS && m.lungeCd <= 0) { m.vy = -180; m.vx = m.dir * 220; m.lungeCd = 1.6; }
-            else m.vx = m.dir * 80;
+            if (t.lunge && Math.abs(n.dx) < 2.5 * TS && m.lungeCd <= 0) { m.vy = -180; m.vx = m.dir * Math.max(220, t.speed * 1.6); m.lungeCd = 1.6; }
+            else m.vx = m.dir * t.speed;
             if (m.blocked) m.vy = -340;
           } else {
             const fx = m.dir > 0 ? m.x + m.w + 2 : m.x - 2;
@@ -228,7 +281,7 @@
         }
       }
       moveBody(m, dt);
-      if (Math.abs(m.vx) > 5 && m.type !== "fireImp") m.facing = m.vx > 0 ? 1 : -1;
+      if (Math.abs(m.vx) > 5 && m.type !== "fireImp" && t.ai !== "turret") m.facing = m.vx > 0 ? 1 : -1;
       // lava burns everything that isn't from the Underworld
       if (!t.fireImmune && inLava(m)) {
         m.lavaT += dt;
@@ -241,12 +294,12 @@
     }
 
     // ---------------- spawning (authority only) ----------------
-    function groundSpot(x, needGrass) {
+    function groundSpot(x, needTop) {
       const w = api.world();
       if (x < 1 || x >= w.W - 1) return null;
       for (let y = Math.max(2, w.surface[x] - 14); y < w.surface[x] + 6; y++) {
         if (api.isSolid(x, y) && !api.isSolid(x, y - 1) && !api.isSolid(x, y - 2) && !api.getWall(x, y - 1)) {
-          if (needGrass && api.getTile(x, y) !== Items.T.GRASS) return null;
+          if (needTop && !Biomes.NATURAL_TOP.has(api.getTile(x, y))) return null;
           return y;
         }
       }
@@ -323,11 +376,15 @@
         }
         return;
       }
-      if (day && nearSurface && count((t) => t.passive) < 6 && rng() < 0.3) {
-        trySpawnSurface(p, ["bunny", "bunny", "bird", "sheep"][Math.floor(rng() * 4)]);
-      }
-      if (!day && nearSurface && count((t, m) => m.type === "slime" || m.type === "eye") < 7 && rng() < 0.4) {
-        if (rng() < 0.6) trySpawnSurface(p, "slime"); else trySpawnAir(p, "eye");
+      // surface: each biome has its own animals and monsters (see biomes.js)
+      if (nearSurface) {
+        const M = Biomes.at(w, px).mobs;
+        const pick = (list) => list[Math.floor(rng() * list.length)];
+        const place = (type) => { if (TYPES[type].fly && !TYPES[type].passive) trySpawnAir(p, type); else trySpawnSurface(p, type); };
+        const hostiles = count((t, m) => t.hostile && !t.hell && !t.projectile && m.type !== "skeleton");
+        if (day && M.passive.length && count((t) => t.passive) < 6 && rng() < 0.3) place(pick(M.passive));
+        if (day && M.day.length && hostiles < 4 && rng() < 0.22) place(pick(M.day));
+        if (!day && M.night.length && hostiles < 7 && rng() < 0.4) place(pick(M.night));
       }
       const skeletons = count((t, m) => m.type === "skeleton");
       if (py > w.surface[px] + 25 && skeletons < 5 && rng() < 0.15) trySpawnCave(p);
@@ -353,7 +410,7 @@
         const t = TYPES[m.type];
         if (dmin > 100 || m.y > w.H * TS + 64 || m.y < -200 || m.x < -64 || m.x > w.W * TS + 64) { mobs.delete(id); continue; }
         if (t.passive && !day && dmin > 30) mobs.delete(id);
-        if ((m.type === "slime" || m.type === "eye") && day && dmin > 30) mobs.delete(id);
+        if (t.night && day && dmin > 30) mobs.delete(id);
         if (t.hell && !t.projectile && dmin > 70) mobs.delete(id);
       }
     }
@@ -419,7 +476,7 @@
       const t = TYPES[m.type];
       m.hp -= dmg; m.hurt = 0.2;
       if (!t.projectile) { m.vx = kx * (t.kb || 1); m.vy = ky * (t.kb || 1); m.kbT = t.noclip ? 0.1 : 0.25; }
-      if (t.passive) { m.flee = 5; m.dir = kx > 0 ? 1 : -1; if (m.type === "bird") m.flying = 2.5; }
+      if (t.passive) { m.flee = 5; m.dir = kx > 0 ? 1 : -1; if (t.move === "bird") m.flying = 2.5; }
       if (m.hp > 0) return null;
       mobs.delete(id);
       const drops = [];
@@ -482,18 +539,18 @@
         } else {
           const img = images[t.sprite];
           const iw = img.width, ih = img.height;
-          if (m.type === "eye" || m.type === "fireball") {
+          if (t.draw === "rot") {
             drawRotated(ctx, img, m.x + m.w / 2, m.y + m.h / 2, Math.atan2(m.vy || 0, m.vx || m.facing));
-          } else if (m.type === "hellbat" || m.type === "fireImp") {
+          } else if (t.draw === "flap") {
             ctx.translate(Math.round(m.x + m.w / 2), Math.round(m.y + m.h / 2));
             if (m.facing < 0) ctx.scale(-1, 1);
-            const flap = m.type === "hellbat" ? 0.75 + Math.abs(Math.sin(time * 16 + m.id)) * 0.35 : 1;
+            const flap = m.type === "fireImp" ? 1 : 0.75 + Math.abs(Math.sin(time * (m.type === "vulture" ? 7 : 16) + m.id)) * 0.35;
             ctx.scale(1, flap);
             ctx.drawImage(img, -iw / 2, -ih / 2 + (m.type === "fireImp" ? Math.sin(time * 4 + m.id) : 0));
           } else {
             ctx.translate(Math.round(m.x + m.w / 2), Math.round(m.y + m.h));
             if (m.facing < 0) ctx.scale(-1, 1);
-            if (m.type === "slime" || m.type === "lavaSlime") ctx.scale(m.onGround ? 1.12 : 0.9, m.onGround ? 0.88 : 1.12);
+            if (t.ai === "slime") ctx.scale(m.onGround ? 1.12 : 0.9, m.onGround ? 0.88 : 1.12);
             ctx.drawImage(img, -iw / 2, -ih, iw, ih);
           }
         }
