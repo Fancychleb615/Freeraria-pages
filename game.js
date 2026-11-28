@@ -1,69 +1,49 @@
-// Freeraria test build: game loop, player, tools, swings, rendering, UI.
+// Freeraria: game loop, player, items, combat, building, rendering.
 (function () {
   "use strict";
 
-  const TS = 16;                       // tile size in texture pixels
-  const T = WorldGen.T;
-  const REACH = 5.5;                   // tiles, from player center to tile center
-  const SOLID = { [T.GRASS]: true, [T.DIRT]: true, [T.STONE]: true };
-  const HARDNESS = { [T.GRASS]: 2, [T.DIRT]: 2, [T.STONE]: 4, [T.WOOD]: 3, [T.LEAVES]: 1, [T.DOOR_BOTTOM]: 2, [T.DOOR_TOP]: 2 };
-  const TILE_COLOR = { [T.GRASS]: "#4caf3c", [T.DIRT]: "#8a5a32", [T.STONE]: "#7d7d86", [T.WOOD]: "#9c6a3a", [T.LEAVES]: "#2f8a2a", [T.DOOR_BOTTOM]: "#a8743f", [T.DOOR_TOP]: "#a8743f" };
-
-  // Hotbar: slots 1-3 tools, 4-8 placeables.
-  const ITEMS = [
-    { name: "Wooden Pickaxe", kind: "pickaxe", icon: "woodPick", power: 1,   swing: 0.30 },
-    { name: "Pickaxe",        kind: "pickaxe", icon: "pick",     power: 2.5, swing: 0.20 },
-    { name: "Wooden Sword",   kind: "sword",   icon: "sword",                swing: 0.24 },
-    { name: "Grass Block",    kind: "block",   icon: "grass",    tile: T.GRASS },
-    { name: "Dirt Block",     kind: "block",   icon: "dirt",     tile: T.DIRT },
-    { name: "Stone Block",    kind: "block",   icon: "stone",    tile: T.STONE },
-    { name: "Wood",           kind: "block",   icon: "wood",     tile: T.WOOD },
-    { name: "Wooden Door",    kind: "door",    icon: "door",     tile: T.DOOR_BOTTOM }
-  ];
-  const DROP_SLOT = { [T.GRASS]: 3, [T.DIRT]: 4, [T.STONE]: 5, [T.WOOD]: 6, [T.LEAVES]: 6, [T.DOOR_BOTTOM]: 7 };
-  const START_COUNTS = [0, 0, 0, 20, 50, 50, 30, 5];
-
-  const PLAYER_COLORS = ["#3b6fd1", "#d14b3b", "#d1a23b", "#8a3bd1"];
+  const TS = 16;
+  const { T, TILES, W: WL, WALLS, ITEMS, RECIPES } = Items;
+  const HOTBAR = 10, INV_SIZE = 50;
+  const REACH = 5.5;
+  const PLAYER_COLORS = ["#3b6fd1", "#d14b3b", "#3bb36b", "#d1a23b", "#8a3bd1"];
+  const ARMOR_PAL = { 1: ["#b4bac4", "#eef1f6", "#666d79"], 2: ["#f0bf2e", "#fff1a6", "#a57510"] };
 
   // ---------------------------------------------------------------- state
   const canvas = document.getElementById("game");
   const ctx = canvas.getContext("2d");
   const ui = {
-    overlay: document.getElementById("overlay"),
-    status: document.getElementById("status"),
-    name: document.getElementById("nameInput"),
-    seed: document.getElementById("seedInput"),
-    room: document.getElementById("roomInput"),
-    create: document.getElementById("btnCreate"),
-    join: document.getElementById("btnJoin"),
-    solo: document.getElementById("btnSolo")
+    overlay: document.getElementById("overlay"), status: document.getElementById("status"),
+    name: document.getElementById("nameInput"), seed: document.getElementById("seedInput"),
+    room: document.getElementById("roomInput"), create: document.getElementById("btnCreate"),
+    join: document.getElementById("btnJoin"), solo: document.getElementById("btnSolo")
   };
 
-  let images = null;
-  let world = null;
-  const mods = new Map();              // tile index -> tileId, every change since generation
-  let net = null;
-  let running = false;
-  let zoom = 3;
-  let cam = { x: 0, y: 0 };
-  let counts = START_COUNTS.slice();
-  let lastBlockSlot = 4;
-  let placeCooldown = 0;
-  let mining = { x: -1, y: -1, dmg: 0, t: 0 };
-  let netTimer = 0;
-  const remotes = new Map();
-  const particles = [];
-  const flashes = [];
-  const toasts = [];
-  let fps = 0, fpsAcc = 0, fpsFrames = 0;
+  let images = null, world = null, net = null, running = false;
+  const mods = new Map(), wmods = new Map();           // every block / wall edit since generation
+  const cam = { x: 0, y: 0 };
+  const settings = Object.assign({ pvp: false, zoom: 3, help: true }, JSON.parse(localStorage.getItem("freeraria-settings") || "{}"));
+  settings.pvp = false; // always start with PvP off
 
-  const keys = {};
-  const mouse = { x: 0, y: 0, left: false, right: false };
+  let inv = new Array(INV_SIZE).fill(null);
+  const equip = { head: null, chest: null, legs: null, acc1: null, acc2: null };
+  let sel = 0, lastPlaceSlot = -1;
+  let invDirty = true, craftTimer = 0, hudTimer = 0;
+  let useCd = 0, mining = { x: -1, y: -1, layer: 0, dmg: 0, t: 0 };
+  let netTimer = 0, time = 0, lightRes = null;
+  const remotes = new Map();
+  const projectiles = [], particles = [], flashes = [], toasts = [], lights = [];
+  let fps = 0, fpsAcc = 0, fpsFrames = 0;
+  const toastSeen = {};
+
+  const keys = {}, pressed = {};
+  const mouse = { x: 0, y: 0, left: false, right: false, leftPressed: false };
 
   const player = {
-    x: 0, y: 0, w: 12, h: 28, vx: 0, vy: 0, onGround: false,
-    facing: 1, slot: 0, swing: null, name: "Player", color: PLAYER_COLORS[0],
-    walk: 0, hurt: 0
+    x: 0, y: 0, w: 12, h: 28, vx: 0, vy: 0, onGround: false, facing: 1, swing: null,
+    name: "Player", color: PLAYER_COLORS[0], walk: 0, hurt: 0,
+    hp: 100, maxHp: 100, dead: false, respawn: 0, lastHurt: -99, potionCd: 0,
+    climbing: false, canDouble: true
   };
 
   // ---------------------------------------------------------------- helpers
@@ -71,51 +51,35 @@
   const lerp = (a, b, t) => a + (b - a) * t;
   const deg = (d) => d * Math.PI / 180;
 
-  function toast(text) {
+  function toast(text, onceKey) {
+    if (onceKey) { if (toastSeen[onceKey] && time - toastSeen[onceKey] < 3) return; toastSeen[onceKey] = time; }
     toasts.push({ text, t: 4 });
-    console.log("[Freeraria] " + text);
+    if (toasts.length > 5) toasts.shift();
   }
 
-  function getTile(x, y) {
-    if (y < 0) return T.AIR;
-    if (x < 0 || x >= world.W || y >= world.H) return T.STONE; // world edges act like walls
-    return world.tiles[y * world.W + x];
-  }
-
-  function setTile(x, y, id) {
-    if (x < 0 || x >= world.W || y < 0 || y >= world.H) return;
-    const i = y * world.W + x;
-    world.tiles[i] = id;
-    mods.set(i, id);
-  }
-
-  function isSolid(x, y) { return !!SOLID[getTile(x, y)]; }
+  const inb = (x, y) => x >= 0 && y >= 0 && x < world.W && y < world.H;
+  function getTile(x, y) { if (y < 0) return T.AIR; if (!inb(x, y)) return T.STONE; return world.tiles[y * world.W + x]; }
+  function getWall(x, y) { return inb(x, y) ? world.walls[y * world.W + x] : 0; }
+  function setTile(x, y, id) { if (!inb(x, y)) return; const i = y * world.W + x; world.tiles[i] = id; mods.set(i, id); }
+  function setWall(x, y, id) { if (!inb(x, y)) return; const i = y * world.W + x; world.walls[i] = id; wmods.set(i, id); }
+  const def = (id) => TILES[id] || {};
+  const isSolid = (x, y) => !!def(getTile(x, y)).solid;
+  const groundOK = (x, y) => isSolid(x, y + 1) || getTile(x, y + 1) === T.PLATFORM;
+  const torchSupported = (x, y) => getWall(x, y) || isSolid(x - 1, y) || isSolid(x + 1, y) || isSolid(x, y + 1);
 
   function rectHitsSolid(x, y, w, h) {
     const x0 = Math.floor(x / TS), x1 = Math.floor((x + w - 0.001) / TS);
     const y0 = Math.floor(y / TS), y1 = Math.floor((y + h - 0.001) / TS);
-    for (let ty = y0; ty <= y1; ty++)
-      for (let tx = x0; tx <= x1; tx++)
-        if (isSolid(tx, ty)) return true;
+    for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (isSolid(tx, ty)) return true;
     return false;
   }
-
-  function rectsOverlap(ax, ay, aw, ah, bx, by, bw, bh) {
-    return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
-  }
-
-  function shoulder(p) { return { x: p.x + p.w / 2, y: p.y + 11 }; }
-
-  function mouseWorld() {
-    return { x: mouse.x / zoom + cam.x, y: mouse.y / zoom + cam.y };
-  }
-
+  const overlap = (ax, ay, aw, ah, bx, by, bw, bh) => ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+  const shoulder = (p) => ({ x: p.x + p.w / 2, y: p.y + 11 });
+  const mouseWorld = () => ({ x: mouse.x / settings.zoom + cam.x, y: mouse.y / settings.zoom + cam.y });
   function inReach(tx, ty) {
     const cx = player.x + player.w / 2, cy = player.y + player.h / 2;
-    const dx = (tx + 0.5) * TS - cx, dy = (ty + 0.5) * TS - cy;
-    return Math.hypot(dx, dy) <= REACH * TS;
+    return Math.hypot((tx + 0.5) * TS - cx, (ty + 0.5) * TS - cy) <= REACH * TS;
   }
-
   function seedFromText(text) {
     text = (text || "").trim();
     if (!text) return (Math.random() * 0x7fffffff) | 0;
@@ -125,290 +89,581 @@
     return h | 0;
   }
 
+  // ---------------------------------------------------------------- inventory
+  function changed() { invDirty = true; }
+  function addItem(id, n) {
+    const it = ITEMS[id];
+    for (let i = 0; i < INV_SIZE && n > 0; i++) {
+      const s = inv[i];
+      if (s && s.id === id && s.n < it.max) { const m = Math.min(n, it.max - s.n); s.n += m; n -= m; }
+    }
+    for (let i = 0; i < INV_SIZE && n > 0; i++) {
+      if (!inv[i]) { const m = Math.min(n, it.max); inv[i] = { id, n: m }; n -= m; }
+    }
+    changed();
+    return n;
+  }
+  function give(id, n) { if (addItem(id, n) > 0) toast("Inventory full!", "full"); }
+  function count(id) { let c = 0; for (const s of inv) if (s && s.id === id) c += s.n; return c; }
+  function removeItem(id, n) {
+    if (count(id) < n) return false;
+    for (let i = INV_SIZE - 1; i >= 0 && n > 0; i--) {
+      const s = inv[i];
+      if (s && s.id === id) { const m = Math.min(n, s.n); s.n -= m; n -= m; if (s.n <= 0) inv[i] = null; }
+    }
+    changed();
+    return true;
+  }
+  function useOne(slot) { const s = inv[slot]; if (!s) return; s.n--; if (s.n <= 0) inv[slot] = null; changed(); }
+  function roomFor(id, n) {
+    const it = ITEMS[id]; let room = 0;
+    for (const s of inv) room += !s ? it.max : (s.id === id ? it.max - s.n : 0);
+    return room >= n;
+  }
+  function defense() {
+    let d = 0;
+    for (const k of ["head", "chest", "legs"]) if (equip[k]) d += ITEMS[equip[k].id].def;
+    const t = armorTiers();
+    if (t[0] && t[0] === t[1] && t[1] === t[2]) d += 2; // full set bonus
+    return d;
+  }
+  function armorTiers() { return ["head", "chest", "legs"].map((k) => equip[k] ? ITEMS[equip[k].id].tier : 0); }
+  const hasEffect = (e) => [equip.acc1, equip.acc2].some((s) => s && ITEMS[s.id].effect === e);
+  function heldItem() { const s = inv[sel]; return s ? ITEMS[s.id] : null; }
+  function heldLight() { const it = heldItem(); return it && it.light ? it.light : 0; }
+
+  function nearStations() {
+    const out = {};
+    const cx = Math.floor((player.x + 6) / TS), cy = Math.floor((player.y + 14) / TS);
+    for (let y = cy - 5; y <= cy + 5; y++) for (let x = cx - 5; x <= cx + 5; x++) {
+      const st = def(getTile(x, y)).station;
+      if (st) out[st] = true;
+    }
+    return out;
+  }
+  function canCraft(r, near) {
+    if (r.station && !(near || nearStations())[r.station]) return false;
+    return r.ing.every(([id, n]) => count(id) >= n);
+  }
+  function recipeList() { const near = nearStations(); return RECIPES.map((r) => ({ recipe: r, can: canCraft(r, near) })); }
+  function craft(r) {
+    if (!canCraft(r)) return false;
+    if (!roomFor(r.out, r.n)) { toast("No room in your inventory"); return false; }
+    r.ing.forEach(([id, n]) => removeItem(id, n));
+    addItem(r.out, r.n);
+    toast("Crafted " + ITEMS[r.out].name + (r.n > 1 ? " ×" + r.n : ""));
+    return true;
+  }
+
   // ---------------------------------------------------------------- world
-  function buildWorld(seed, modList) {
+  function buildWorld(seed, modList, wallList) {
     world = WorldGen.generate(seed);
     world.horizon = Math.round(world.surface.reduce((a, b) => a + b, 0) / world.W);
-    mods.clear();
+    mods.clear(); wmods.clear();
     (modList || []).forEach(([x, y, id]) => setTile(x, y, id));
+    (wallList || []).forEach(([x, y, id]) => setWall(x, y, id));
   }
-
   function worldForSync() {
-    const list = [];
-    mods.forEach((id, i) => list.push([i % world.W, (i / world.W) | 0, id]));
-    return { seed: world.seed, mods: list };
+    const m = [], w = [];
+    mods.forEach((id, i) => m.push([i % world.W, (i / world.W) | 0, id]));
+    wmods.forEach((id, i) => w.push([i % world.W, (i / world.W) | 0, id]));
+    return { seed: world.seed, mods: m, wmods: w };
   }
-
   function spawnPlayer() {
-    const tx = Math.floor(world.W / 2);
+    const tx = world.spawnX;
     let ty = 0;
     while (ty < world.H && !isSolid(tx, ty) && !isSolid(tx + 1, ty)) ty++;
-    player.x = tx * TS + 2;
-    player.y = ty * TS - player.h - 1;
+    player.x = tx * TS + 2; player.y = ty * TS - player.h - 1;
     player.vx = player.vy = 0;
-    cam.x = player.x - canvas.width / zoom / 2;
-    cam.y = player.y - canvas.height / zoom / 2;
+    cam.x = player.x - canvas.width / settings.zoom / 2;
+    cam.y = player.y - canvas.height / settings.zoom / 2;
   }
 
-  // Removes a tile plus anything that depends on it (door halves, tree above).
-  // Returns the list of changes and gives the drops to the local player if `give`.
-  function breakTile(x, y, give) {
+  // Removes a block and anything that depends on it (door halves, trees, things standing on it, torches).
+  function breakTile(x, y, doGive) {
     const changes = [];
     const remove = (tx, ty) => {
       const id = getTile(tx, ty);
       if (id === T.AIR) return;
       setTile(tx, ty, T.AIR);
-      changes.push([tx, ty, T.AIR]);
-      burst(tx, ty, TILE_COLOR[id], 6);
-      if (give && DROP_SLOT[id] !== undefined) counts[DROP_SLOT[id]]++;
+      changes.push([tx, ty, T.AIR, 0]);
+      burst(tx, ty, def(id).color, 6);
+      if (doGive && def(id).drop) give(def(id).drop, 1);
     };
-    const fellAbove = (tx, ty) => {
-      let yy = ty - 1;
-      while (getTile(tx, yy) === T.WOOD || getTile(tx, yy) === T.LEAVES) { remove(tx, yy); yy--; }
-    };
+    const clearDoorTop = (tx, ty) => { if (getTile(tx, ty) === T.DOOR_TOP) { setTile(tx, ty, T.AIR); changes.push([tx, ty, T.AIR, 0]); } };
+    const fellAbove = (tx, ty) => { let yy = ty - 1; while (def(getTile(tx, yy)).tree) { remove(tx, yy); yy--; } };
 
     const id = getTile(x, y);
-    if (id === T.DOOR_BOTTOM) {
-      remove(x, y);
-      if (getTile(x, y - 1) === T.DOOR_TOP) { setTile(x, y - 1, T.AIR); changes.push([x, y - 1, T.AIR]); }
-    } else if (id === T.DOOR_TOP) {
-      setTile(x, y, T.AIR); changes.push([x, y, T.AIR]);
-      if (getTile(x, y + 1) === T.DOOR_BOTTOM) remove(x, y + 1);
-    } else {
-      remove(x, y);
-      if (id === T.WOOD || id === T.LEAVES) fellAbove(x, y);
+    if (id === T.DOOR_TOP) { clearDoorTop(x, y); if (getTile(x, y + 1) === T.DOOR_BOTTOM) remove(x, y + 1); }
+    else if (id === T.DOOR_BOTTOM) { remove(x, y); clearDoorTop(x, y - 1); }
+    else { remove(x, y); if (def(id).tree) fellAbove(x, y); }
+
+    if (def(id).solid || id === T.PLATFORM) {
+      const above = getTile(x, y - 1);
+      if (def(above).tree) fellAbove(x, y);
+      else if (above === T.DOOR_BOTTOM) { remove(x, y - 1); clearDoorTop(x, y - 2); }
+      else if (def(above).ground) remove(x, y - 1);
     }
-    // Things standing on the removed block fall with it
-    const above = getTile(x, y - 1);
-    if (SOLID[id] && (above === T.WOOD || above === T.LEAVES)) fellAbove(x, y);
-    if (SOLID[id] && above === T.DOOR_BOTTOM) {
-      remove(x, y - 1);
-      if (getTile(x, y - 2) === T.DOOR_TOP) { setTile(x, y - 2, T.AIR); changes.push([x, y - 2, T.AIR]); }
+    for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1]]) {
+      if (getTile(nx, ny) === T.TORCH && !torchSupported(nx, ny)) remove(nx, ny);
     }
     return changes;
   }
 
-  function tryPlace(slot, tx, ty) {
-    const item = ITEMS[slot];
-    if (!item || (item.kind !== "block" && item.kind !== "door")) return false;
-    if (counts[slot] <= 0 || !inReach(tx, ty)) return false;
-    if (tx < 0 || tx >= world.W || ty < 1 || ty >= world.H) return false;
+  function playersOverlap(px, py, pw, ph) {
+    if (!player.dead && overlap(px, py, pw, ph, player.x, player.y, player.w, player.h)) return true;
+    for (const r of remotes.values()) if (!r.dead && overlap(px, py, pw, ph, r.x, r.y, 12, 28)) return true;
+    return false;
+  }
 
-    const occupied = (px, py, pw, ph) => {
-      if (rectsOverlap(px, py, pw, ph, player.x, player.y, player.w, player.h)) return true;
-      for (const r of remotes.values()) if (rectsOverlap(px, py, pw, ph, r.x, r.y, 12, 28)) return true;
-      return false;
-    };
-
+  function tryPlaceTile(slot, tx, ty) {
+    const s = inv[slot]; if (!s) return false;
+    const it = ITEMS[s.id];
+    if (!inReach(tx, ty) || tx < 0 || tx >= world.W || ty < 1 || ty >= world.H - 1) return false;
+    if (getTile(tx, ty) !== T.AIR) return false;
     let changes;
-    if (item.kind === "door") {
-      if (getTile(tx, ty) !== T.AIR || getTile(tx, ty - 1) !== T.AIR || !isSolid(tx, ty + 1)) return false;
-      setTile(tx, ty, T.DOOR_BOTTOM);
-      setTile(tx, ty - 1, T.DOOR_TOP);
-      changes = [[tx, ty, T.DOOR_BOTTOM], [tx, ty - 1, T.DOOR_TOP]];
+    if (it.tile === T.DOOR_BOTTOM) {
+      if (getTile(tx, ty - 1) !== T.AIR || !groundOK(tx, ty)) return false;
+      setTile(tx, ty, T.DOOR_BOTTOM); setTile(tx, ty - 1, T.DOOR_TOP);
+      changes = [[tx, ty, T.DOOR_BOTTOM, 0], [tx, ty - 1, T.DOOR_TOP, 0]];
     } else {
-      if (getTile(tx, ty) !== T.AIR) return false;
-      const touching = getTile(tx - 1, ty) || getTile(tx + 1, ty) || getTile(tx, ty - 1) || getTile(tx, ty + 1);
+      const d = def(it.tile);
+      if (d.ground && !groundOK(tx, ty)) return false;
+      if (it.tile === T.TORCH && !torchSupported(tx, ty)) return false;
+      if (it.tile === T.ROPE && !(isSolid(tx, ty - 1) || [T.ROPE, T.PLATFORM].includes(getTile(tx, ty - 1)) || getTile(tx, ty + 1) === T.ROPE)) return false;
+      const touching = getWall(tx, ty) || getTile(tx - 1, ty) || getTile(tx + 1, ty) || getTile(tx, ty - 1) || getTile(tx, ty + 1);
       if (!touching) return false;
-      if (SOLID[item.tile] && occupied(tx * TS, ty * TS, TS, TS)) return false;
-      setTile(tx, ty, item.tile);
-      changes = [[tx, ty, item.tile]];
+      if (d.solid && playersOverlap(tx * TS, ty * TS, TS, TS)) return false;
+      setTile(tx, ty, it.tile);
+      changes = [[tx, ty, it.tile, 0]];
     }
-    counts[slot]--;
+    useOne(slot);
     if (net) net.sendTiles(changes);
     return true;
   }
 
+  function tryPlaceWall(slot, tx, ty) {
+    const s = inv[slot]; if (!s) return false;
+    const it = ITEMS[s.id];
+    if (!inReach(tx, ty) || !inb(tx, ty) || getWall(tx, ty)) return false;
+    const touching = getTile(tx, ty) || getWall(tx - 1, ty) || getWall(tx + 1, ty) || getWall(tx, ty - 1) || getWall(tx, ty + 1) ||
+      getTile(tx - 1, ty) || getTile(tx + 1, ty) || getTile(tx, ty - 1) || getTile(tx, ty + 1);
+    if (!touching) return false;
+    setWall(tx, ty, it.wall);
+    useOne(slot);
+    if (net) net.sendTiles([[tx, ty, it.wall, 1]]);
+    return true;
+  }
+
+  // Runtime structure builder (used by Settings > Build a test cabin)
+  function testCabin() {
+    if (!world || player.dead) return;
+    const ptx = Math.floor((player.x + 6) / TS);
+    let gy = Math.floor((player.y + player.h) / TS);
+    while (gy < world.H - 1 && !isSolid(ptx, gy)) gy++;
+    const x0 = player.facing > 0 ? ptx + 3 : ptx - 13;
+    if (x0 < 2 || x0 + 12 > world.W) { toast("Too close to the world edge"); return; }
+    const changes = [];
+    const api = {
+      get: getTile, getWall,
+      set: (x, y, v) => { if (inb(x, y) && getTile(x, y) !== v) { setTile(x, y, v); changes.push([x, y, v, 0]); } },
+      setWall: (x, y, v) => { if (inb(x, y) && getWall(x, y) !== v) { setWall(x, y, v); changes.push([x, y, v, 1]); } }
+    };
+    WorldGen.buildCabin(api, x0, gy);
+    if (net) net.sendTiles(changes);
+    toast("Test cabin built (" + changes.length + " edits)");
+  }
+  function testKit() {
+    [["ironOre", 30], ["goldOre", 40], ["ironBar", 40], ["goldBar", 60], ["wood", 120], ["stone", 120], ["mushroom", 12]].forEach(([id, n]) => give(id, n));
+    toast("Test materials added. Craft near a workbench / furnace / anvil.");
+  }
+
   // ---------------------------------------------------------------- effects
   function burst(tx, ty, color, n) {
-    for (let i = 0; i < n; i++) {
-      particles.push({
-        x: (tx + 0.2 + Math.random() * 0.6) * TS, y: (ty + 0.2 + Math.random() * 0.6) * TS,
-        vx: (Math.random() - 0.5) * 120, vy: -Math.random() * 140 - 20,
-        life: 0.5 + Math.random() * 0.4, color: color || "#ccc"
-      });
-    }
+    for (let i = 0; i < n; i++) particles.push({
+      x: (tx + 0.2 + Math.random() * 0.6) * TS, y: (ty + 0.2 + Math.random() * 0.6) * TS,
+      vx: (Math.random() - 0.5) * 120, vy: -Math.random() * 140 - 20, life: 0.5 + Math.random() * 0.4, color: color || "#ccc"
+    });
   }
+  function floatText(x, y, text, color) { particles.push({ x, y, vx: 0, vy: -40, life: 1, color, text, noGrav: true }); }
 
   // ---------------------------------------------------------------- swings
-  // Angle (radians, screen space, y down) of the tool at progress p in [0,1].
   function swingAngle(sw, p) {
-    if (sw.kind === "sword") {
-      const e = 1 - Math.pow(1 - p, 4);               // fast, wide slash
-      return sw.aim + sw.facing * deg(lerp(-120, 80, e));
-    }
-    const e = p < 0.25 ? -0.15 * Math.sin(p / 0.25 * Math.PI) : 1 - Math.pow(1 - (p - 0.25) / 0.75, 3);
-    return sw.aim + sw.facing * deg(lerp(-105, 35, e)); // short wind-up, then snap down
+    if (sw.kind === "sword") return sw.aim + sw.facing * deg(lerp(-120, 80, 1 - Math.pow(1 - p, 4)));
+    const wind = sw.kind === "hammer" ? 0.32 : 0.25;
+    const e = p < wind ? -0.18 * Math.sin(p / wind * Math.PI) : 1 - Math.pow(1 - (p - wind) / (1 - wind), 3);
+    return sw.aim + sw.facing * deg(sw.kind === "hammer" ? lerp(-120, 45, e) : lerp(-105, 35, e));
   }
 
-  function startSwing(item) {
-    const s = shoulder(player);
-    const m = mouseWorld();
+  function startSwing(it) {
+    const s = shoulder(player), m = mouseWorld();
     const aim = Math.atan2(m.y - s.y, m.x - s.x);
     player.facing = Math.cos(aim) >= 0 ? 1 : -1;
-    player.swing = { kind: item.kind, aim, facing: player.facing, t: 0, dur: item.swing, hit: false, power: item.power || 0, icon: item.icon };
-    if (net) net.sendSwing({ k: item.kind, i: item.icon, a: +aim.toFixed(3), f: player.facing, d: item.swing });
+    player.swing = { kind: it.kind, aim, facing: player.facing, t: 0, dur: it.speed, hit: false, item: it, icon: it.icon };
+    if (net) net.sendSwing({ k: it.kind, i: it.icon, a: +aim.toFixed(3), f: player.facing, d: it.speed });
+  }
+
+  function hitBlock(tx, ty, layer, power, hard, color) {
+    if (mining.x !== tx || mining.y !== ty || mining.layer !== layer) mining = { x: tx, y: ty, layer, dmg: 0, t: 0 };
+    mining.dmg += power; mining.t = 0;
+    flashes.push({ x: tx, y: ty, t: 0.12 });
+    burst(tx, ty, color, 2);
+    if (mining.dmg >= hard) { mining = { x: -1, y: -1, layer: 0, dmg: 0, t: 0 }; return true; }
+    return false;
   }
 
   function swingImpact(sw) {
+    const m = mouseWorld();
+    const tx = Math.floor(m.x / TS), ty = Math.floor(m.y / TS);
+    const it = sw.item;
     if (sw.kind === "pickaxe") {
-      const m = mouseWorld();
-      const tx = Math.floor(m.x / TS), ty = Math.floor(m.y / TS);
       const id = getTile(tx, ty);
-      if (id === T.AIR || !inReach(tx, ty) || tx < 0 || tx >= world.W || ty >= world.H) return;
-      if (mining.x !== tx || mining.y !== ty) mining = { x: tx, y: ty, dmg: 0, t: 0 };
-      mining.dmg += sw.power;
-      mining.t = 0;
-      flashes.push({ x: tx, y: ty, t: 0.12 });
-      burst(tx, ty, TILE_COLOR[id], 2);
-      if (mining.dmg >= (HARDNESS[id] || 2)) {
+      if (id === T.AIR || !inReach(tx, ty) || !inb(tx, ty)) return;
+      const d = def(id);
+      if (d.minTier && it.tier < d.minTier) { flashes.push({ x: tx, y: ty, t: 0.12 }); toast("You need a better pickaxe for " + d.name, "tier"); return; }
+      if (hitBlock(tx, ty, 0, it.power, d.hard || 2, d.color)) {
         const changes = breakTile(tx, ty, true);
         if (net) net.sendTiles(changes);
-        mining = { x: -1, y: -1, dmg: 0, t: 0 };
+      }
+    } else if (sw.kind === "hammer") {
+      const w = getWall(tx, ty);
+      if (!w || !inReach(tx, ty)) return;
+      if (def(getTile(tx, ty)).opaque) { toast("A block is in front of that wall", "wallblocked"); return; }
+      const wd = WALLS[w];
+      if (hitBlock(tx, ty, 1, it.power, wd.hard, wd.color)) {
+        setWall(tx, ty, 0);
+        burst(tx, ty, wd.color, 6);
+        give(wd.drop, 1);
+        if (net) net.sendTiles([[tx, ty, 0, 1]]);
       }
     } else if (sw.kind === "sword" && net) {
       const s = shoulder(player);
       for (const [actor, r] of remotes) {
         const dx = r.x + 6 - s.x, dy = r.y + 14 - s.y;
-        if (Math.hypot(dx, dy) < 34 && dx * sw.facing > -6) {
-          net.sendHit({ t: actor, vx: sw.facing * 260, vy: -220 });
+        if (pvpAllowed(r) && Math.hypot(dx, dy) < 36 && dx * sw.facing > -6) {
+          net.sendDamage({ t: actor, dmg: it.dmg, kx: sw.facing * 240, ky: -200, by: player.name });
           r.hurt = 0.25;
         }
       }
     }
   }
 
-  // ---------------------------------------------------------------- physics
-  function movePlayer(dt) {
-    const left = keys.KeyA || keys.ArrowLeft, right = keys.KeyD || keys.ArrowRight;
-    const jump = keys.KeyW || keys.ArrowUp || keys.Space;
-    const dir = (right ? 1 : 0) - (left ? 1 : 0);
+  const pvpAllowed = (r) => settings.pvp && r.pvp && !r.dead;
 
-    const target = dir * 125;
-    const accel = player.onGround ? 1300 : 750;
+  // ---------------------------------------------------------------- combat & health
+  function applyDamage(dmg, kx, ky, by) {
+    if (player.dead) return;
+    const real = Math.max(1, Math.round(dmg - defense() * 0.5));
+    player.hp -= real;
+    player.hurt = 0.3; player.lastHurt = time;
+    player.vx = kx; player.vy = ky; player.onGround = false;
+    floatText(player.x + 6, player.y - 4, "-" + real, "#ff6060");
+    if (player.hp <= 0) die(by);
+  }
+  function die(by) {
+    player.dead = true; player.hp = 0; player.respawn = 5; player.swing = null;
+    for (let i = 0; i < 20; i++) particles.push({ x: player.x + 6, y: player.y + 14, vx: (Math.random() - 0.5) * 220, vy: -Math.random() * 220, life: 1, color: "#c2232f" });
+    const msg = by ? player.name + " was slain by " + by : player.name + " was blown up";
+    toast(msg);
+    if (net) net.sendMsg(msg);
+  }
+  function drinkPotion(slot) {
+    const it = ITEMS[inv[slot].id];
+    if (player.potionCd > 0) { toast("Potion cooldown: " + Math.ceil(player.potionCd) + "s", "potcd"); return; }
+    if (player.hp >= player.maxHp) { toast("Already at full health", "fullhp"); return; }
+    player.hp = Math.min(player.maxHp, player.hp + it.heal);
+    player.potionCd = it.cooldown;
+    useOne(slot);
+    floatText(player.x + 6, player.y - 4, "+" + it.heal, "#6aff7a");
+  }
+  function quickHeal() {
+    const slot = inv.findIndex((s) => s && ITEMS[s.id].kind === "potion");
+    if (slot < 0) toast("No healing potions", "nopot"); else drinkPotion(slot);
+  }
+
+  // ---------------------------------------------------------------- projectiles
+  function throwItem(slot) {
+    const it = ITEMS[inv[slot].id];
+    const s = shoulder(player), m = mouseWorld();
+    const a = Math.atan2(m.y - s.y, m.x - s.x);
+    const speed = { knife: 480, bomb: 320, glowstick: 360 }[it.proj];
+    const p = { k: it.proj, x: s.x, y: s.y, vx: Math.cos(a) * speed + player.vx * 0.3, vy: Math.sin(a) * speed };
+    spawnProj(p, true);
+    player.facing = Math.cos(a) >= 0 ? 1 : -1;
+    player.swing = { kind: "throw", aim: a, facing: player.facing, t: 0, dur: 0.18, hit: true, icon: it.icon };
+    useOne(slot);
+    useCd = it.cooldown;
+    if (net) net.sendProj({ k: p.k, x: Math.round(p.x), y: Math.round(p.y), vx: Math.round(p.vx), vy: Math.round(p.vy) });
+  }
+  function spawnProj(p, mine) {
+    projectiles.push(Object.assign({ t: 0, mine, fuse: 2.0, life: p.k === "glowstick" ? 60 : 4, stuck: false }, p));
+  }
+  const solidAt = (x, y) => isSolid(Math.floor(x / TS), Math.floor(y / TS));
+
+  function updateProjectiles(dt) {
+    for (let i = projectiles.length - 1; i >= 0; i--) {
+      const p = projectiles[i];
+      p.t += dt;
+      if (p.k === "knife") {
+        if (!p.stuck) {
+          p.vy += 260 * dt;
+          const steps = Math.ceil(Math.hypot(p.vx, p.vy) * dt / 4);
+          for (let s = 0; s < steps; s++) {
+            p.x += p.vx * dt / steps; p.y += p.vy * dt / steps;
+            if (solidAt(p.x, p.y)) { p.stuck = true; p.life = 1.5; break; }
+          }
+          if (p.mine && net) {
+            for (const [actor, r] of remotes) {
+              if (pvpAllowed(r) && overlap(p.x - 2, p.y - 2, 4, 4, r.x, r.y, 12, 28)) {
+                net.sendDamage({ t: actor, dmg: 11, kx: Math.sign(p.vx) * 160, ky: -120, by: player.name });
+                r.hurt = 0.25; p.life = 0;
+              }
+            }
+          }
+        }
+        p.life -= dt;
+      } else {
+        p.vy = Math.min(p.vy + 700 * dt, 700);
+        const nx = p.x + p.vx * dt;
+        if (solidAt(nx, p.y)) p.vx *= -0.45; else p.x = nx;
+        const ny = p.y + p.vy * dt;
+        if (solidAt(p.x, ny)) { if (p.vy > 0) p.vx *= 0.75; p.vy *= -0.4; if (Math.abs(p.vy) < 40) p.vy = 0; } else p.y = ny;
+        if (p.k === "bomb") {
+          p.fuse -= dt;
+          if (Math.random() < 0.5) particles.push({ x: p.x + 3, y: p.y - 5, vx: (Math.random() - 0.5) * 30, vy: -40, life: 0.3, color: "#ffb02e" });
+          if (p.fuse <= 0) { explode(p); p.life = 0; }
+        } else p.life -= dt;
+      }
+      if (p.life <= 0 || p.y > world.H * TS) projectiles.splice(i, 1);
+    }
+  }
+
+  function explode(p) {
+    const R = 3.2;
+    const cx = p.x / TS, cy = p.y / TS;
+    for (let i = 0; i < 40; i++) {
+      const a = Math.random() * Math.PI * 2, sp = 60 + Math.random() * 260;
+      particles.push({ x: p.x, y: p.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.6, color: i % 3 ? "#ffb02e" : "#555" });
+    }
+    lights.push({ x: cx, y: cy, s: 1.4, t: 0.35 });
+    if (!p.mine) return; // only the thrower changes the world and deals damage
+    const changes = [];
+    for (let y = Math.floor(cy - R); y <= Math.ceil(cy + R); y++) for (let x = Math.floor(cx - R); x <= Math.ceil(cx + R); x++) {
+      if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) > R || !inb(x, y) || getTile(x, y) === T.AIR) continue;
+      changes.push(...breakTile(x, y, true));
+    }
+    if (net) net.sendTiles(changes);
+    const hurt = (ox, oy) => { const d = Math.hypot(ox - p.x, oy - p.y) / TS; return d < R + 1 ? Math.round(45 * (1 - d / (R + 1.5))) : 0; };
+    const self = hurt(player.x + 6, player.y + 14);
+    if (self > 0) applyDamage(self, Math.sign(player.x + 6 - p.x) * 300, -320, null);
+    if (net) for (const [actor, r] of remotes) {
+      const d = hurt(r.x + 6, r.y + 14);
+      if (d > 0 && pvpAllowed(r)) net.sendDamage({ t: actor, dmg: d, kx: Math.sign(r.x + 6 - p.x) * 300, ky: -320, by: player.name + "'s bomb" });
+    }
+  }
+
+  // ---------------------------------------------------------------- physics
+  function ropeAtPlayer() {
+    const tx = Math.floor((player.x + player.w / 2) / TS);
+    const y0 = Math.floor(player.y / TS), y1 = Math.floor((player.y + player.h - 1) / TS);
+    for (let y = y0; y <= y1; y++) if (getTile(tx, y) === T.ROPE) return true;
+    return false;
+  }
+  function platformBetween(oldBottom, newBottom) {
+    const row = Math.floor((newBottom - 0.001) / TS);
+    if (row * TS < oldBottom - 0.01 || row * TS >= newBottom) return false;
+    const x0 = Math.floor(player.x / TS), x1 = Math.floor((player.x + player.w - 0.001) / TS);
+    for (let x = x0; x <= x1; x++) if (getTile(x, row) === T.PLATFORM) return true;
+    return false;
+  }
+  function standingOnPlatform() {
+    const b = player.y + player.h;
+    if (Math.abs(b - Math.round(b / TS) * TS) > 0.6) return false;
+    const row = Math.round(b / TS);
+    const x0 = Math.floor(player.x / TS), x1 = Math.floor((player.x + player.w - 0.001) / TS);
+    for (let x = x0; x <= x1; x++) if (getTile(x, row) === T.PLATFORM) return true;
+    return false;
+  }
+
+  function movePlayer(dt) {
+    const typing = UI.isSettingsOpen() && document.activeElement && document.activeElement.tagName === "INPUT";
+    const k = typing ? {} : keys;
+    const left = k.KeyA || k.ArrowLeft, right = k.KeyD || k.ArrowRight;
+    const up = k.KeyW || k.ArrowUp, down = k.KeyS || k.ArrowDown;
+    const dir = (right ? 1 : 0) - (left ? 1 : 0);
+    const onRope = ropeAtPlayer();
+    if (onRope && (up || down)) player.climbing = true;
+    if (!onRope) player.climbing = false;
+    const jumpEdge = pressed.Space || (!player.climbing && (pressed.KeyW || pressed.ArrowUp));
+    const jumpHeld = k.Space || (!player.climbing && up);
+
+    const speed = 125 * (hasEffect("speed") ? 1.35 : 1);
+    const accel = player.onGround || player.climbing ? 1300 : 750;
     if (dir !== 0) {
-      player.vx += clamp(target - player.vx, -accel * dt, accel * dt);
+      player.vx += clamp(dir * speed - player.vx, -accel * dt, accel * dt);
       if (!player.swing) player.facing = dir;
     } else {
-      const fr = player.onGround ? 1600 : 300;
+      const fr = player.onGround || player.climbing ? 1600 : 300;
       player.vx -= clamp(player.vx, -fr * dt, fr * dt);
     }
-    if (jump && player.onGround) { player.vy = -370; player.onGround = false; }
-    if (!jump && player.vy < -160) player.vy = -160; // short hop when the key is released
-    player.vy = Math.min(player.vy + 1400 * dt, 700);
 
-    // Horizontal: 1px steps, with automatic step-up onto 1-tile ledges
+    if (player.climbing) {
+      player.vy = ((down ? 1 : 0) - (up ? 1 : 0)) * 110;
+      player.vx *= 0.8;
+      if (pressed.Space) { player.climbing = false; player.vy = -330; }
+    } else {
+      if (jumpHeld && player.onGround) { player.vy = -370; player.onGround = false; }
+      else if (jumpEdge && !player.onGround && player.canDouble && hasEffect("doubleJump")) {
+        player.vy = -340; player.canDouble = false;
+        for (let i = 0; i < 10; i++) particles.push({ x: player.x + 6, y: player.y + 28, vx: (Math.random() - 0.5) * 120, vy: Math.random() * 40, life: 0.5, color: "#eaf4ff" });
+      }
+      if (!jumpHeld && player.vy < -160) player.vy = -160;
+      player.vy = Math.min(player.vy + 1400 * dt, 700);
+    }
+
+    // horizontal, 1px steps, auto step-up onto 1-tile ledges
     let dx = player.vx * dt;
     while (Math.abs(dx) > 0) {
       const step = clamp(dx, -1, 1);
-      if (!rectHitsSolid(player.x + step, player.y, player.w, player.h)) {
-        player.x += step;
-      } else if (player.onGround && !rectHitsSolid(player.x + step, player.y - TS, player.w, player.h)) {
-        // find the smallest lift that clears the ledge
+      if (!rectHitsSolid(player.x + step, player.y, player.w, player.h)) player.x += step;
+      else if (player.onGround && !rectHitsSolid(player.x + step, player.y - TS, player.w, player.h)) {
         let lift = 1;
         while (lift <= TS && rectHitsSolid(player.x + step, player.y - lift, player.w, player.h)) lift++;
-        player.y -= lift;
-        player.x += step;
-      } else {
-        player.vx = 0; break;
-      }
+        player.y -= lift; player.x += step;
+      } else { player.vx = 0; break; }
       dx -= step;
     }
 
-    // Vertical
+    // vertical, with one-way platforms (hold S to drop through)
     let dy = player.vy * dt;
     player.onGround = false;
     while (Math.abs(dy) > 0) {
       const step = clamp(dy, -1, 1);
-      if (!rectHitsSolid(player.x, player.y + step, player.w, player.h)) {
-        player.y += step;
-      } else {
+      if (rectHitsSolid(player.x, player.y + step, player.w, player.h)) {
         if (step > 0) player.onGround = true;
         player.vy = 0; break;
       }
+      if (step > 0 && !down && !player.climbing && platformBetween(player.y + player.h, player.y + player.h + step)) {
+        player.y = Math.round((player.y + player.h + step) / TS) * TS - player.h;
+        player.onGround = true; player.vy = 0; break;
+      }
+      player.y += step;
       dy -= step;
     }
-    if (!player.onGround && player.vy >= 0 && rectHitsSolid(player.x, player.y + 1, player.w, player.h)) player.onGround = true;
-
+    if (!player.onGround && player.vy >= 0 && (rectHitsSolid(player.x, player.y + 1, player.w, player.h) || (!down && standingOnPlatform()))) player.onGround = true;
+    if (player.onGround || player.climbing) player.canDouble = true;
     player.walk = player.onGround && Math.abs(player.vx) > 10 ? player.walk + dt * Math.abs(player.vx) / 12 : 0;
   }
 
   // ---------------------------------------------------------------- update
   function update(dt) {
-    movePlayer(dt);
+    time += dt;
+    if (player.dead) {
+      player.respawn -= dt;
+      if (player.respawn <= 0) { player.dead = false; player.hp = player.maxHp; spawnPlayer(); toast("You respawned"); }
+    } else {
+      movePlayer(dt);
+      handleUse(dt);
+      if (time - player.lastHurt > 6 && player.hp < player.maxHp) player.hp = Math.min(player.maxHp, player.hp + 2 * dt);
+    }
+    if (player.potionCd > 0) player.potionCd -= dt;
+    if (player.hurt > 0) player.hurt -= dt;
 
-    const item = ITEMS[player.slot];
-
-    // Swing timing
     if (player.swing) {
       const sw = player.swing;
       sw.t += dt;
       if (!sw.hit && sw.t / sw.dur >= 0.55) { sw.hit = true; swingImpact(sw); }
       if (sw.t >= sw.dur) player.swing = null;
     }
-
-    // Holding left-click repeats swings / placement
-    placeCooldown -= dt;
-    const m = mouseWorld();
-    const tx = Math.floor(m.x / TS), ty = Math.floor(m.y / TS);
-    if (mouse.left) {
-      if ((item.kind === "pickaxe" || item.kind === "sword") && !player.swing) startSwing(item);
-      if ((item.kind === "block" || item.kind === "door") && placeCooldown <= 0) {
-        if (tryPlace(player.slot, tx, ty)) placeCooldown = 0.15;
-      }
-    }
-    if (mouse.right && placeCooldown <= 0) {
-      const slot = (item.kind === "block" || item.kind === "door") ? player.slot : lastBlockSlot;
-      if (tryPlace(slot, tx, ty)) placeCooldown = 0.15;
-    }
-
-    // Mining damage fades if you stop hitting
     mining.t += dt;
-    if (mining.t > 2) mining = { x: -1, y: -1, dmg: 0, t: 0 };
+    if (mining.t > 2) mining = { x: -1, y: -1, layer: 0, dmg: 0, t: 0 };
 
-    if (player.hurt > 0) player.hurt -= dt;
-
-    // Remote players: smooth toward the latest known position
     for (const r of remotes.values()) {
-      r.tx += r.vx * dt; r.ty += r.vy * dt * 0.5; // small extrapolation between packets
-      const k = Math.min(1, dt * 14);
-      r.x += (r.tx - r.x) * k;
-      r.y += (r.ty - r.y) * k;
+      r.tx += r.vx * dt; r.ty += r.vy * dt * 0.5;
+      const kk = Math.min(1, dt * 14);
+      r.x += (r.tx - r.x) * kk; r.y += (r.ty - r.y) * kk;
       r.walk = Math.abs(r.vx) > 10 ? r.walk + dt * Math.abs(r.vx) / 12 : 0;
       if (r.swing) { r.swing.t += dt; if (r.swing.t >= r.swing.dur) r.swing = null; }
       if (r.hurt > 0) r.hurt -= dt;
     }
-
-    // Particles / flashes / toasts
+    updateProjectiles(dt);
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
-      p.vy += 600 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
+      if (!p.noGrav) p.vy += 600 * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
       if (p.life <= 0) particles.splice(i, 1);
     }
-    for (let i = flashes.length - 1; i >= 0; i--) { flashes[i].t -= dt; if (flashes[i].t <= 0) flashes.splice(i, 1); }
-    for (let i = toasts.length - 1; i >= 0; i--) { toasts[i].t -= dt; if (toasts[i].t <= 0) toasts.splice(i, 1); }
+    for (const list of [flashes, toasts, lights]) for (let i = list.length - 1; i >= 0; i--) { list[i].t -= dt; if (list[i].t <= 0) list.splice(i, 1); }
 
-    // Network state (15 Hz)
     if (net && net.connected()) {
       netTimer -= dt;
       if (netTimer <= 0) {
         netTimer = 1 / 15;
+        const h = heldItem();
         net.sendState({
           x: Math.round(player.x * 10) / 10, y: Math.round(player.y * 10) / 10,
-          vx: Math.round(player.vx), vy: Math.round(player.vy),
-          f: player.facing, s: player.slot, n: player.name
+          vx: Math.round(player.vx), vy: Math.round(player.vy), f: player.facing,
+          h: h ? h.icon : "", lt: heldLight(), n: player.name, pvp: settings.pvp ? 1 : 0,
+          ar: armorTiers(), hp: Math.ceil(player.hp), dead: player.dead ? 1 : 0
         });
       }
     }
 
-    // Camera
-    const vw = canvas.width / zoom, vh = canvas.height / zoom;
+    // camera
+    const z = settings.zoom, vw = canvas.width / z, vh = canvas.height / z;
     const tcx = player.x + player.w / 2 - vw / 2, tcy = player.y + player.h / 2 - vh / 2;
     cam.x += (tcx - cam.x) * Math.min(1, dt * 10);
     cam.y += (tcy - cam.y) * Math.min(1, dt * 10);
     const maxX = world.W * TS - vw, maxY = world.H * TS - vh;
     cam.x = maxX < 0 ? maxX / 2 : clamp(cam.x, 0, maxX);
     cam.y = clamp(cam.y, -vh * 0.5, Math.max(maxY, 0));
+
+    // UI upkeep
+    if (invDirty) { invDirty = false; UI.refresh(); }
+    craftTimer -= dt;
+    if (craftTimer <= 0) { craftTimer = 0.5; UI.renderCrafting(); }
+    hudTimer -= dt;
+    if (hudTimer <= 0) {
+      hudTimer = 0.1;
+      UI.setHP(player.hp, player.maxHp, defense());
+      UI.setRoom(net && net.connected() ? net.roomName : null, net ? net.playerCount() : 1, net ? net.maxPlayers : 1);
+    }
+    for (const k in pressed) delete pressed[k];
+    mouse.leftPressed = false;
+  }
+
+  function handleUse(dt) {
+    useCd -= dt;
+    if (UI.isInvOpen()) return;
+    const s = inv[sel], it = s ? ITEMS[s.id] : null;
+    const m = mouseWorld();
+    const tx = Math.floor(m.x / TS), ty = Math.floor(m.y / TS);
+    if (mouse.left && it) {
+      if ((it.kind === "pickaxe" || it.kind === "hammer" || it.kind === "sword") && !player.swing) startSwing(it);
+      else if (it.kind === "tile" && useCd <= 0) { if (tryPlaceTile(sel, tx, ty)) { useCd = 0.12; lastPlaceSlot = sel; } }
+      else if (it.kind === "wall" && useCd <= 0) { if (tryPlaceWall(sel, tx, ty)) { useCd = 0.05; lastPlaceSlot = sel; } }
+      else if (it.kind === "throw" && useCd <= 0) throwItem(sel);
+      else if (it.kind === "potion" && mouse.leftPressed) drinkPotion(sel);
+      else if ((it.kind === "armor" || it.kind === "accessory") && mouse.leftPressed) quickEquip(sel);
+    }
+    if (mouse.right && useCd <= 0) {
+      let slot = it && (it.kind === "tile" || it.kind === "wall") ? sel : lastPlaceSlot;
+      const ps = slot >= 0 ? inv[slot] : null;
+      if (ps && ITEMS[ps.id].kind === "tile" && tryPlaceTile(slot, tx, ty)) useCd = 0.12;
+      else if (ps && ITEMS[ps.id].kind === "wall" && tryPlaceWall(slot, tx, ty)) useCd = 0.05;
+    }
+  }
+
+  function quickEquip(slot) {
+    const s = inv[slot], it = ITEMS[s.id];
+    let target = it.slot;
+    if (it.kind === "accessory") {
+      if ([equip.acc1, equip.acc2].some((e) => e && e.id === s.id)) { toast("Already wearing that"); return; }
+      target = !equip.acc1 ? "acc1" : (!equip.acc2 ? "acc2" : "acc1");
+    }
+    inv[slot] = equip[target]; equip[target] = s;
+    toast("Equipped " + it.name);
+    changed();
   }
 
   // ---------------------------------------------------------------- render
@@ -416,24 +671,46 @@
     const bg = images.background;
     const scale = Math.max(1, Math.ceil(canvas.height / bg.height));
     const w = bg.width * scale, h = bg.height * scale;
-    const off = -((cam.x * zoom * 0.2) % w + w) % w;
-    // Keep the painted mountains near the terrain horizon, with half-speed vertical parallax.
+    const off = -((cam.x * settings.zoom * 0.2) % w + w) % w;
     const horizon = (world.horizon + 2) * TS;
-    const viewMid = cam.y + canvas.height / zoom / 2;
-    const bottom = Math.round(canvas.height / 2 + (horizon - viewMid) * zoom * 0.5 + h * 0.08);
-    ctx.fillStyle = "#1b1f4a";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = "#2f9e3a";
-    ctx.fillRect(0, bottom - 2, canvas.width, canvas.height);
+    const viewMid = cam.y + canvas.height / settings.zoom / 2;
+    const bottom = Math.round(canvas.height / 2 + (horizon - viewMid) * settings.zoom * 0.5 + h * 0.08);
+    ctx.fillStyle = "#1b1f4a"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#2f9e3a"; ctx.fillRect(0, bottom - 2, canvas.width, canvas.height);
     for (let x = off; x < canvas.width; x += w) ctx.drawImage(bg, Math.floor(x), bottom - h, w, h);
   }
 
-  function drawPlayerBody(p, isLocal) {
+  function drawArmor(x, y, tiers, f, legSwing) {
+    const [hd, ch, lg] = tiers || [0, 0, 0];
+    if (lg) {
+      const p = ARMOR_PAL[lg];
+      ctx.fillStyle = p[0];
+      ctx.fillRect(x + 2, y + 20, 3, 7 - Math.max(0, legSwing));
+      ctx.fillRect(x + 7, y + 20, 3, 7 - Math.max(0, -legSwing));
+      ctx.fillStyle = p[2]; ctx.fillRect(x + 2, y + 20, 8, 1);
+    }
+    if (ch) {
+      const p = ARMOR_PAL[ch];
+      ctx.fillStyle = p[0]; ctx.fillRect(x + 2, y + 10, 8, 10);
+      ctx.fillStyle = p[1]; ctx.fillRect(x + 1, y + 10, 10, 2); ctx.fillRect(x + 6, y + 12, 1, 7);
+      ctx.fillStyle = p[2]; ctx.fillRect(x + 2, y + 19, 8, 1);
+    }
+    if (hd) {
+      const p = ARMOR_PAL[hd];
+      ctx.fillStyle = p[0]; ctx.fillRect(x + 1, y - 1, 10, 5);
+      ctx.fillRect(f > 0 ? x + 1 : x + 9, y + 3, 2, 4);
+      ctx.fillStyle = p[1]; ctx.fillRect(x + 2, y - 1, 7, 1);
+      ctx.fillStyle = p[2]; ctx.fillRect(x + 1, y + 3, 10, 1);
+    }
+  }
+
+  function drawPlayer(p) {
+    if (p.dead) return;
     const sw = p.swing;
     let lunge = 0, armAngle = null, p01 = 0;
     if (sw) {
       p01 = Math.min(1, sw.t / sw.dur);
-      armAngle = swingAngle(sw, p01);
+      armAngle = sw.kind === "throw" ? sw.aim + sw.facing * deg(lerp(-60, 30, p01)) : swingAngle(sw, p01);
       if (sw.kind === "sword") lunge = sw.facing * 2.5 * Math.sin(p01 * Math.PI);
     }
     const x = Math.round(p.x + lunge), y = Math.round(p.y);
@@ -441,234 +718,203 @@
     const legSwing = Math.round(Math.sin(p.walk) * 2);
     const hurt = p.hurt > 0;
 
-    // legs
     ctx.fillStyle = hurt ? "#ff6060" : "#2d3550";
     ctx.fillRect(x + 2, y + 20, 3, 8 - Math.max(0, legSwing));
     ctx.fillRect(x + 7, y + 20, 3, 8 - Math.max(0, -legSwing));
-    // shoes
     ctx.fillStyle = "#3a2414";
     ctx.fillRect(x + 2 + (f > 0 ? 0 : -1), y + 27 - Math.max(0, legSwing), 4, 1);
     ctx.fillRect(x + 7 + (f > 0 ? 0 : -1), y + 27 - Math.max(0, -legSwing), 4, 1);
-    // shirt
-    ctx.fillStyle = hurt ? "#ff8080" : p.color;
-    ctx.fillRect(x + 2, y + 10, 8, 11);
-    // head + hair + eye
-    ctx.fillStyle = hurt ? "#ffb0a0" : "#f1c79b";
-    ctx.fillRect(x + 2, y + 1, 8, 9);
-    ctx.fillStyle = "#5a3a1e";
-    ctx.fillRect(x + 1, y, 10, 3);
-    ctx.fillRect(f > 0 ? x + 1 : x + 9, y + 2, 2, 4);
-    ctx.fillStyle = "#1a1a2a";
-    ctx.fillRect(f > 0 ? x + 7 : x + 4, y + 5, 1, 2);
+    ctx.fillStyle = hurt ? "#ff8080" : p.color; ctx.fillRect(x + 2, y + 10, 8, 11);
+    ctx.fillStyle = hurt ? "#ffb0a0" : "#f1c79b"; ctx.fillRect(x + 2, y + 1, 8, 9);
+    ctx.fillStyle = "#5a3a1e"; ctx.fillRect(x + 1, y, 10, 3); ctx.fillRect(f > 0 ? x + 1 : x + 9, y + 2, 2, 4);
+    ctx.fillStyle = "#1a1a2a"; ctx.fillRect(f > 0 ? x + 7 : x + 4, y + 5, 1, 2);
+    drawArmor(x, y, p === player ? armorTiers() : p.ar, f, legSwing);
 
     const sx = x + p.w / 2, sy = y + 11;
     if (sw) {
       const img = images[sw.icon] || images.woodPick;
-
-      // sword trail: translucent arc from the start angle to now
       if (sw.kind === "sword") {
-        const a0 = swingAngle(sw, 0), a1 = armAngle;
+        const a0 = swingAngle(sw, 0);
         ctx.save();
         ctx.globalAlpha = 0.28 * (1 - p01 * 0.6);
         ctx.fillStyle = "#f4f0d8";
         ctx.beginPath();
-        ctx.arc(sx, sy, 24, a0, a1, sw.facing < 0);
-        ctx.arc(sx, sy, 9, a1, a0, sw.facing > 0);
-        ctx.closePath();
-        ctx.fill();
+        ctx.arc(sx, sy, 24, a0, armAngle, sw.facing < 0);
+        ctx.arc(sx, sy, 9, armAngle, a0, sw.facing > 0);
+        ctx.closePath(); ctx.fill();
         ctx.restore();
       }
-
-      // tool sprite: handle at the hand, rotated to the swing angle
-      ctx.save();
-      ctx.translate(sx + Math.cos(armAngle) * 6, sy + Math.sin(armAngle) * 6);
-      if (sw.facing > 0) {
-        ctx.rotate(armAngle + Math.PI / 4);
-      } else {
-        ctx.scale(-1, 1);
-        ctx.rotate(Math.PI - armAngle + Math.PI / 4);
+      if (sw.kind !== "throw") {
+        ctx.save();
+        ctx.translate(sx + Math.cos(armAngle) * 6, sy + Math.sin(armAngle) * 6);
+        if (sw.facing > 0) ctx.rotate(armAngle + Math.PI / 4);
+        else { ctx.scale(-1, 1); ctx.rotate(Math.PI - armAngle + Math.PI / 4); }
+        ctx.drawImage(img, -3, -13, 16, 16);
+        ctx.restore();
       }
-      ctx.drawImage(img, -3, -13, 16, 16);
-      ctx.restore();
-
-      // arm toward the tool
       ctx.save();
-      ctx.translate(sx, sy);
-      ctx.rotate(armAngle);
-      ctx.fillStyle = "#f1c79b";
-      ctx.fillRect(0, -1.5, 7, 3);
+      ctx.translate(sx, sy); ctx.rotate(armAngle);
+      ctx.fillStyle = "#f1c79b"; ctx.fillRect(0, -1.5, 7, 3);
       ctx.restore();
     } else {
-      ctx.fillStyle = "#f1c79b";
-      ctx.fillRect(f > 0 ? x + 5 : x + 4, y + 12, 3, 7);
+      const held = p === player ? (heldItem() || {}).icon : p.held;
+      if (held === "torch" || held === "lantern") {
+        const hx = f > 0 ? x + 8 : x - 4;
+        ctx.drawImage(images[held], hx, y + 9, 8, 8);
+        ctx.fillStyle = "#f1c79b"; ctx.fillRect(f > 0 ? x + 7 : x + 2, y + 12, 3, 3);
+      } else {
+        ctx.fillStyle = "#f1c79b"; ctx.fillRect(f > 0 ? x + 5 : x + 4, y + 12, 3, 7);
+      }
     }
   }
 
+  function drawProjectile(p) {
+    const img = images[p.k];
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    if (p.k === "knife") ctx.rotate(Math.atan2(p.vy, p.vx) + Math.PI / 4);
+    else ctx.rotate(p.t * (p.vy || p.vx ? 6 : 0));
+    const s = p.k === "bomb" ? 12 : 10;
+    ctx.drawImage(img, -s / 2, -s / 2, s, s);
+    ctx.restore();
+  }
+
   function render() {
-    ctx.imageSmoothingEnabled = false;
+    const z = settings.zoom;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = false;
     drawBackground();
 
-    const ox = Math.round(cam.x * zoom), oy = Math.round(cam.y * zoom);
-    ctx.setTransform(zoom, 0, 0, zoom, -ox, -oy);
+    const ox = Math.round(cam.x * z), oy = Math.round(cam.y * z);
+    ctx.setTransform(z, 0, 0, z, -ox, -oy);
+    ctx.imageSmoothingEnabled = false;
 
     const vx0 = Math.max(0, Math.floor(cam.x / TS) - 1), vy0 = Math.max(0, Math.floor(cam.y / TS) - 2);
-    const vx1 = Math.min(world.W - 1, Math.ceil((cam.x + canvas.width / zoom) / TS) + 1);
-    const vy1 = Math.min(world.H - 1, Math.ceil((cam.y + canvas.height / zoom) / TS) + 1);
+    const vx1 = Math.min(world.W - 1, Math.ceil((cam.x + canvas.width / z) / TS) + 1);
+    const vy1 = Math.min(world.H - 1, Math.ceil((cam.y + canvas.height / z) / TS) + 1);
+    const Wd = world.W, tiles = world.tiles, walls = world.walls;
 
-    // underground back wall where the ground was dug out / caves
-    ctx.fillStyle = "#241c17";
-    for (let x = vx0; x <= vx1; x++) {
-      const top = Math.max(vy0, world.surface[x] + 1);
-      for (let y = top; y <= vy1; y++) if (getTile(x, y) === T.AIR || getTile(x, y) >= T.WOOD) ctx.fillRect(x * TS, y * TS, TS, TS);
+    // background layer: walls (darker) or a dark backdrop underground
+    for (let y = vy0; y <= vy1; y++) for (let x = vx0; x <= vx1; x++) {
+      const i = y * Wd + x;
+      if (def(tiles[i]).opaque) continue;
+      const w = walls[i];
+      if (w) ctx.drawImage(images[WALLS[w].tex], x * TS, y * TS, TS, TS);
+      else if (y > world.surface[x]) { ctx.fillStyle = "#120e0b"; ctx.fillRect(x * TS, y * TS, TS, TS); }
     }
 
-    // tiles
-    for (let y = vy0; y <= vy1; y++) {
-      for (let x = vx0; x <= vx1; x++) {
-        const id = world.tiles[y * world.W + x];
-        if (id === T.AIR || id === T.DOOR_TOP) continue;
-        const px = x * TS, py = y * TS;
-        switch (id) {
-          case T.GRASS: ctx.drawImage(images.grass, px, py, TS, TS); break;
-          case T.DIRT: ctx.drawImage(images.dirt, px, py, TS, TS); break;
-          case T.STONE: ctx.drawImage(images.stone, px, py, TS, TS); break;
-          case T.WOOD: case T.LEAVES: ctx.drawImage(images.wood, px, py, TS, TS); break;
-          case T.DOOR_BOTTOM: ctx.drawImage(images.door, px, py - TS, TS, TS * 2); break;
-        }
+    // foreground blocks
+    for (let y = vy0; y <= vy1; y++) for (let x = vx0; x <= vx1; x++) {
+      const id = tiles[y * Wd + x];
+      if (id === T.AIR || id === T.DOOR_TOP) continue;
+      if (id === T.DOOR_BOTTOM) { ctx.drawImage(images.door, x * TS, (y - 1) * TS, TS, TS * 2); continue; }
+      const d = def(id);
+      if (d.tex) ctx.drawImage(images[d.tex], x * TS, y * TS, TS, TS);
+      if (d.opaque) {
+        // thin shadow on edges that face open space, so blocks pop against walls
+        ctx.fillStyle = "rgba(0,0,0,0.38)";
+        if (!def(getTile(x, y - 1)).opaque) ctx.fillRect(x * TS, y * TS, TS, 1);
+        if (!def(getTile(x, y + 1)).opaque) ctx.fillRect(x * TS, y * TS + TS - 1, TS, 1);
+        if (!def(getTile(x - 1, y)).opaque) ctx.fillRect(x * TS, y * TS, 1, TS);
+        if (!def(getTile(x + 1, y)).opaque) ctx.fillRect(x * TS + TS - 1, y * TS, 1, TS);
       }
     }
 
     // mining cracks
     if (mining.x >= 0) {
-      const id = getTile(mining.x, mining.y);
-      const r = clamp(mining.dmg / (HARDNESS[id] || 2), 0, 1);
+      const hard = mining.layer ? (WALLS[getWall(mining.x, mining.y)] || {}).hard : def(getTile(mining.x, mining.y)).hard;
+      const r = clamp(mining.dmg / (hard || 2), 0, 1);
       const px = mining.x * TS, py = mining.y * TS;
       ctx.fillStyle = "rgba(0,0,0," + (0.15 + r * 0.35) + ")";
-      const n = Math.ceil(r * 4);
       const cracks = [[3, 3, 5, 1], [8, 4, 1, 6], [4, 10, 7, 1], [11, 9, 1, 4]];
-      for (let i = 0; i < n; i++) { const c = cracks[i]; ctx.fillRect(px + c[0], py + c[1], c[2], c[3]); }
+      for (let i = 0; i < Math.ceil(r * 4); i++) ctx.fillRect(px + cracks[i][0], py + cracks[i][1], cracks[i][2], cracks[i][3]);
     }
 
-    // canopies
-    for (let y = vy0; y <= Math.min(world.H - 1, vy1 + 2); y++)
-      for (let x = vx0; x <= vx1; x++)
-        if (world.tiles[y * world.W + x] === T.LEAVES)
-          ctx.drawImage(images.leaves, x * TS + 8 - 16, y * TS + 10 - 32, 32, 32);
+    // tree canopies
+    for (let y = vy0; y <= Math.min(world.H - 1, vy1 + 2); y++) for (let x = vx0; x <= vx1; x++)
+      if (tiles[y * Wd + x] === T.LEAVES) ctx.drawImage(images.leaves, x * TS - 8, y * TS - 22, 32, 32);
 
-    // players
-    for (const r of remotes.values()) drawPlayerBody(r, false);
-    drawPlayerBody(player, true);
+    for (const r of remotes.values()) drawPlayer(r);
+    drawPlayer(player);
+    for (const p of projectiles) drawProjectile(p);
 
-    // particles
     for (const p of particles) {
       ctx.globalAlpha = clamp(p.life * 2, 0, 1);
-      ctx.fillStyle = p.color;
-      ctx.fillRect(p.x, p.y, 2, 2);
+      if (p.text) {
+        ctx.font = "bold 7px monospace"; ctx.textAlign = "center";
+        ctx.fillStyle = "#000"; ctx.fillText(p.text, p.x + 0.5, p.y + 0.5);
+        ctx.fillStyle = p.color; ctx.fillText(p.text, p.x, p.y);
+      } else { ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, 2, 2); }
     }
     ctx.globalAlpha = 1;
 
-    // hit flash
+    // lighting
+    const sources = [];
+    // every player has a faint glow so they never vanish in the dark; held torches/lanterns add more
+    if (!player.dead) sources.push({ x: (player.x + 6) / TS, y: (player.y + 14) / TS, s: Math.max(0.42, heldLight()) });
+    for (const r of remotes.values()) if (!r.dead) sources.push({ x: (r.x + 6) / TS, y: (r.y + 14) / TS, s: Math.max(0.42, r.lt || 0) });
+    for (const p of projectiles) {
+      if (p.k === "glowstick") sources.push({ x: p.x / TS, y: p.y / TS, s: 0.85 });
+      if (p.k === "bomb") sources.push({ x: p.x / TS, y: p.y / TS, s: 0.35 });
+    }
+    for (const l of lights) sources.push(l);
+    lightRes = Lighting.compute(world, vx0, vy0, vx1, vy1, sources);
+    Lighting.draw(ctx, lightRes, TS);
+
     for (const f of flashes) {
       ctx.fillStyle = "rgba(255,255,255," + (f.t / 0.12 * 0.65) + ")";
       ctx.fillRect(f.x * TS, f.y * TS, TS, TS);
     }
 
     // cursor cell
-    const m = mouseWorld();
-    const ctx_ = Math.floor(m.x / TS), cty = Math.floor(m.y / TS);
-    const item = ITEMS[player.slot];
-    const h = item.kind === "door" ? 2 : 1;
-    ctx.lineWidth = 1 / zoom * 2;
-    ctx.strokeStyle = inReach(ctx_, cty) ? "rgba(255,255,255,0.8)" : "rgba(255,80,80,0.6)";
-    ctx.strokeRect(ctx_ * TS, (cty - h + 1) * TS, TS, TS * h);
-
-    drawUI();
-  }
-
-  function drawIcon(img, x, y, size) {
-    if (img.height > img.width) {
-      const s = size / img.height;
-      ctx.drawImage(img, x + (size - img.width * s) / 2, y, img.width * s, size);
-    } else {
-      ctx.drawImage(img, x, y, size, size);
+    if (!player.dead && !UI.isInvOpen()) {
+      const m = mouseWorld();
+      const cx = Math.floor(m.x / TS), cy = Math.floor(m.y / TS);
+      const it = heldItem();
+      const h = it && it.tile === T.DOOR_BOTTOM ? 2 : 1;
+      ctx.lineWidth = 2 / z;
+      ctx.strokeStyle = inReach(cx, cy) ? (it && (it.kind === "hammer" || it.kind === "wall") ? "rgba(160,200,255,0.9)" : "rgba(255,255,255,0.8)") : "rgba(255,80,80,0.6)";
+      ctx.strokeRect(cx * TS, (cy - h + 1) * TS, TS, TS * h);
     }
+    drawOverlayText();
   }
 
-  function drawUI() {
+  function drawOverlayText() {
+    const z = settings.zoom;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.imageSmoothingEnabled = false;
-    ctx.font = "bold 12px 'Courier New', monospace";
     ctx.textBaseline = "top";
-
-    // names over remote players
+    ctx.font = "bold 12px 'Courier New', monospace";
     for (const r of remotes.values()) {
-      const sx = (r.x + 6) * zoom - Math.round(cam.x * zoom), sy = r.y * zoom - Math.round(cam.y * zoom) - 16;
+      if (r.dead) continue;
+      const sx = (r.x + 6) * z - Math.round(cam.x * z), sy = r.y * z - Math.round(cam.y * z) - 18;
       ctx.textAlign = "center";
-      ctx.fillStyle = "rgba(0,0,0,0.6)";
-      ctx.fillText(r.name, sx + 1, sy + 1);
-      ctx.fillStyle = "#fff";
-      ctx.fillText(r.name, sx, sy);
-    }
-
-    // hotbar
-    const slot = 44, pad = 4, x0 = 12, y0 = 24;
-    ctx.textAlign = "left";
-    ctx.fillStyle = "#fff";
-    ctx.fillText(ITEMS[player.slot].name, x0, 6);
-    for (let i = 0; i < ITEMS.length; i++) {
-      const x = x0 + i * (slot + pad), y = y0;
-      const sel = i === player.slot;
-      ctx.fillStyle = sel ? "rgba(255,220,90,0.9)" : "rgba(40,50,90,0.85)";
-      ctx.fillRect(x - 2, y - 2, slot + 4, slot + 4);
-      ctx.fillStyle = sel ? "rgba(70,80,140,0.95)" : "rgba(60,72,128,0.85)";
-      ctx.fillRect(x, y, slot, slot);
-      drawIcon(images[ITEMS[i].icon], x + 6, y + 6, 32);
-      ctx.fillStyle = "#e8ecff";
-      ctx.fillText(String(i + 1), x + 3, y + 2);
-      if (ITEMS[i].kind === "block" || ITEMS[i].kind === "door") {
-        ctx.textAlign = "right";
-        ctx.fillStyle = counts[i] > 0 ? "#fff" : "#ff7070";
-        ctx.fillText(String(counts[i]), x + slot - 3, y + slot - 14);
-        ctx.textAlign = "left";
+      ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillText(r.name, sx + 1, sy + 1);
+      ctx.fillStyle = r.pvp ? "#ff6b6b" : "#fff"; ctx.fillText(r.name, sx, sy);
+      if (r.hp < 100) {
+        ctx.fillStyle = "#300"; ctx.fillRect(sx - 15, sy - 6, 30, 4);
+        ctx.fillStyle = "#e33"; ctx.fillRect(sx - 15, sy - 6, 30 * Math.max(0, r.hp) / 100, 4);
       }
     }
-
-    // status (top right)
-    const lines = [];
-    if (net && net.connected()) {
-      lines.push("Room: " + net.roomName + (net.isMaster() ? " (host)" : ""));
-      lines.push("Players: " + net.playerCount() + "/2");
-    } else {
-      lines.push(net ? "Offline (connection lost)" : "Solo offline test");
-    }
-    lines.push("Seed: " + world.seed);
-    lines.push("X " + Math.floor((player.x + 6) / TS) + "  Y " + Math.floor((player.y + 28) / TS) + "   " + fps + " fps");
-    ctx.textAlign = "right";
-    lines.forEach((l, i) => {
-      ctx.fillStyle = "rgba(0,0,0,0.55)";
-      ctx.fillText(l, canvas.width - 11, 9 + i * 16);
-      ctx.fillStyle = "#fff";
-      ctx.fillText(l, canvas.width - 12, 8 + i * 16);
-    });
-
-    // toasts
     ctx.textAlign = "center";
     toasts.forEach((t, i) => {
       ctx.globalAlpha = clamp(t.t, 0, 1);
-      ctx.fillStyle = "rgba(0,0,0,0.6)";
       const w = ctx.measureText(t.text).width + 16;
-      ctx.fillRect(canvas.width / 2 - w / 2, 84 + i * 22, w, 20);
-      ctx.fillStyle = "#ffe08a";
-      ctx.fillText(t.text, canvas.width / 2, 88 + i * 22);
+      ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillRect(canvas.width / 2 - w / 2, 84 + i * 22, w, 20);
+      ctx.fillStyle = "#ffe08a"; ctx.fillText(t.text, canvas.width / 2, 88 + i * 22);
     });
     ctx.globalAlpha = 1;
-
-    // controls
+    if (player.dead) {
+      ctx.font = "bold 28px 'Courier New', monospace";
+      ctx.fillStyle = "#ff5a5a"; ctx.fillText("You were slain", canvas.width / 2, canvas.height / 2 - 30);
+      ctx.font = "bold 14px 'Courier New', monospace";
+      ctx.fillStyle = "#fff"; ctx.fillText("Respawning in " + Math.ceil(player.respawn), canvas.width / 2, canvas.height / 2 + 6);
+    }
     ctx.textAlign = "left";
     ctx.font = "11px 'Courier New', monospace";
-    ctx.fillStyle = "rgba(255,255,255,0.7)";
-    ctx.fillText("A/D move  W/Space jump  1-8/wheel select  LMB use  RMB place  +/- zoom  R respawn", 12, canvas.height - 18);
+    ctx.fillStyle = "rgba(255,255,255,0.75)";
+    const pos = "X " + Math.floor((player.x + 6) / TS) + " Y " + Math.floor((player.y + 28) / TS) + "  " + fps + " fps  seed " + world.seed + (settings.pvp ? "  PvP ON" : "");
+    ctx.fillText(pos, 12, canvas.height - 18);
+    if (settings.help) ctx.fillText("A/D move  W/Space jump  S drop  W/S rope  1-0/wheel pick  LMB use  RMB place  E inventory+crafting  H heal  Esc settings", 12, canvas.height - 32);
   }
 
   // ---------------------------------------------------------------- loop
@@ -681,28 +927,42 @@
     if (running) { update(dt); render(); }
     requestAnimationFrame(frame);
   }
-
-  function resize() {
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
-    ctx.imageSmoothingEnabled = false;
-  }
+  function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; ctx.imageSmoothingEnabled = false; }
 
   function startGame() {
     ui.overlay.classList.add("hidden");
-    counts = START_COUNTS.slice();
-    player.slot = 0;
+    inv = new Array(INV_SIZE).fill(null);
+    for (const k in equip) equip[k] = null;
+    Items.START_INVENTORY.forEach(([id, n]) => addItem(id, n));
+    G.inv = inv;
+    sel = 0; player.hp = player.maxHp; player.dead = false;
     spawnPlayer();
     running = true;
-    canvas.focus();
+    UI.init(G);
+    changed();
   }
+
+  // object the UI works with
+  const G = {
+    get images() { return images; }, inv, equip,
+    get sel() { return sel; }, select: (i) => { sel = i; changed(); },
+    defense, nearStations, recipeList, count, craft, changed, toast,
+    addItem: (id, n) => addItem(id, n), settings,
+    setSetting(k, v) {
+      settings[k] = v;
+      localStorage.setItem("freeraria-settings", JSON.stringify({ zoom: settings.zoom, help: settings.help }));
+      if (k === "pvp") { toast(v ? "PvP is ON. You can hurt (and be hurt by) other PvP players." : "PvP is OFF"); if (net) net.sendMsg(player.name + (v ? " turned PvP on" : " turned PvP off")); }
+    },
+    testCabin, testKit
+  };
 
   // ---------------------------------------------------------------- network glue
   function remoteFor(actor) {
     let r = remotes.get(actor);
     if (!r) {
-      r = { x: 0, y: 0, tx: 0, ty: 0, vx: 0, vy: 0, w: 12, h: 28, facing: 1, slot: 0, name: "Player " + actor,
-            color: PLAYER_COLORS[(actor - 1) % PLAYER_COLORS.length], swing: null, walk: 0, hurt: 0, fresh: true };
+      r = { x: 0, y: 0, tx: 0, ty: 0, vx: 0, vy: 0, w: 12, h: 28, facing: 1, name: "Player " + actor, held: "",
+            color: PLAYER_COLORS[(actor - 1) % PLAYER_COLORS.length], swing: null, walk: 0, hurt: 0, fresh: true,
+            hp: 100, dead: false, pvp: false, ar: [0, 0, 0], lt: 0 };
       remotes.set(actor, r);
     }
     return r;
@@ -715,103 +975,92 @@
     let room = (ui.room.value || "").trim();
     if (mode === "create" && !room) { room = "FR" + Math.floor(1000 + Math.random() * 9000); ui.room.value = room; }
     if (mode === "join" && !room) { setStatus("Type the room name you want to join."); return; }
-
     setButtons(false);
     const seed = seedFromText(ui.seed.value);
     if (net) net.leave();
+    remotes.clear();
 
     net = Net.create({
       onStatus: setStatus,
-      onFail: () => { setButtons(true); },
+      onFail: () => { if (!running) setButtons(true); },
       onReady: (info) => {
         player.color = PLAYER_COLORS[(net.actorNr - 1) % PLAYER_COLORS.length];
-        if (info.host) buildWorld(seed, []);
+        if (info.host) buildWorld(seed, [], []);
         startGame();
-        toast(info.host ? "Room \"" + info.room + "\" created. Share the name with player 2." : "Joined room \"" + info.room + "\"");
+        toast(info.host ? "Room \"" + info.room + "\" created. Click the room code (top right) to copy it." : "Joined room \"" + info.room + "\"");
       },
-      onWorld: (s, list) => buildWorld(s, list),
+      onWorld: (s, m, w) => buildWorld(s, m, w),
       getWorldForSync: worldForSync,
       onState: (actor, d) => {
         if (!running) return;
         const r = remoteFor(actor);
-        r.tx = d.x; r.ty = d.y; r.vx = d.vx || 0; r.vy = d.vy || 0;
-        r.facing = d.f || 1; r.slot = d.s || 0; if (d.n) r.name = String(d.n).slice(0, 14);
+        r.tx = d.x; r.ty = d.y; r.vx = d.vx || 0; r.vy = d.vy || 0; r.facing = d.f || 1;
+        r.held = d.h || ""; r.lt = d.lt || 0; r.pvp = !!d.pvp; r.ar = d.ar || [0, 0, 0];
+        r.hp = d.hp === undefined ? 100 : d.hp; r.dead = !!d.dead;
+        if (d.n) r.name = String(d.n).slice(0, 14);
         if (r.fresh) { r.x = r.tx; r.y = r.ty; r.fresh = false; }
       },
       onTiles: (list) => {
         if (!world) return;
-        for (const [x, y, id] of list) {
-          const old = getTile(x, y);
-          if (id === T.AIR && old !== T.AIR) burst(x, y, TILE_COLOR[old], 5);
-          setTile(x, y, id);
+        for (const [x, y, id, layer] of list) {
+          if (layer === 1) { if (!id && getWall(x, y)) burst(x, y, (WALLS[getWall(x, y)] || {}).color, 4); setWall(x, y, id); }
+          else { const old = getTile(x, y); if (id === T.AIR && old !== T.AIR) burst(x, y, def(old).color, 5); setTile(x, y, id); }
         }
       },
       onSwing: (actor, d) => {
         const r = remoteFor(actor);
         r.facing = d.f;
-        r.swing = { kind: d.k, aim: d.a, facing: d.f, t: 0, dur: d.d || 0.25, icon: images[d.i] ? d.i : (d.k === "sword" ? "sword" : "woodPick") };
+        r.swing = { kind: d.k, aim: d.a, facing: d.f, t: 0, dur: d.d || 0.25, icon: images[d.i] ? d.i : "woodPick" };
       },
-      onHit: (d) => {
-        if (d.t !== net.actorNr) return;
-        player.vx = d.vx; player.vy = d.vy; player.onGround = false; player.hurt = 0.3;
+      onDamage: (d) => {
+        if (d.t !== net.actorNr || !settings.pvp) return;
+        applyDamage(d.dmg, d.kx, d.ky, d.by);
       },
+      onProj: (actor, p) => spawnProj({ k: p.k, x: p.x, y: p.y, vx: p.vx, vy: p.vy }, false),
+      onMsg: (text) => toast(text),
       onPeerJoin: () => toast("A player is joining..."),
-      onPeerLeave: (actor) => {
-        const r = remotes.get(actor);
-        toast((r ? r.name : "Player") + " left the room");
-        remotes.delete(actor);
-      },
-      onDisconnect: () => {
-        if (running) toast("Disconnected from Photon. You can keep playing offline.");
-        else setButtons(true);
-      }
+      onPeerLeave: (actor) => { const r = remotes.get(actor); toast((r ? r.name : "A player") + " left the room"); remotes.delete(actor); },
+      onDisconnect: () => { if (running) toast("Disconnected from Photon. You can keep playing offline."); else setButtons(true); }
     });
     net.start(mode, room);
   }
 
   function setStatus(t) { ui.status.textContent = t; }
-
   function setButtons(on) {
     const online = on && Net.available() && Net.isConfigured();
-    ui.create.disabled = !online;
-    ui.join.disabled = !online;
-    ui.solo.disabled = !on;
+    ui.create.disabled = !online; ui.join.disabled = !online; ui.solo.disabled = !on;
   }
 
   // ---------------------------------------------------------------- input
   window.addEventListener("keydown", (e) => {
     if (!running) return;
+    if (document.activeElement && document.activeElement.tagName === "INPUT" && document.activeElement.type !== "checkbox" && document.activeElement.type !== "range") return;
+    if (!e.repeat) pressed[e.code] = true;
     keys[e.code] = true;
     if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault();
-    const n = parseInt(e.key, 10);
-    if (n >= 1 && n <= 8) selectSlot(n - 1);
-    if (e.key === "=" || e.key === "+") zoom = Math.min(6, zoom + 1);
-    if (e.key === "-" || e.key === "_") zoom = Math.max(1, zoom - 1);
-    if (e.code === "KeyR") spawnPlayer();
+    if (/^Digit[0-9]$/.test(e.code)) { const n = +e.code.slice(5); sel = n === 0 ? 9 : n - 1; changed(); }
+    if (e.code === "KeyE" && !e.repeat) UI.toggleInventory();
+    if (e.code === "Escape") { if (UI.isInvOpen()) UI.toggleInventory(false); else UI.setSettings(!UI.isSettingsOpen()); }
+    if (e.code === "KeyH" && !e.repeat && !player.dead) quickHeal();
+    if (e.key === "=" || e.key === "+") G.setSetting("zoom", Math.min(6, settings.zoom + 1));
+    if (e.key === "-" || e.key === "_") G.setSetting("zoom", Math.max(1, settings.zoom - 1));
+    if (e.code === "KeyR" && !e.repeat && !player.dead) spawnPlayer();
   });
   window.addEventListener("keyup", (e) => { keys[e.code] = false; });
   window.addEventListener("blur", () => { for (const k in keys) keys[k] = false; mouse.left = mouse.right = false; });
 
-  function selectSlot(i) {
-    player.slot = (i + ITEMS.length) % ITEMS.length;
-    const k = ITEMS[player.slot].kind;
-    if (k === "block" || k === "door") lastBlockSlot = player.slot;
-  }
-
   canvas.addEventListener("mousemove", (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
   canvas.addEventListener("mousedown", (e) => {
     mouse.x = e.clientX; mouse.y = e.clientY;
-    if (e.button === 0) mouse.left = true;
+    if (UI.isSettingsOpen()) UI.setSettings(false);
+    if (e.button === 0) { mouse.left = true; mouse.leftPressed = true; }
     if (e.button === 2) mouse.right = true;
   });
-  window.addEventListener("mouseup", (e) => {
-    if (e.button === 0) mouse.left = false;
-    if (e.button === 2) mouse.right = false;
-  });
+  window.addEventListener("mouseup", (e) => { if (e.button === 0) mouse.left = false; if (e.button === 2) mouse.right = false; });
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   canvas.addEventListener("wheel", (e) => {
     e.preventDefault();
-    if (running) selectSlot(player.slot + (e.deltaY > 0 ? 1 : -1));
+    if (running) { sel = (sel + (e.deltaY > 0 ? 1 : -1) + HOTBAR) % HOTBAR; changed(); }
   }, { passive: false });
 
   ui.create.addEventListener("click", () => connect("create"));
@@ -820,7 +1069,7 @@
     if (net) { net.leave(); net = null; }
     player.name = (ui.name.value || "").trim() || "Player";
     player.color = PLAYER_COLORS[0];
-    buildWorld(seedFromText(ui.seed.value), []);
+    buildWorld(seedFromText(ui.seed.value), [], []);
     startGame();
     toast("Solo offline test. Seed " + world.seed);
   });
@@ -831,7 +1080,6 @@
   ui.name.value = localStorage.getItem("freeraria-name") || "";
   setButtons(false);
   setStatus("Loading textures...");
-
   Assets.loadAll().then(({ images: imgs, missing }) => {
     images = imgs;
     setButtons(true);
@@ -841,7 +1089,12 @@
     requestAnimationFrame(frame);
   });
 
-  // handy for testing in the console
-  window.Freeraria = { get world() { return world; }, player, remotes, mods, cam, counts: () => counts, get zoom() { return zoom; }, get net() { return net; },
-    step(frames) { for (let i = 0; i < (frames || 1); i++) update(1 / 60); render(); } };
+  // debug / test hook (also lets tests advance the game while the tab is hidden)
+  window.Freeraria = {
+    get world() { return world; }, player, remotes, mods, wmods, cam, settings, equip,
+    get inv() { return inv; }, get sel() { return sel; }, set sel(v) { sel = v; changed(); },
+    get net() { return net; }, get images() { return images; }, projectiles,
+    give, count, craft: (id) => craft(RECIPES.find((r) => r.out === id)), nearStations, defense,
+    step(frames) { for (let i = 0; i < (frames || 1); i++) update(1 / 60); render(); }
+  };
 })();
