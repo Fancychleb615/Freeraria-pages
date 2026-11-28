@@ -13,11 +13,15 @@
 //  10 MOB_HIT    player -> Master Client: { id, dmg, kx, ky }
 //  11 MOB_DIE    Master Client -> all: { id, t: type, x, y, k: killer actor, d: [[item, n], ...] } (killer gets the drops)
 //  12 TIME       clock { tod: days + time of day } (Settings > skip to day/night)
+//  14 LOOK       a player's appearance { lk: [skin, eyes, hair, hairStyle, shirt, pants, shoes] },
+//                sent when joining, when someone else joins and when it changes
+//   (STATE also carries as: animation state index and hk: [hookX, hookY, latched] or 0;
+//    door open/close travels as ordinary TILES edits)
 //  13 LIQUID     Master Client -> all: lava levels that changed { c: [[tileIndex, level 0-8], ...] }
 //   (WORLD also carries lmods: [[tileIndex, level]] so joiners see lava that has flowed,
 //    W/H: the world size, and ex: the explored-map bits so joiners share the host's map)
 (function () {
-  const EV = { STATE: 1, TILES: 2, WORLD: 3, SWING: 4, DAMAGE: 5, REQ_WORLD: 6, PROJ: 7, MSG: 8, MOBS: 9, MOB_HIT: 10, MOB_DIE: 11, TIME: 12, LIQUID: 13 };
+  const EV = { STATE: 1, TILES: 2, WORLD: 3, SWING: 4, DAMAGE: 5, REQ_WORLD: 6, PROJ: 7, MSG: 8, MOBS: 9, MOB_HIT: 10, MOB_DIE: 11, TIME: 12, LIQUID: 13, LOOK: 14 };
 
   function isConfigured() {
     const id = window.PHOTON_CONFIG && window.PHOTON_CONFIG.APP_ID;
@@ -70,6 +74,7 @@
       sendMobDie(d) { net.send(EV.MOB_DIE, d); },
       sendTime(tod) { net.send(EV.TIME, { tod }); },
       sendLiquid(list) { if (list.length) net.send(EV.LIQUID, { c: list }); },
+      sendLook(lk) { net.send(EV.LOOK, { lk }); },
       leave() { try { lbc.disconnect(); } catch (e) { /* ignore */ } }
     };
 
@@ -145,6 +150,7 @@
         case EV.MOB_DIE: handlers.onMobDie(content, actorNr); break;
         case EV.TIME: handlers.onTime(content.tod, actorNr); break;
         case EV.LIQUID: handlers.onLiquid(content.c || [], actorNr); break;
+        case EV.LOOK: if (handlers.onLook) handlers.onLook(actorNr, content.lk); break;
         case EV.REQ_WORLD:
           if (net.isMaster()) net.send(EV.WORLD, handlers.getWorldForSync(), actorNr);
           break;

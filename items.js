@@ -3,7 +3,7 @@
 (function () {
   // ---- Foreground tiles (ids 0-21 are unchanged from earlier builds) ----
   const T = {
-    AIR: 0, GRASS: 1, DIRT: 2, STONE: 3, WOOD: 4, LEAVES: 5, DOOR_BOTTOM: 6, DOOR_TOP: 7,
+    AIR: 0, GRASS: 1, DIRT: 2, STONE: 3, WOOD: 4, LEAVES: 5, DOOR: 6, DOOR_PART: 7,
     IRON_ORE: 8, GOLD_ORE: 9, PLANK: 10, STONE_BRICK: 11, PLATFORM: 12, ROPE: 13,
     TORCH: 14, MUSHROOM: 15, WORKBENCH: 16, FURNACE: 17, ANVIL: 18,
     CHEST: 19, CHEST_OPEN: 20, BEAM: 21,
@@ -14,7 +14,9 @@
     SAND: 37, SANDSTONE: 38, SNOW: 39, ICE: 40, JUNGLE_GRASS: 41, MUD: 42,
     BOREAL: 43, PINE_TOP: 44, MAHOGANY: 45, JUNGLE_TOP: 46, CACTUS: 47,
     TALL_GRASS: 48, FLOWER: 49, PEBBLE: 50, LOG: 51, LOG_R: 52, DRY_SHRUB: 53, SNOW_SHRUB: 54,
-    JUNGLE_PLANT: 55, VINE: 56, BOREAL_PLANK: 57, MAHOGANY_PLANK: 58, CACTUS_BLOCK: 59, SANDSTONE_BRICK: 60
+    JUNGLE_PLANT: 55, VINE: 56, BOREAL_PLANK: 57, MAHOGANY_PLANK: 58, CACTUS_BLOCK: 59, SANDSTONE_BRICK: 60,
+    // doors are 1x3: a bottom tile that holds the state (closed / open left / open right) + 2 parts above it
+    DOOR_OL: 61, DOOR_OR: 62, DOOR_PART_O: 63
   };
 
   // solid: blocks movement · opaque: blocks light and hides the wall behind it
@@ -29,8 +31,8 @@
     [T.STONE]:       { name: "Stone",        solid: 1, opaque: 1, hard: 4,   drop: "stone",      tex: "stone",      color: "#7d7d86" },
     [T.WOOD]:        { name: "Tree",                              hard: 3,   drop: "wood",       tex: "wood",       color: "#9c6a3a", tree: 1, ground: 1 },
     [T.LEAVES]:      { name: "Tree top",                          hard: 1,   drop: "wood",       tex: "wood",       color: "#2f8a2a", tree: 1 },
-    [T.DOOR_BOTTOM]: { name: "Door",                              hard: 2,   drop: "door",                          color: "#a8743f", door: 1, ground: 1 },
-    [T.DOOR_TOP]:    { name: "Door",                              hard: 2,   drop: null,                            color: "#a8743f", door: 1 },
+    [T.DOOR]:        { name: "Door (closed)", solid: 1,           hard: 2,   drop: "door",                          color: "#a8743f", door: "base", ground: 1 },
+    [T.DOOR_PART]:   { name: "Door (closed)", solid: 1,           hard: 2,   drop: null,                            color: "#a8743f", door: "part" },
     [T.IRON_ORE]:    { name: "Iron Ore",     solid: 1, opaque: 1, hard: 4,   drop: "ironOre",    tex: "ironOre",    color: "#c9a27e", minTier: 1 },
     [T.GOLD_ORE]:    { name: "Gold Ore",     solid: 1, opaque: 1, hard: 5,   drop: "goldOre",    tex: "goldOre",    color: "#f0c84a", minTier: 2 },
     [T.PLANK]:       { name: "Wood Plank",   solid: 1, opaque: 1, hard: 2,   drop: "plank",      tex: "plank",      color: "#b07a44" },
@@ -86,7 +88,10 @@
     [T.BOREAL_PLANK]:  { name: "Boreal Plank",   solid: 1, opaque: 1, hard: 2, drop: "borealPlank",   tex: "borealPlank",   color: "#a08a70" },
     [T.MAHOGANY_PLANK]:{ name: "Mahogany Plank", solid: 1, opaque: 1, hard: 2, drop: "mahoganyPlank", tex: "mahoganyPlank", color: "#8a3a2a" },
     [T.CACTUS_BLOCK]:  { name: "Cactus Block",   solid: 1, opaque: 1, hard: 2, drop: "cactusBlock",   tex: "cactusBlock",   color: "#4a9a3a" },
-    [T.SANDSTONE_BRICK]:{ name: "Sandstone Brick", solid: 1, opaque: 1, hard: 4, drop: "sandstoneBrick", tex: "sandstoneBrick", color: "#c8a060" }
+    [T.SANDSTONE_BRICK]:{ name: "Sandstone Brick", solid: 1, opaque: 1, hard: 4, drop: "sandstoneBrick", tex: "sandstoneBrick", color: "#c8a060" },
+    [T.DOOR_OL]:     { name: "Door (open)",                       hard: 2,   drop: "door",                          color: "#a8743f", door: "base", ground: 1, open: -1 },
+    [T.DOOR_OR]:     { name: "Door (open)",                       hard: 2,   drop: "door",                          color: "#a8743f", door: "base", ground: 1, open: 1 },
+    [T.DOOR_PART_O]: { name: "Door (open)",                       hard: 2,   drop: null,                            color: "#a8743f", door: "part" }
   };
   // tree tops: oak keeps its old id (LEAVES), the others have their own
   TILES[T.LEAVES].crown = "oak";
@@ -159,6 +164,12 @@
     iceBlade:     { name: "Ice Blade",            icon: "iceBlade",     kind: "sword", dmg: 21, speed: 0.22, size: 1.15 },
     jungleSpear:  { name: "Jungle Spear",         icon: "jungleSpear",  kind: "spear", dmg: 18, speed: 0.32, reach: 60 },
 
+    // special chest loot: giant swords (slow, huge sweep, heavy knockback) and the grappling hook
+    greatblade:   { name: "Greatblade",           icon: "greatblade",   kind: "sword", dmg: 27, speed: 0.5,  size: 1.9, kb: 2.0, giant: 1 },
+    titanClaymore:{ name: "Titan Claymore",       icon: "titanClaymore",kind: "sword", dmg: 44, speed: 0.55, size: 2.1, kb: 2.4, giant: 1 },
+    doombringer:  { name: "Doombringer",          icon: "doombringer",  kind: "sword", dmg: 64, speed: 0.6,  size: 2.3, kb: 2.8, giant: 1, fire: 1 },
+    grapplingHook:{ name: "Grappling Hook",       icon: "grapplingHook",kind: "hook", range: 340, vel: 980, pull: 440 },
+
     // blocks
     grass:      { name: "Grass Block",  icon: "grass",      kind: "tile", tile: T.GRASS },
     dirt:       { name: "Dirt Block",   icon: "dirt",       kind: "tile", tile: T.DIRT },
@@ -175,7 +186,7 @@
     furnace:    { name: "Furnace",      icon: "furnace",    kind: "tile", tile: T.FURNACE },
     anvil:      { name: "Anvil",        icon: "anvil",      kind: "tile", tile: T.ANVIL },
     hellforge:  { name: "Hellforge",    icon: "hellforge",  kind: "tile", tile: T.HELLFORGE },
-    door:       { name: "Wooden Door",  icon: "door",       kind: "tile", tile: T.DOOR_BOTTOM },
+    door:       { name: "Wooden Door",  icon: "door",       kind: "tile", tile: T.DOOR },
     copperOre:  { name: "Copper Ore",   icon: "copperOre",  kind: "tile", tile: T.COPPER_ORE },
     ironOre:    { name: "Iron Ore",     icon: "ironOre",    kind: "tile", tile: T.IRON_ORE },
     silverOre:  { name: "Silver Ore",   icon: "silverOre",  kind: "tile", tile: T.SILVER_ORE },
@@ -264,7 +275,7 @@
   // accessories come from accessories.js (loaded before this file)
   for (const [id, a] of Object.entries(Accessories.LIST)) ITEMS[id] = { name: a.name, icon: id, kind: "accessory", effect: a.effect };
 
-  const SINGLE = ["pickaxe", "hammer", "sword", "spear", "bow", "staff", "boomerang", "armor", "accessory", "light"];
+  const SINGLE = ["pickaxe", "hammer", "sword", "spear", "bow", "staff", "boomerang", "armor", "accessory", "light", "hook"];
   for (const [id, it] of Object.entries(ITEMS)) {
     it.id = id;
     it.max = SINGLE.includes(it.kind) ? 1 : 999;
@@ -276,12 +287,14 @@
     if (k === "pickaxe") lines.push("Mines blocks · power " + it.power + " · tier " + it.tier);
     if (k === "hammer") lines.push("Breaks background walls · power " + it.power);
     if (k === "sword") lines.push(it.dmg + " melee damage" + (it.fire ? " · fiery" : ""));
+    if (it.giant) lines.push("Giant sword: slow, very wide sweep, heavy knockback");
+    if (k === "hook") lines.push("Press F to fire it at the cursor (just keep it in your inventory)", "Latches onto blocks and reels you in · Space or F lets go");
     if (k === "spear") lines.push(it.dmg + " damage · long thrust (" + Math.round(it.reach / 16 * 10) / 10 + " tiles)");
     if (k === "bow") lines.push("+" + it.dmg + " arrow damage · uses arrows" + (it.fire ? " · turns arrows into fire arrows" : ""));
     if (k === "ammo") lines.push(it.dmg + " damage arrow · fire it with a bow");
     if (k === "staff") lines.push(it.dmg + " magic damage · " + it.mana + " mana per cast");
     if (k === "boomerang") lines.push(it.dmg + " damage · thrown, comes back to you");
-    if (k === "tile") lines.push(it.tile === T.CHAIN ? "Hangs from blocks or walls · climb with W/S" : "Placeable block");
+    if (k === "tile") lines.push(it.tile === T.CHAIN ? "Hangs from blocks or walls · climb with W/S" : it.tile === T.DOOR ? "1x3 door · right-click to open / close" : "Placeable block");
     if (k === "wall") lines.push("Placeable background wall");
     if (k === "material") lines.push("Crafting material");
     if (it.tile === T.ICE) lines.push("Slippery!");

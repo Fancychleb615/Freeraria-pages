@@ -145,16 +145,25 @@
     pyramid: [["goldBar", 4, 9], ["silverBar", 4, 8], ["healPotion", 2, 3], ["manaPotion", 1, 2], ["antlionMandible", 2, 4],
               ["ancientCloth", 2, 4], ["sandstoneBrick", 20, 40], ["flamingArrow", 20, 40], ["bomb", 3, 6]]
   };
+  // rare extras by chest type: at most one is added per chest (checked in order)
   const RARES = {
-    surface: [["woodBoomerang", 0.2], ["woodBow", 0.2]],
-    under:   [["ironSpear", 0.1], ["silverBow", 0.08], ["ironPick", 0.08], ["sparkWand", 0.08]],
-    deep:    [["mythrilChakram", 0.08], ["mythrilSpear", 0.06], ["sparkWand", 0.1], ["goldPick", 0.06]],
-    shadow:  [["infernoStaff", 0.22], ["hellBow", 0.15], ["flamarang", 0.12], ["fierySword", 0.08], ["obsidianSkull", 0.25], ["lavaCharm", 0.1]],
-    pyramid: [["mandibleBlade", 0.3], ["cloudCharm", 0.2], ["swiftBoots", 0.2], ["goldPick", 0.12]]
+    surface: [["grapplingHook", 0.07], ["greatblade", 0.03], ["woodBoomerang", 0.2], ["woodBow", 0.2]],
+    under:   [["grapplingHook", 0.1], ["greatblade", 0.06], ["spelunkerCharm", 0.06], ["ironSpear", 0.1], ["silverBow", 0.08], ["ironPick", 0.08], ["sparkWand", 0.08]],
+    deep:    [["titanClaymore", 0.06], ["spelunkerCharm", 0.08], ["grapplingHook", 0.08], ["mythrilChakram", 0.08], ["mythrilSpear", 0.06], ["sparkWand", 0.1], ["goldPick", 0.06]],
+    shadow:  [["doombringer", 0.12], ["infernoStaff", 0.22], ["hellBow", 0.15], ["flamarang", 0.12], ["fierySword", 0.08], ["obsidianSkull", 0.25], ["lavaCharm", 0.1]],
+    pyramid: [["titanClaymore", 0.12], ["mandibleBlade", 0.3], ["cloudCharm", 0.2], ["swiftBoots", 0.2], ["goldPick", 0.12]]
+  };
+  // plus one roll on the biome's own special loot (the Underworld's shadow chests use the table above)
+  const BIOME_RARES = {
+    forest: [["grapplingHook", 0.1], ["greatblade", 0.04], ["cloudCharm", 0.06]],
+    desert: [["cloudCharm", 0.12], ["greatblade", 0.05], ["grapplingHook", 0.06]],
+    snow:   [["iceBlade", 0.07], ["spelunkerCharm", 0.08], ["grapplingHook", 0.07]],
+    jungle: [["jungleSpear", 0.07], ["grapplingHook", 0.1], ["spelunkerCharm", 0.06]]
   };
 
   // Loot is rolled from the world seed + chest position, so everyone gets the same chest.
-  function chestLoot(rng, kind) {
+  // biome: "forest" | "desert" | "snow" | "jungle" (where the chest is)
+  function chestLoot(rng, kind, biome) {
     kind = POOLS[kind] ? kind : "under";
     const out = [["torch", 5 + Math.floor(rng() * 8)]];
     const pool = POOLS[kind];
@@ -166,8 +175,10 @@
     const accChance = { surface: 0.25, under: 0.45, deep: 0.55, shadow: 0.3, pyramid: 0.5 }[kind];
     if (rng() < accChance) out.push([ACCESSORIES[Math.floor(rng() * ACCESSORIES.length)], 1]);
     for (const [id, chance] of RARES[kind]) if (rng() < chance) { out.push([id, 1]); break; }
+    const extra = kind === "shadow" ? null : BIOME_RARES[biome];
+    if (extra) for (const [id, chance] of extra) if (rng() < chance) { if (!out.some((o) => o[0] === id)) out.push([id, 1]); break; }
     return out;
   }
 
-  window.Crafting = { RECIPES, ACCESSORIES, POOLS, RARES, GROUPS, ingredientIds, chestLoot };
+  window.Crafting = { RECIPES, ACCESSORIES, POOLS, RARES, BIOME_RARES, GROUPS, ingredientIds, chestLoot };
 })();

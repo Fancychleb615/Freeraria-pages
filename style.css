@@ -213,3 +213,24 @@ input[type=checkbox] { display: inline; width: auto; margin: 0 4px 0 0; }
 /* minimap (top right, above the room code) */
 #minimap { display: block; width: 240px; height: 150px; image-rendering: pixelated; background: #0b0d18;
   border: 2px solid #26305a; box-shadow: 0 0 0 2px rgba(0,0,0,0.6), inset 0 0 0 1px #4a5a9a; cursor: pointer; }
+
+/* character customization */
+#overlay .custom { margin: 2px auto 10px; display: block; }
+#charPanel { position: fixed; z-index: 60; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 560px; max-width: 96vw;
+  background: rgba(14, 18, 40, 0.97); border: 2px solid #4a5a9a; padding: 12px 14px; color: #e8eeff; }
+#charPanel h3 { margin: 0 0 8px; }
+#charPanel .charBody { display: flex; gap: 14px; }
+#charPreview { width: 96px; height: 140px; image-rendering: pixelated; background: linear-gradient(#5a8ae0, #a6d4ff 70%, #3a8a3a 70%); border: 2px solid #26305a; }
+#charPanel .poses { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin-top: 6px; }
+#charPanel .poses button { font-size: 11px; padding: 2px; }
+#charPanel button.on { border-color: #8fe36a; color: #8fe36a; }
+#charPanel .charRight { flex: 1; }
+#charPanel .charRight label { display: block; margin-bottom: 6px; }
+#charPanel .charRight input#charName { width: 160px; }
+.charRow { display: flex; align-items: center; gap: 3px; margin: 3px 0; flex-wrap: wrap; }
+.charRow span { width: 86px; font-size: 12px; color: #b8c4e8; }
+.charRow b { min-width: 70px; text-align: center; font-size: 12px; }
+.charRow .sw { width: 18px; height: 18px; padding: 0; border: 2px solid #1b1f3a; cursor: pointer; }
+.charRow .sw.on { border-color: #fff; }
+.charRow input[type=color] { width: 26px; height: 20px; padding: 0; border: 1px solid #4a5a9a; background: none; cursor: pointer; }
+#charPanel .row { display: flex; gap: 6px; margin-top: 10px; }

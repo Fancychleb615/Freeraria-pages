@@ -1343,6 +1343,82 @@
   function stingerShot() {
     return shape((x, y) => { const s = seg(x, y, 1, 4, 7.5, 4); return s.d < 1.5 * (1 - s.t) + 0.2 ? (s.t > 0.6 ? "#1a1a1a" : "#c8a020") : null; }, "#2a1a06", 8, 8);
   }
+  // ================================================================ v1.5: doors, giant swords, hook, spelunker
+  // 1x3 wooden door, closed (16x48): frame, two panels, iron bands and a handle
+  function doorClosed(doorImg) {
+    const base = avgColor(doorImg, [168, 116, 63]);
+    const m = rgb(base), d = rgb(mul(base, 0.62)), l = rgb(mix(base, [255, 230, 180], 0.22)), frame = rgb(mul(base, 0.45));
+    return shape((x, y, ix, iy) => {
+      if (ix <= 1 || ix >= 14 || iy <= 1) return frame;                               // frame
+      if (iy === 12 || iy === 34) return "#5a5f6a";                                    // iron bands
+      if (iy === 13 || iy === 35) return "#8a909b";
+      if (ix === 11 && (iy === 23 || iy === 24)) return "#f0c84a";                     // handle
+      if (ix === 12 && iy === 23) return "#a07a1a";
+      if (ix === 7 || ix === 8) return d;                                              // panel seam
+      if ((iy % 11) === 5 && ix > 2 && ix < 13) return d;
+      return ix === 2 || ix === 9 ? l : (hp(ix, iy >> 2, 120) > 0.85 ? d : m);
+    }, "#24160c", 16, 48);
+  }
+  // open (24x48): frame on the hinge side (left), panel swung out to the right, seen at an angle
+  function doorOpen(doorImg) {
+    const base = avgColor(doorImg, [168, 116, 63]);
+    const m = rgb(base), d = rgb(mul(base, 0.62)), l = rgb(mix(base, [255, 230, 180], 0.22)), frame = rgb(mul(base, 0.45));
+    return shape((x, y, ix, iy) => {
+      if (ix <= 1) return frame;                                                      // hinge-side post
+      if (iy <= 1 && ix <= 15) return frame;                                          // lintel
+      if (ix >= 14 && ix <= 15) return frame;                                         // far post
+      const px = ix - 2;                                                              // swung panel, skewed
+      const top = 2 + Math.round(px * 0.35), bot = 47 - Math.round(px * 0.35);
+      if (ix >= 2 && ix <= 11 && iy >= top && iy <= bot) {
+        if (iy === top + 10 || iy === bot - 12) return "#5a5f6a";
+        if (ix === 10 && iy === 24) return "#f0c84a";
+        return ix <= 3 ? l : (ix >= 9 ? d : (hp(ix, iy >> 2, 121) > 0.85 ? d : m));
+      }
+      return null;
+    }, "#24160c", 24, 48);
+  }
+  // giant swords: very broad blade with a fuller, big cross-guard, gem in the hilt
+  function giantBlade(p, guard, gem, fire) {
+    return shape((x, y, ix, iy) => {
+      const b = seg(x, y, 4.2, 11.8, 15.2, 0.8);
+      if (b.d <= 2.3 - b.t * 1.2) {
+        if (b.side > 0.9) return p.d;
+        if (b.side < -0.9) return p.l;
+        if (fire && b.t > 0.4 && hp(ix, iy, 122) > 0.65) return "#ffd04a";
+        return Math.abs(b.side) < 0.35 && b.t < 0.85 ? p.d : p.m;
+      }
+      if (seg(x, y, 1.2, 8.4, 7.6, 14.8).d <= 1.05) return guard;
+      if (Math.hypot(x - 4.4, y - 11.6) < 1.1) return gem;
+      if (seg(x, y, 0.8, 15.2, 3.4, 12.6).d <= 0.85) return HANDLE.d;
+      return null;
+    }, "#1b1822");
+  }
+  function grapplingHook() {
+    return shape((x, y) => {
+      const r = Math.hypot(x - 11, y - 5);
+      if (r > 2.6 && r < 4.2 && !(x < 11 && y > 5)) return "#c8ccd4";
+      if (seg(x, y, 11, 5, 11, 1).d < 0.7) return "#8a909b";
+      for (let i = 0; i < 4; i++) if (Math.hypot(x - (3 + i * 1.8), y - (14 - i * 2.2)) < 1.1) return i % 2 ? "#5a606b" : "#9aa0ab";
+      return null;
+    });
+  }
+  // the flying hook head, pointing right (rotated to its direction)
+  function hookHead() {
+    return shape((x, y) => {
+      if (seg(x, y, 0.5, 4, 5, 4).d < 0.8) return "#8a909b";
+      if (seg(x, y, 5, 4, 7.5, 1.5).d < 0.75 || seg(x, y, 5, 4, 7.5, 6.5).d < 0.75) return "#e0e4ec";
+      return null;
+    }, "#2a2e36", 8, 8);
+  }
+  function spelunkerCharm() {
+    return shape((x, y) => {
+      const r = Math.hypot(x - 8, y - 9);
+      if (r < 4.5) return r < 2 ? "#fff6c0" : (x + y < 16 ? "#f0c84a" : "#c8942a");
+      if (seg(x, y, 8, 4.5, 8, 1.5).d < 0.8) return "#8a909b";
+      if (r < 6.5 && ((Math.atan2(y - 9, x - 8) + 7) % 1.05) < 0.3) return "#fff3a0";
+      return null;
+    }, "#3a2a0a");
+  }
 
   const OVERRIDES = {
     goldPick:   ["GoldPicaxe.png"],
@@ -1472,7 +1548,11 @@
     cactusPick: ["CactusPickaxe.png"], cactusSword: ["CactusSword.png"], mandibleBlade: ["MandibleBlade.png"], iceBlade: ["IceBlade.png"], jungleSpear: ["JungleSpear.png"],
     scorpion: ["Scorpion.png"], vulture: ["Vulture.png"], antlion: ["Antlion.png"], sandball: ["SandBall.png"], mummy: ["Mummy.png"],
     arcticFox: ["ArcticFox.png"], penguin: ["Penguin.png"], iceSlime: ["IceSlime.png"], wolf: ["Wolf.png"], frog: ["Frog.png"],
-    parrot: ["Parrot.png"], jungleSlime: ["JungleSlime.png"], hornet: ["Hornet.png"], stingerShot: ["StingerShot.png"]
+    parrot: ["Parrot.png"], jungleSlime: ["JungleSlime.png"], hornet: ["Hornet.png"], stingerShot: ["StingerShot.png"],
+    // ---- v1.5 ----
+    doorClosed: ["DoorClosed.png"], doorOpen: ["DoorOpen.png"],
+    greatblade: ["Greatblade.png"], titanClaymore: ["TitanClaymore.png"], doombringer: ["Doombringer.png"],
+    grapplingHook: ["GrapplingHook.png"], hookHead: ["HookHead.png"], spelunkerCharm: ["SpelunkerCharm.png"]
   };
   for (const [mat, label] of [["cactus", "Cactus"], ["copper", "Copper"], ["iron", "Iron"], ["silver", "Silver"], ["gold", "Gold"], ["mythril", "Mythril"], ["molten", "Molten"]]) {
     OVERRIDES[mat + "Helmet"] = [label + "Helmet.png"];
@@ -1537,7 +1617,12 @@
       jungleSpear: () => spear({ m: "#5a9a3a", l: "#a8e070", d: "#2a5a1a" }),
       scorpion, vulture, antlion, sandball, mummy, arcticFox, penguin, wolf, frog, parrot, hornet, stingerShot,
       iceSlime: () => slimeOf("#a8e0f8", "#5aa8d8", "#1a3a5a"),
-      jungleSlime: () => slimeOf("#5ab040", "#2f7a2a", "#0e2a10", (x, y) => (seg(x, y, 8, 5, 11, 1.5).d < 1.1 ? "#7ad04a" : null))
+      jungleSlime: () => slimeOf("#5ab040", "#2f7a2a", "#0e2a10", (x, y) => (seg(x, y, 8, 5, 11, 1.5).d < 1.1 ? "#7ad04a" : null)),
+      // v1.5
+      greatblade: () => giantBlade(PAL.iron, "#6a4a2a", "#3a8ae8"),
+      titanClaymore: () => giantBlade({ m: "#9aa8c8", l: "#e8f0ff", d: "#4a5878" }, "#c8a030", "#e03a3a"),
+      doombringer: () => giantBlade({ m: "#5a2a3a", l: "#c84a3a", d: "#2a0e16" }, "#1a1a1a", "#ff8a1e", true),
+      grapplingHook, hookHead, spelunkerCharm
     };
     for (const mat of ["cactus", "copper", "iron", "silver", "gold", "mythril", "molten"]) {
       gen[mat + "Helmet"] = () => helmet(PAL[mat]);
@@ -1555,6 +1640,8 @@
     out.oakRoots = over.oakRoots || roots(woodPal.m, woodPal.d, woodPal.l, 41);
     out.log = over.log || fallenLog(img.wood);
     out.jungleGrass = over.jungleGrass || jungleGrass(out.mud);
+    out.doorClosed = over.doorClosed || doorClosed(img.door);       // coloured from your Wood Door open.png
+    out.doorOpen = over.doorOpen || doorOpen(img.door);
     // hellstone ore sits in ash, not stone
     out.hellstone = over.hellstone || ore(out.ash, "#ff5a2a", "#ffd04a", "#8a1a10");
     if (over.skeleton) out.skeleton = over.skeleton; // otherwise skeletons are drawn in code

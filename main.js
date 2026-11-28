@@ -1,7 +1,8 @@
 // Freeraria main: game loop, player, items, combat, building, rendering, network glue.
 // Data lives in items.js / accessories.js / crafting.js, the world in worldGen.js +
 // structures.js + biomes.js, lava in liquids.js, mobs in mobs.js and Photon in network.js.
-// Drawing: backdrop.js (sky + parallax), chunks.js (cached tiles), lighting.js, mapUI.js (maps).
+// Drawing: backdrop.js (sky + parallax), chunks.js (cached tiles), lighting.js, mapUI.js (maps),
+// character.js (your saved look, animation states, layered character drawing).
 (function () {
   "use strict";
 
@@ -41,6 +42,8 @@
   let useCd = 0, mining = { x: -1, y: -1, layer: 0, dmg: 0, t: 0 };
   let netTimer = 0, time = 0, lightRes = null;
   let chunks = null, mapui = null, days = 0, revealTimer = 0, minimapTimer = 0, mapSaveTimer = 0;
+  let profile = Character.load();                        // your saved look (+ name)
+  if (!profile.name) profile.name = (localStorage.getItem("freeraria-name") || "").slice(0, 14);
   const remotes = new Map();
   const projectiles = [], particles = [], flashes = [], toasts = [], lights = [];
   let fps = 0, fpsAcc = 0, fpsFrames = 0;
@@ -53,7 +56,7 @@
     x: 0, y: 0, w: 12, h: 28, vx: 0, vy: 0, onGround: false, facing: 1, swing: null,
     name: "Player", color: PLAYER_COLORS[0], walk: 0, hurt: 0,
     hp: 100, maxHp: 100, dead: false, respawn: 0, lastHurt: -99, potionCd: 0,
-    climbing: false, canDouble: true, iframes: 0, foodCd: 0,
+    climbing: false, canDouble: true, iframes: 0, foodCd: 0, hook: null, anim: null,
     mana: 100, maxMana: 100, manaCd: 0, manaPotCd: 0, burn: 0, burnTick: 0, inLava: false, lavaImmune: LAVA_CHARM_TIME
   };
 
@@ -183,12 +186,14 @@
     const melee = sw.kind === "sword";
     const dmg = melee ? Math.round(it.dmg * dmgMult()) : Math.max(2, Math.round(it.power * 3));
     const range = melee ? 38 * (it.size || 1) : 28;
+    const kb = melee ? it.kb || 1 : 1;
+    const behind = melee && it.giant ? -range * 0.45 : -8;   // giant swords sweep a wide arc, even a bit behind you
     for (const m of [...mobs.all()]) {
       const hit = Mobs.boxes(m).some(([x, y, w, h]) => {
         const dx = x + w / 2 - s.x, dy = y + h / 2 - s.y;
-        return Math.hypot(dx, dy) < range + Math.max(w, h) / 2 && dx * sw.facing > -8;
+        return Math.hypot(dx, dy) < range + Math.max(w, h) / 2 && dx * sw.facing > behind;
       });
-      if (hit) hitMob(m, dmg, sw.facing * 140, -130);
+      if (hit) hitMob(m, dmg, sw.facing * 140 * kb, -130 * Math.min(1.7, kb));
     }
   }
   // spears: hit along the thrust line
@@ -212,7 +217,7 @@
     const opened = d.chest === 2 ? T.SHADOW_CHEST_OPEN : T.CHEST_OPEN;
     setTile(x, y, opened);
     if (net) net.sendTiles([[x, y, opened, 0]]);
-    const loot = Crafting.chestLoot(WorldGen.chestRng(world.seed, x, y), WorldGen.chestKind(world, x, y, id));
+    const loot = Crafting.chestLoot(WorldGen.chestRng(world.seed, x, y), WorldGen.chestKind(world, x, y, id), Biomes.at(world, x).key);
     loot.forEach(([lid, n]) => give(lid, n));
     toast((d.chest === 2 ? "Shadow Chest: " : "Chest: ") + loot.map(([lid, n]) => n + " " + ITEMS[lid].name).join(", "));
     burst(x, y, d.chest === 2 ? "#c87aff" : "#f2c230", 12);
@@ -348,7 +353,7 @@
     let ty = 0;
     while (ty < world.H && !isSolid(tx, ty) && !isSolid(tx + 1, ty)) ty++;
     player.x = tx * TS + 2; player.y = ty * TS - player.h - 1;
-    player.vx = player.vy = 0;
+    player.vx = player.vy = 0; player.hook = null;
     cam.x = player.x - canvas.width / settings.zoom / 2;
     cam.y = player.y - canvas.height / settings.zoom / 2;
   }
@@ -366,20 +371,18 @@
       if (id === T.LOG && getTile(tx + 1, ty) === T.LOG_R) remove(tx + 1, ty);       // fallen logs are 2 wide
       if (id === T.LOG_R && getTile(tx - 1, ty) === T.LOG) remove(tx - 1, ty);
       if (def(getTile(tx, ty + 1)).hang) remove(tx, ty + 1);                         // vines hanging below
+      if (def(id).door && def(getTile(tx, ty - 1)).door === "part") remove(tx, ty - 1); // the rest of a door
     };
-    const clearDoorTop = (tx, ty) => { if (getTile(tx, ty) === T.DOOR_TOP) { setTile(tx, ty, T.AIR); changes.push([tx, ty, T.AIR, 0]); } };
     const fellAbove = (tx, ty) => { let yy = ty - 1; while (def(getTile(tx, yy)).tree) { remove(tx, yy); yy--; } };
 
     const id = getTile(x, y);
-    if (id === T.DOOR_TOP) { clearDoorTop(x, y); if (getTile(x, y + 1) === T.DOOR_BOTTOM) remove(x, y + 1); }
-    else if (id === T.DOOR_BOTTOM) { remove(x, y); clearDoorTop(x, y - 1); }
+    if (def(id).door) { const by = doorBase(x, y); remove(x, by >= 0 ? by : y); }   // any part removes the whole door
     else { remove(x, y); if (def(id).tree) fellAbove(x, y); }
 
-    if (def(id).solid || id === T.PLATFORM) {
+    if ((def(id).solid && !def(id).door) || id === T.PLATFORM) {
       const above = getTile(x, y - 1);
       if (def(above).tree) fellAbove(x, y);
-      else if (above === T.DOOR_BOTTOM) { remove(x, y - 1); clearDoorTop(x, y - 2); }
-      else if (def(above).ground) remove(x, y - 1);
+      else if (def(above).ground) remove(x, y - 1);           // also takes a door standing here
     }
     for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1]]) {
       if (getTile(nx, ny) === T.TORCH && !torchSupported(nx, ny)) remove(nx, ny);
@@ -392,6 +395,42 @@
     for (const r of remotes.values()) if (!r.dead && overlap(px, py, pw, ph, r.x, r.y, 12, 28)) return true;
     return false;
   }
+  function mobsOverlap(px, py, pw, ph) {
+    if (!mobs) return false;
+    for (const m of mobs.all()) if (!Mobs.TYPES[m.type].projectile && Mobs.boxes(m).some(([x, y, w, h]) => overlap(px, py, pw, ph, x, y, w, h))) return true;
+    return false;
+  }
+
+  // ---------------------------------------------------------------- doors (1x3)
+  // The bottom tile holds the state: DOOR (closed, solid), DOOR_OL / DOOR_OR (open, swung left/right).
+  // The two tiles above are DOOR_PART (closed, solid) or DOOR_PART_O (open). Changes go out as normal
+  // tile edits, so every player (and anyone who joins later) sees the same door state.
+  const DOOR_H = 3;
+  function doorBase(x, y) {
+    for (let k = 0; k < DOOR_H; k++) { const d = def(getTile(x, y + k)); if (d.door === "base") return y + k; if (d.door !== "part") return -1; }
+    return -1;
+  }
+  const doorClosed = (x, by) => getTile(x, by) === T.DOOR;
+  function toggleDoor(x, y) {
+    const by = doorBase(x, y);
+    if (by < 0) return false;
+    const changes = [];
+    const set = (yy, id) => { if (getTile(x, yy) !== id) { setTile(x, yy, id); changes.push([x, yy, id, 0]); } };
+    if (doorClosed(x, by)) {
+      // swing open away from whoever opens it
+      const dir = player.x + player.w / 2 < x * TS + TS / 2 ? 1 : -1;
+      set(by, dir > 0 ? T.DOOR_OR : T.DOOR_OL);
+      for (let k = 1; k < DOOR_H; k++) if (def(getTile(x, by - k)).door === "part") set(by - k, T.DOOR_PART_O);
+    } else {
+      // never close a door on someone (it would trap them inside a solid tile)
+      const rx = x * TS, ry = (by - DOOR_H + 1) * TS;
+      if (playersOverlap(rx, ry, TS, TS * DOOR_H) || mobsOverlap(rx, ry, TS, TS * DOOR_H)) { toast("Something is in the doorway", "doorblocked"); return false; }
+      set(by, T.DOOR);
+      for (let k = 1; k < DOOR_H; k++) if (def(getTile(x, by - k)).door === "part") set(by - k, T.DOOR_PART);
+    }
+    if (net && changes.length) net.sendTiles(changes);
+    return true;
+  }
 
   // empty, or only a ground prop (grass, flower, pebble...) that building replaces
   const freeAt = (x, y) => { const id = getTile(x, y); return id === T.AIR || !!def(id).deco; };
@@ -402,11 +441,16 @@
     if (!inReach(tx, ty) || tx < 0 || tx >= world.W || ty < 1 || ty >= world.H - 1) return false;
     if (!freeAt(tx, ty)) return false;
     let changes;
-    if (it.tile === T.DOOR_BOTTOM) {
-      if (!freeAt(tx, ty - 1) || !groundOK(tx, ty)) return false;
-      const pre = clearProp(tx, ty).concat(clearProp(tx, ty - 1));
-      setTile(tx, ty, T.DOOR_BOTTOM); setTile(tx, ty - 1, T.DOOR_TOP);
-      changes = pre.concat([[tx, ty, T.DOOR_BOTTOM, 0], [tx, ty - 1, T.DOOR_TOP, 0]]);
+    if (it.tile === T.DOOR) {
+      // the clicked tile is the bottom; needs 3 free tiles, ground below and nobody standing there
+      if (ty - (DOOR_H - 1) < 1 || !groundOK(tx, ty)) return false;
+      for (let k = 1; k < DOOR_H; k++) if (!freeAt(tx, ty - k)) return false;
+      const rx = tx * TS, ry = (ty - DOOR_H + 1) * TS;
+      if (playersOverlap(rx, ry, TS, TS * DOOR_H) || mobsOverlap(rx, ry, TS, TS * DOOR_H)) return false;
+      let pre = [];
+      for (let k = 0; k < DOOR_H; k++) pre = pre.concat(clearProp(tx, ty - k));
+      changes = pre;
+      for (let k = 0; k < DOOR_H; k++) { const id = k === 0 ? T.DOOR : T.DOOR_PART; setTile(tx, ty - k, id); changes.push([tx, ty - k, id, 0]); }
     } else {
       const d = def(it.tile);
       if (d.ground && !groundOK(tx, ty)) return false;
@@ -567,11 +611,11 @@
         if (net) net.sendTiles([[tx, ty, 0, 1]]);
       }
     } else if (sw.kind === "sword" && net) {
-      const s = shoulder(player), range = 36 * (it.size || 1);
+      const s = shoulder(player), range = 36 * (it.size || 1), kb = it.kb || 1;
       for (const [actor, r] of remotes) {
         const dx = r.x + 6 - s.x, dy = r.y + 14 - s.y;
-        if (pvpAllowed(r) && Math.hypot(dx, dy) < range && dx * sw.facing > -6) {
-          net.sendDamage({ t: actor, dmg: Math.round(it.dmg * dmgMult()), kx: sw.facing * 240, ky: -200, by: player.name, b: it.fire ? 1 : 0 });
+        if (pvpAllowed(r) && Math.hypot(dx, dy) < range && dx * sw.facing > (it.giant ? -range * 0.45 : -6)) {
+          net.sendDamage({ t: actor, dmg: Math.round(it.dmg * dmgMult()), kx: sw.facing * 240 * kb, ky: -200 * Math.min(1.5, kb), by: player.name, b: it.fire ? 1 : 0 });
           r.hurt = 0.25;
         }
       }
@@ -594,7 +638,7 @@
     if (player.hp <= 0) die(by);
   }
   function die(by) {
-    player.dead = true; player.hp = 0; player.respawn = 5; player.swing = null; player.burn = 0;
+    player.dead = true; player.hp = 0; player.respawn = 5; player.swing = null; player.burn = 0; player.hook = null;
     for (let i = 0; i < 20; i++) particles.push({ x: player.x + 6, y: player.y + 14, vx: (Math.random() - 0.5) * 220, vy: -Math.random() * 220, life: 1, color: "#c2232f" });
     const msg = by ? player.name + " was slain by " + by : player.name + " was blown up";
     toast(msg);
@@ -822,6 +866,52 @@
     }
   }
 
+  // ---------------------------------------------------------------- grappling hook (F)
+  // States: fly (travels toward the aim, checking every tile it passes) -> latched (stuck to a
+  // solid block; movePlayer reels you in and gravity is off) or back (missed: returns to you).
+  // Space or F lets go. Its position is sent in STATE (hk) so others see the chain.
+  const hookItem = () => (count("grapplingHook") > 0 ? ITEMS.grapplingHook : null);
+  function fireHook() {
+    if (player.dead || !world) return;
+    if (player.hook) { player.hook = null; return; }
+    const it = hookItem();
+    if (!it) { toast("No Grappling Hook. Look for one in chests!", "nohook"); return; }
+    const s = shoulder(player), a = aimAngle();
+    player.hook = { x: s.x, y: s.y, vx: Math.cos(a) * it.vel, vy: Math.sin(a) * it.vel, state: "fly", range: it.range, pull: it.pull, tx: 0, ty: 0 };
+  }
+  function updateHook(dt) {
+    const h = player.hook;
+    if (!h) return;
+    if (player.dead || !hookItem()) { player.hook = null; return; }
+    const s = shoulder(player);
+    if (h.state === "fly") {
+      const steps = Math.max(1, Math.ceil(Math.hypot(h.vx, h.vy) * dt / 4));      // 4 px steps: never skips a tile
+      for (let i = 0; i < steps; i++) {
+        const sx = h.vx * dt / steps, sy = h.vy * dt / steps;
+        h.x += sx; h.y += sy;
+        const tx = Math.floor(h.x / TS), ty = Math.floor(h.y / TS);
+        if (isSolid(tx, ty)) { h.x -= sx; h.y -= sy; h.state = "latched"; h.tx = tx; h.ty = ty; burst(tx, ty, "#c8ccd4", 3); break; }
+        if (Math.hypot(h.x - s.x, h.y - s.y) > h.range || !inb(tx, ty)) { h.state = "back"; break; }
+      }
+    } else if (h.state === "back") {
+      const dx = s.x - h.x, dy = s.y - h.y, d = Math.hypot(dx, dy);
+      if (d < 16) { player.hook = null; return; }
+      const sp = Math.min(d, 1400 * dt);
+      h.x += dx / d * sp; h.y += dy / d * sp;
+    } else if (!isSolid(h.tx, h.ty)) player.hook = null;                         // the block was mined away
+  }
+  // chain links from (x0, y0) to the hook head at (x1, y1)
+  function drawHook(x0, y0, x1, y1) {
+    const dx = x1 - x0, dy = y1 - y0, d = Math.hypot(dx, dy);
+    if (d < 1) return;
+    for (let k = 0; k < d; k += 4) {
+      ctx.fillStyle = (k / 4) % 2 ? "#5a606b" : "#a8aeb8";
+      ctx.fillRect(Math.round(x0 + dx * k / d - 1), Math.round(y0 + dy * k / d - 1), 2, 2);
+    }
+    ctx.save(); ctx.translate(Math.round(x1), Math.round(y1)); ctx.rotate(Math.atan2(dy, dx));
+    ctx.drawImage(images.hookHead, -6, -4); ctx.restore();
+  }
+
   // ---------------------------------------------------------------- physics
   // rope or chain behind the player's middle? returns its column or -1
   function climbAtPlayer() {
@@ -888,7 +978,16 @@
       player.vx -= clamp(player.vx, -fr * dt, fr * dt);
     }
 
-    if (player.climbing) {
+    const hooked = player.hook && player.hook.state === "latched";
+    if (hooked) {
+      // reel in toward the hook (no gravity); hang still once there. Space jumps off.
+      const h = player.hook, cx = player.x + player.w / 2, cy = player.y + 8;
+      const dx = h.x - cx, dy = h.y - cy, d = Math.hypot(dx, dy);
+      if (d > 10) { const sp = Math.min(h.pull, d * 14); player.vx = dx / d * sp; player.vy = dy / d * sp; }
+      else { player.vx *= 0.5; player.vy = 0; }
+      player.climbing = false;
+      if (pressed.Space) { player.hook = null; player.vy = -340; player.canDouble = true; }
+    } else if (player.climbing) {
       player.vy = ((down ? 1 : 0) - (up ? 1 : 0)) * 110;
       player.vx *= 0.8;
       // slide onto the rope/chain so climbing looks smooth
@@ -938,8 +1037,7 @@
       dy -= step;
     }
     if (!player.onGround && player.vy >= 0 && (rectHitsSolid(player.x, player.y + 1, player.w, player.h) || (!down && standingOnPlatform()))) player.onGround = true;
-    if (player.onGround || player.climbing) player.canDouble = true;
-    player.walk = player.onGround && Math.abs(player.vx) > 10 ? player.walk + dt * Math.abs(player.vx) / 12 : 0;
+    if (player.onGround || player.climbing || hooked) player.canDouble = true;
   }
 
   // ---------------------------------------------------------------- hazards: lava, burning, mana
@@ -988,6 +1086,7 @@
       player.respawn -= dt;
       if (player.respawn <= 0) { player.dead = false; player.hp = player.maxHp; spawnPlayer(); toast("You respawned"); }
     } else {
+      updateHook(dt);
       movePlayer(dt);
       handleUse(dt);
       if (time - player.lastHurt > 6 && player.hp < player.maxHp) player.hp = Math.min(player.maxHp, player.hp + 2 * dt);
@@ -1004,6 +1103,9 @@
     if (player.manaPotCd > 0) player.manaPotCd -= dt;
     if (player.hurt > 0) player.hurt -= dt;
     updateHazards(dt);
+    Character.animate(player, dt, player.hook && player.hook.state === "latched"
+      ? { state: "jump", vx: player.vx, vy: player.vy }
+      : { onGround: player.onGround, vx: player.vx, vy: player.vy, climbing: player.climbing });
 
     if (player.swing) {
       const sw = player.swing;
@@ -1020,7 +1122,7 @@
       if (r.snapT < 0.25) { r.tx += r.vx * dt; r.ty += r.vy * dt * 0.5; }
       const kk = Math.min(1, dt * 14);
       r.x += (r.tx - r.x) * kk; r.y += (r.ty - r.y) * kk;
-      r.walk = Math.abs(r.vx) > 10 ? r.walk + dt * Math.abs(r.vx) / 12 : 0;
+      Character.animate(r, dt, { state: Character.STATES[r.as] || "idle", vx: r.vx, vy: r.vy });
       if (r.swing) { r.swing.t += dt; if (r.swing.fire) fireTrail(r, r.swing); if (r.swing.t >= r.swing.dur) r.swing = null; }
       if (r.hurt > 0) r.hurt -= dt;
       if (r.bn && !r.dead && Math.random() < dt * 20) particles.push({ x: r.x + Math.random() * 12, y: r.y + Math.random() * 26, vx: 0, vy: -50, life: 0.35, color: "#ff6a1e", noGrav: true });
@@ -1087,6 +1189,8 @@
           vx: Math.round(player.vx), vy: Math.round(player.vy), f: player.facing,
           h: h ? h.icon : "", lt: heldLight(), n: player.name, pvp: settings.pvp ? 1 : 0,
           ar: armorMats(), hp: Math.ceil(player.hp), dead: player.dead ? 1 : 0, ac: myAccs(), bn: player.burn > 0 ? 1 : 0,
+          as: Math.max(0, Character.STATES.indexOf(player.anim ? player.anim.state : "idle")),
+          hk: player.hook ? [Math.round(player.hook.x), Math.round(player.hook.y), player.hook.state === "latched" ? 1 : 0] : 0,
           tod: net.isMaster() ? +(days + tod).toFixed(4) : undefined
         });
       }
@@ -1137,6 +1241,7 @@
       else if ((it.kind === "armor" || it.kind === "accessory") && mouse.leftPressed) quickEquip(sel);
     }
     if (mouse.rightPressed && def(getTile(tx, ty)).chest && inReach(tx, ty)) { openChest(tx, ty); useCd = 0.2; }
+    else if (mouse.rightPressed && def(getTile(tx, ty)).door && inReach(tx, ty)) { toggleDoor(tx, ty); useCd = 0.25; return; }
     if (mouse.right && useCd <= 0) {
       let slot = it && (it.kind === "tile" || it.kind === "wall") ? sel : lastPlaceSlot;
       const ps = slot >= 0 ? inv[slot] : null;
@@ -1158,111 +1263,60 @@
   }
 
   // ---------------------------------------------------------------- render
-  function drawArmor(x, y, tiers, f, legSwing) {
-    const [hd, ch, lg] = tiers || [0, 0, 0];
-    if (lg) {
-      const p = ARMOR_PAL[lg];
-      ctx.fillStyle = p[0];
-      ctx.fillRect(x + 2, y + 20, 3, 7 - Math.max(0, legSwing));
-      ctx.fillRect(x + 7, y + 20, 3, 7 - Math.max(0, -legSwing));
-      ctx.fillStyle = p[2]; ctx.fillRect(x + 2, y + 20, 8, 1);
+  // weapon swing layer: arc trail + the item itself (the front arm is drawn on top by Character.draw)
+  function drawSwingItem(sw, x, y, w, armAngle, p01) {
+    const img = images[sw.icon] || images.woodPick;
+    const sx = x + w / 2, sy = y + 11;
+    if (sw.kind === "sword") {
+      const a0 = swingAngle(sw, 0), giant = (sw.size || 1) >= 1.8;
+      ctx.save();
+      ctx.globalAlpha = (giant ? 0.36 : 0.28) * (1 - p01 * 0.6);
+      ctx.beginPath();
+      ctx.fillStyle = sw.fire ? "#ffb04a" : "#f4f0d8";
+      ctx.arc(sx, sy, 24 * (sw.size || 1), a0, armAngle, sw.facing < 0);
+      ctx.arc(sx, sy, 9, armAngle, a0, sw.facing > 0);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
     }
-    if (ch) {
-      const p = ARMOR_PAL[ch];
-      ctx.fillStyle = p[0]; ctx.fillRect(x + 2, y + 10, 8, 10);
-      ctx.fillStyle = p[1]; ctx.fillRect(x + 1, y + 10, 10, 2); ctx.fillRect(x + 6, y + 12, 1, 7);
-      ctx.fillStyle = p[2]; ctx.fillRect(x + 2, y + 19, 8, 1);
-    }
-    if (hd) {
-      const p = ARMOR_PAL[hd];
-      ctx.fillStyle = p[0]; ctx.fillRect(x + 1, y - 1, 10, 5);
-      ctx.fillRect(f > 0 ? x + 1 : x + 9, y + 3, 2, 4);
-      ctx.fillStyle = p[1]; ctx.fillRect(x + 2, y - 1, 7, 1);
-      ctx.fillStyle = p[2]; ctx.fillRect(x + 1, y + 3, 10, 1);
+    if (sw.kind === "spear" || sw.kind === "bow" || sw.kind === "staff") {
+      // pointed straight at the aim: spears thrust out, bows and staffs are held forward
+      const out = sw.kind === "spear" ? 2 + spearOut(p01) * (sw.reach || 54) * 0.55 : 6;
+      const sz = sw.kind === "spear" ? 1.5 : 1;
+      ctx.save();
+      ctx.translate(sx + Math.cos(armAngle) * out, sy + Math.sin(armAngle) * out);
+      ctx.rotate(armAngle + Math.PI / 4);
+      if (sw.kind === "bow") ctx.drawImage(img, -8, -8, 16, 16);
+      else ctx.drawImage(img, -3 * sz, -13 * sz, 16 * sz, 16 * sz);
+      ctx.restore();
+    } else if (sw.kind !== "throw") {
+      const sz = sw.size || 1;
+      ctx.save();
+      ctx.translate(sx + Math.cos(armAngle) * 6, sy + Math.sin(armAngle) * 6);
+      if (sw.facing > 0) ctx.rotate(armAngle + Math.PI / 4);
+      else { ctx.scale(-1, 1); ctx.rotate(Math.PI - armAngle + Math.PI / 4); }
+      ctx.drawImage(img, -3 * sz, -13 * sz, 16 * sz, 16 * sz);
+      ctx.restore();
     }
   }
 
   function drawPlayer(p) {
     if (p.dead) return;
-    const sw = p.swing;
+    const me = p === player, sw = p.swing;
     let lunge = 0, armAngle = null, p01 = 0;
     if (sw) {
       p01 = Math.min(1, sw.t / sw.dur);
       armAngle = sw.kind === "throw" ? sw.aim + sw.facing * deg(lerp(-60, 30, p01)) : swingAngle(sw, p01);
-      if (sw.kind === "sword") lunge = sw.facing * 2.5 * Math.sin(p01 * Math.PI);
+      if (sw.kind === "sword") lunge = sw.facing * ((sw.size || 1) >= 1.8 ? 3.5 : 2.5) * Math.sin(p01 * Math.PI);
     }
     const x = Math.round(p.x + lunge), y = Math.round(p.y);
-    const f = sw ? sw.facing : p.facing;
-    const legSwing = Math.round(Math.sin(p.walk) * 2);
-    const hurt = p.hurt > 0;
-
-    ctx.fillStyle = hurt ? "#ff6060" : "#2d3550";
-    ctx.fillRect(x + 2, y + 20, 3, 8 - Math.max(0, legSwing));
-    ctx.fillRect(x + 7, y + 20, 3, 8 - Math.max(0, -legSwing));
-    const acc = p === player ? myAccs() : (p.ac || []);
-    ctx.fillStyle = acc.includes("swiftBoots") ? "#d0402a" : (acc.includes("springBoots") ? "#3fbf4a" : "#3a2414");
-    ctx.fillRect(x + 2 + (f > 0 ? 0 : -1), y + 27 - Math.max(0, legSwing), 4, 1);
-    ctx.fillRect(x + 7 + (f > 0 ? 0 : -1), y + 27 - Math.max(0, -legSwing), 4, 1);
-    ctx.fillStyle = hurt ? "#ff8080" : p.color; ctx.fillRect(x + 2, y + 10, 8, 11);
-    ctx.fillStyle = hurt ? "#ffb0a0" : "#f1c79b"; ctx.fillRect(x + 2, y + 1, 8, 9);
-    ctx.fillStyle = "#5a3a1e"; ctx.fillRect(x + 1, y, 10, 3); ctx.fillRect(f > 0 ? x + 1 : x + 9, y + 2, 2, 4);
-    ctx.fillStyle = "#1a1a2a"; ctx.fillRect(f > 0 ? x + 7 : x + 4, y + 5, 1, 2);
-    drawArmor(x, y, p === player ? armorMats() : p.ar, f, legSwing);
-    if (acc.includes("shieldCharm")) {
-      const bx = f > 0 ? x - 2 : x + 10;
-      ctx.fillStyle = "#2f55a8"; ctx.fillRect(bx, y + 11, 4, 7);
-      ctx.fillStyle = "#f0c84a"; ctx.fillRect(bx + 1, y + 13, 2, 1); ctx.fillRect(bx + 1.5, y + 12, 1, 4);
-    }
-    if (acc.includes("minerCharm")) { ctx.fillStyle = "#fff2a0"; ctx.fillRect(f > 0 ? x + 8 : x + 2, y - 1, 2, 2); }
-
-    const sx = x + p.w / 2, sy = y + 11;
-    if (sw) {
-      const img = images[sw.icon] || images.woodPick;
-      if (sw.kind === "sword") {
-        const a0 = swingAngle(sw, 0);
-        ctx.save();
-        ctx.globalAlpha = 0.28 * (1 - p01 * 0.6);
-        ctx.fillStyle = "#f4f0d8";
-        ctx.beginPath();
-        ctx.fillStyle = sw.fire ? "#ffb04a" : "#f4f0d8";
-        ctx.arc(sx, sy, 24 * (sw.size || 1), a0, armAngle, sw.facing < 0);
-        ctx.arc(sx, sy, 9, armAngle, a0, sw.facing > 0);
-        ctx.closePath(); ctx.fill();
-        ctx.restore();
-      }
-      if (sw.kind === "spear" || sw.kind === "bow" || sw.kind === "staff") {
-        // pointed straight at the aim: spears thrust out, bows and staffs are held forward
-        const out = sw.kind === "spear" ? 2 + spearOut(p01) * (sw.reach || 54) * 0.55 : 6;
-        const sz = sw.kind === "spear" ? 1.5 : 1;
-        ctx.save();
-        ctx.translate(sx + Math.cos(armAngle) * out, sy + Math.sin(armAngle) * out);
-        ctx.rotate(armAngle + Math.PI / 4);
-        if (sw.kind === "bow") ctx.drawImage(img, -8, -8, 16, 16);
-        else ctx.drawImage(img, -3 * sz, -13 * sz, 16 * sz, 16 * sz);
-        ctx.restore();
-      } else if (sw.kind !== "throw") {
-        const sz = sw.size || 1;
-        ctx.save();
-        ctx.translate(sx + Math.cos(armAngle) * 6, sy + Math.sin(armAngle) * 6);
-        if (sw.facing > 0) ctx.rotate(armAngle + Math.PI / 4);
-        else { ctx.scale(-1, 1); ctx.rotate(Math.PI - armAngle + Math.PI / 4); }
-        ctx.drawImage(img, -3 * sz, -13 * sz, 16 * sz, 16 * sz);
-        ctx.restore();
-      }
-      ctx.save();
-      ctx.translate(sx, sy); ctx.rotate(armAngle);
-      ctx.fillStyle = "#f1c79b"; ctx.fillRect(0, -1.5, 7, 3);
-      ctx.restore();
-    } else {
-      const held = p === player ? (heldItem() || {}).icon : p.held;
-      if (held === "torch" || held === "lantern") {
-        const hx = f > 0 ? x + 8 : x - 4;
-        ctx.drawImage(images[held], hx, y + 9, 8, 8);
-        ctx.fillStyle = "#f1c79b"; ctx.fillRect(f > 0 ? x + 7 : x + 2, y + 12, 3, 3);
-      } else {
-        ctx.fillStyle = "#f1c79b"; ctx.fillRect(f > 0 ? x + 5 : x + 4, y + 12, 3, 7);
-      }
-    }
+    const held = me ? (heldItem() || {}).icon : p.held;
+    Character.draw(ctx, {
+      x, y, facing: sw ? sw.facing : p.facing, look: me ? profile : (p.look || Character.DEFAULTS),
+      anim: p.anim, hurt: p.hurt > 0, armor: me ? armorMats() : p.ar, accs: me ? myAccs() : (p.ac || []),
+      frontArm: armAngle,
+      holdLight: !sw && (held === "torch" || held === "lantern") ? images[held] : null,
+      drawHeld: sw ? () => drawSwingItem(sw, x, y, p.w, armAngle, p01) : null
+    });
   }
 
   function drawProjectile(p) {
@@ -1306,11 +1360,12 @@
     drawTreeExtras(vx0, vy0, vx1, vy1);
 
     // per-frame tiles: doors, swaying ground props, vines, fallen logs
-    for (let y = vy0; y <= vy1; y++) for (let x = vx0; x <= vx1; x++) {
+    for (let y = vy0; y <= Math.min(world.H - 1, vy1 + DOOR_H - 1); y++) for (let x = Math.max(0, vx0 - 1); x <= Math.min(Wd - 1, vx1 + 1); x++) {
       const id = tiles[y * Wd + x];
-      if (id === T.DOOR_BOTTOM) { ctx.drawImage(images.door, x * TS, (y - 1) * TS, TS, TS * 2); continue; }
       const d = TILES[id];
-      if (d && d.deco) drawProp(id, d, x, y);
+      if (!d) continue;
+      if (d.door === "base") drawDoor(id, d, x, y);
+      else if (d.deco && y <= vy1 && x >= vx0 && x <= vx1) drawProp(id, d, x, y);
     }
 
     // lava (drawn from the bottom of each tile; full when lava is above it)
@@ -1341,6 +1396,8 @@
     for (const r of remotes.values()) drawPlayer(r);
     if (mobs) mobs.draw(ctx, images, { x0: cam.x, y0: cam.y, x1: cam.x + canvas.width / z, y1: cam.y + canvas.height / z });
     drawPlayer(player);
+    if (player.hook && !player.dead) { const sh = shoulder(player); drawHook(sh.x, sh.y, player.hook.x, player.hook.y); }
+    for (const r of remotes.values()) if (r.hk && !r.dead) drawHook(r.x + 6, r.y + 11, r.hk[0], r.hk[1]);
     for (const p of projectiles) drawProjectile(p);
 
     for (const p of particles) {
@@ -1370,6 +1427,7 @@
     if (mobs) for (const m of mobs.all()) { const L = Mobs.TYPES[m.type].light; if (L) sources.push({ x: (m.x + m.w / 2) / TS, y: (m.y + m.h / 2) / TS, s: L }); }
     lightRes = Lighting.compute(world, vx0, vy0, vx1, vy1, sources, 0.45 + 0.55 * daylight());
     Lighting.draw(ctx, lightRes, TS, world);
+    if (hasEffect("spelunker") && !player.dead) drawSpelunker(vx0, vy0, vx1, vy1);
     // warm volcanic colour grade over the Underworld
     if (vy1 >= world.hellTop - 6) {
       const hy = Math.max(vy0, world.hellTop - 6);
@@ -1387,13 +1445,31 @@
       const m = mouseWorld();
       const cx = Math.floor(m.x / TS), cy = Math.floor(m.y / TS);
       const it = heldItem();
-      const h = it && it.tile === T.DOOR_BOTTOM ? 2 : 1;
+      const h = it && it.tile === T.DOOR ? DOOR_H : 1;
       ctx.lineWidth = 2 / z;
       ctx.strokeStyle = inReach(cx, cy) ? (it && (it.kind === "hammer" || it.kind === "wall") ? "rgba(160,200,255,0.9)" : "rgba(255,255,255,0.8)") : "rgba(255,80,80,0.6)";
       ctx.strokeRect(cx * TS, (cy - h + 1) * TS, TS, TS * h);
     }
     drawOverlayText();
     if (mapui && mapui.isOpen()) { mapui.flush(); mapui.drawFull(ctx); }
+  }
+
+  // Spelunker Charm: ores, crystals and chests within ~30 tiles shimmer through the dark
+  const SPELUNK = new Set([T.COPPER_ORE, T.IRON_ORE, T.SILVER_ORE, T.GOLD_ORE, T.MYTHRIL_ORE, T.HELLSTONE, T.CRYSTAL, T.CHEST, T.SHADOW_CHEST]);
+  function drawSpelunker(vx0, vy0, vx1, vy1) {
+    const pcx = (player.x + 6) / TS, pcy = (player.y + 14) / TS, Wd = world.W;
+    const pulse = 0.22 + 0.12 * Math.sin(time * 4);
+    for (let y = vy0; y <= vy1; y++) for (let x = vx0; x <= vx1; x++) {
+      const id = world.tiles[y * Wd + x];
+      if (!SPELUNK.has(id) || (x - pcx) ** 2 + (y - pcy) ** 2 > 900) continue;
+      const c = def(id).chest ? "255,220,120" : "255,240,170";
+      ctx.fillStyle = "rgba(" + c + "," + pulse.toFixed(3) + ")"; ctx.fillRect(x * TS, y * TS, TS, TS);
+      ctx.fillStyle = "rgba(" + c + ",0.75)";
+      ctx.fillRect(x * TS, y * TS, TS, 1); ctx.fillRect(x * TS, y * TS + TS - 1, TS, 1);
+      ctx.fillRect(x * TS, y * TS, 1, TS); ctx.fillRect(x * TS + TS - 1, y * TS, 1, TS);
+      const k = Math.floor(time * 3 + tileHash(x, y, 21) * 10);
+      if (k % 4 === 0) { ctx.fillStyle = "#fffbe0"; ctx.fillRect(x * TS + 2 + (k * 5) % 12, y * TS + 2 + (k * 7) % 12, 1, 1); }
+    }
   }
 
   // ---- trees, props: drawn every frame (they sway or reach outside their tile)
@@ -1456,6 +1532,13 @@
       }
     }
   }
+  // closed: a full panel in its frame · open: frame on the hinge side + the panel swung out (decorative only)
+  function drawDoor(id, d, x, y) {
+    const top = (y - DOOR_H + 1) * TS;
+    if (!d.open) { ctx.drawImage(images.doorClosed, x * TS, top); return; }
+    const img = images.doorOpen;
+    drawFlipped(img, d.open > 0 ? x * TS : x * TS + TS - img.width, top, d.open < 0);
+  }
   // ground props sway in the wind and bend away from players walking through them
   function drawProp(id, d, x, y) {
     const px = x * TS, py = y * TS;
@@ -1514,7 +1597,7 @@
     ctx.fillStyle = "rgba(255,255,255,0.75)";
     const pos = "X " + Math.floor((player.x + 6) / TS) + " Y " + Math.floor((player.y + 28) / TS) + "  " + fps + " fps  seed " + world.seed + (settings.pvp ? "  PvP ON" : "");
     ctx.fillText(pos, 12, canvas.height - 18);
-    if (settings.help) ctx.fillText("A/D move  W/Space jump  S drop  W/S climb rope/chain  1-0/wheel pick  LMB use  RMB place  E inventory+crafting  M map  H heal  N mana  Esc settings", 12, canvas.height - 32);
+    if (settings.help) ctx.fillText("A/D move  W/Space jump  S drop  W/S climb  1-0/wheel pick  LMB use  RMB place/open door  F grappling hook  E inventory+crafting  M map  H heal  N mana  Esc settings", 12, canvas.height - 32);
   }
 
   // ---------------------------------------------------------------- loop
@@ -1554,15 +1637,16 @@
       localStorage.setItem("freeraria-settings", JSON.stringify({ zoom: settings.zoom, help: settings.help, mapReveal: settings.mapReveal }));
       if (k === "pvp") { toast(v ? "PvP is ON. You can hurt (and be hurt by) other PvP players." : "PvP is OFF"); if (net) net.sendMsg(player.name + (v ? " turned PvP on" : " turned PvP off")); }
     },
-    testCabin, testKit, skipTime, toHell,
+    testCabin, testKit, skipTime, toHell, customize: () => Character.openEditor(),
     toggleMap: () => { if (mapui && running) mapui.toggle(playerCenter(), canvas); }
   };
 
   // ---------------------------------------------------------------- network glue
+  function sendLook() { if (net && net.connected()) net.sendLook(Character.toNet(profile)); }
   function remoteFor(actor) {
     let r = remotes.get(actor);
     if (!r) {
-      r = { x: 0, y: 0, tx: 0, ty: 0, vx: 0, vy: 0, w: 12, h: 28, facing: 1, name: "Player " + actor, held: "",
+      r = { x: 0, y: 0, tx: 0, ty: 0, vx: 0, vy: 0, w: 12, h: 28, facing: 1, name: "Player " + actor, held: "", look: null, as: 0, hk: 0, anim: null,
             color: PLAYER_COLORS[(actor - 1) % PLAYER_COLORS.length], swing: null, walk: 0, hurt: 0, fresh: true,
             hp: 100, dead: false, pvp: false, ar: ["", "", ""], lt: 0, bn: 0 };
       remotes.set(actor, r);
@@ -1571,8 +1655,9 @@
   }
 
   function connect(mode) {
-    const name = (ui.name.value || "").trim() || "Player";
+    const name = (ui.name.value || "").trim().slice(0, 14) || "Player";
     localStorage.setItem("freeraria-name", name);
+    profile.name = name; Character.save(profile);
     player.name = name;
     let room = (ui.room.value || "").trim();
     if (mode === "create" && !room) { room = "FR" + Math.floor(1000 + Math.random() * 9000); ui.room.value = room; }
@@ -1589,6 +1674,7 @@
         player.color = PLAYER_COLORS[(net.actorNr - 1) % PLAYER_COLORS.length];
         if (info.host) buildWorld(seed, [], [], [], null);
         startGame();
+        sendLook();
         toast(info.host ? "Room \"" + info.room + "\" created. Click the room code (top right) to copy it." : "Joined room \"" + info.room + "\"");
       },
       onWorld: (c) => buildWorld(c.seed, c.mods || [], c.wmods || [], c.lmods || [], c.ex || "", c.W, c.H),
@@ -1599,6 +1685,7 @@
         r.tx = d.x; r.ty = d.y; r.snapT = 0; r.vx = d.vx || 0; r.vy = d.vy || 0; r.facing = d.f || 1;
         r.held = d.h || ""; r.lt = d.lt || 0; r.pvp = !!d.pvp; r.ar = Array.isArray(d.ar) ? d.ar : ["", "", ""];
         r.hp = d.hp === undefined ? 100 : d.hp; r.dead = !!d.dead; r.ac = d.ac || []; r.bn = d.bn || 0;
+        r.as = d.as | 0; r.hk = Array.isArray(d.hk) && d.hk.length === 3 ? d.hk : 0;
         if (d.tod !== undefined && actor === net.masterActor()) setClock(d.tod);
         if (d.n) r.name = String(d.n).slice(0, 14);
         if (r.fresh) { r.x = r.tx; r.y = r.ty; r.fresh = false; }
@@ -1627,7 +1714,8 @@
       onMobHit: (h, actor) => { if (!mobs || !net.isMaster()) return; const res = mobs.hit(h.id, h.dmg, h.kx, h.ky); if (res) mobDied(res, actor); },
       onMobDie: (msg) => { if (mobs) onMobDie(msg); },
       onTime: (t) => { setClock(t); toast(isDay() ? "Time skipped to day" : "Time skipped to night"); },
-      onPeerJoin: () => toast("A player is joining..."),
+      onPeerJoin: () => { toast("A player is joining..."); sendLook(); },
+      onLook: (actor, lk) => { remoteFor(actor).look = Character.fromNet(lk); },
       onPeerLeave: (actor) => { const r = remotes.get(actor); toast((r ? r.name : "A player") + " left the room"); remotes.delete(actor); },
       onDisconnect: () => { if (running) toast("Disconnected from Photon. You can keep playing offline."); else setButtons(true); }
     });
@@ -1642,6 +1730,7 @@
 
   // ---------------------------------------------------------------- input
   window.addEventListener("keydown", (e) => {
+    if (Character.isEditorOpen()) { if (e.code === "Escape") Character.closeEditor(); return; }
     if (!running) return;
     if (document.activeElement && document.activeElement.tagName === "INPUT" && document.activeElement.type !== "checkbox" && document.activeElement.type !== "range") return;
     if (!e.repeat) pressed[e.code] = true;
@@ -1656,6 +1745,7 @@
       else UI.setSettings(!UI.isSettingsOpen());
     }
     if (e.code === "KeyM" && !e.repeat) G.toggleMap();
+    if (e.code === "KeyF" && !e.repeat) fireHook();
     if (e.code === "KeyH" && !e.repeat && !player.dead) quickHeal();
     if (e.code === "KeyN" && !e.repeat && !player.dead) quickMana();
     if (e.key === "=" || e.key === "+") { if (mapOpen) mapui.zoom(canvas, 1.25); else G.setSetting("zoom", Math.min(6, settings.zoom + 1)); }
@@ -1685,7 +1775,8 @@
   ui.join.addEventListener("click", () => connect("join"));
   ui.solo.addEventListener("click", () => {
     if (net) { net.leave(); net = null; }
-    player.name = (ui.name.value || "").trim() || "Player";
+    player.name = (ui.name.value || "").trim().slice(0, 14) || "Player";
+    profile.name = player.name; Character.save(profile);
     player.color = PLAYER_COLORS[0];
     buildWorld(seedFromText(ui.seed.value), [], [], [], null);
     startGame();
@@ -1695,7 +1786,20 @@
   // ---------------------------------------------------------------- boot
   window.addEventListener("resize", resize);
   resize();
-  ui.name.value = localStorage.getItem("freeraria-name") || "";
+  ui.name.value = profile.name;
+  // character customization (title screen button and Settings button)
+  let lookTimer = null;
+  Character.initEditor({
+    get: () => profile,
+    set: (p) => {
+      profile = p; Character.save(p);
+      ui.name.value = p.name;
+      if (running && p.name) player.name = p.name;
+      clearTimeout(lookTimer); lookTimer = setTimeout(sendLook, 250);       // don't flood the room while dragging a colour
+    }
+  });
+  document.getElementById("btnCustomize").addEventListener("click", () => Character.openEditor());
+  ui.name.addEventListener("input", () => { profile.name = (ui.name.value || "").trim().slice(0, 14); Character.save(profile); });
   setButtons(false);
   setStatus("Loading textures...");
   window.addEventListener("beforeunload", () => { if (mapui) mapui.save(); });
@@ -1718,7 +1822,8 @@
     get mobs() { return mobs; }, get tod() { return tod; }, set tod(v) { tod = v; }, isDay: () => isDay(), openChest: (x, y) => openChest(x, y),
     get liquids() { return liquids; }, toHell, PROJ, setBonus, dmgMult,
     get map() { return mapui; }, get chunks() { return chunks; }, get days() { return days; }, set days(v) { days = v; },
-    biomeAt: (tx) => Biomes.at(world, tx), ingCount, breakTile, tryPlaceTile, setTile, getTile,
+    biomeAt: (tx) => Biomes.at(world, tx), ingCount, breakTile, tryPlaceTile, setTile, getTile, toggleDoor, doorBase,
+    fireHook, get profile() { return profile; },
     spawnMob(type, dx, dy) { return mobs.spawn(type, player.x + (dx || 0) * TS, player.y + (dy || 0) * TS); },
     step(frames) { for (let i = 0; i < (frames || 1); i++) update(1 / 60); render(); }
   };
