@@ -1,6 +1,8 @@
-// Mobs: passive daytime animals, night slimes and wandering eyes, underground skeletons.
+// Mobs: passive daytime animals, night slimes and wandering eyes, underground skeletons,
+// and the Underworld: fire imps (with fireballs), hellbats, lava slimes and bone serpents.
 // The room's Master Client (or you, in Solo) runs all mob AI and spawning and sends
 // snapshots ~10x per second. Everyone else just draws the mobs smoothly.
+// Fireballs are "mobs" too (projectile: 1), so they sync for free.
 (function () {
   const TS = 16;
   // drops: [item, min, max, chance]
@@ -11,14 +13,49 @@
     slime:    { name: "Slime",         w: 14, h: 11, hp: 22, dmg: 9,  hostile: 1, sprite: "slime", drops: [["gel", 1, 3, 1]], kb: 0.8 },
     eye:      { name: "Wandering Eye", w: 14, h: 12, hp: 28, dmg: 13, hostile: 1, fly: 1, sprite: "eye", drops: [["lens", 1, 1, 0.6]], light: 0.3 },
     skeleton: { name: "Skeleton",      w: 12, h: 28, hp: 45, dmg: 16, hostile: 1, sprite: "skeleton", kb: 0.7, stepUp: 1,
-                drops: [["bone", 1, 3, 1], ["torch", 2, 4, 0.4], ["ironBar", 1, 2, 0.25], ["shieldCharm", 1, 1, 0.03], ["regenBand", 1, 1, 0.02]] }
+                drops: [["bone", 1, 3, 1], ["torch", 2, 4, 0.4], ["ironBar", 1, 2, 0.25], ["shieldCharm", 1, 1, 0.03], ["regenBand", 1, 1, 0.02]] },
+    // ---- Underworld ----
+    fireImp:  { name: "Fire Imp",      w: 12, h: 15, hp: 70, dmg: 18, hostile: 1, fly: 1, hell: 1, fireImmune: 1, burn: 1, sprite: "fireImp", light: 0.45, kb: 0.6,
+                drops: [["demonHorn", 1, 1, 0.5], ["hellstone", 2, 5, 0.4], ["healPotion", 1, 1, 0.08], ["obsidianSkull", 1, 1, 0.02]] },
+    hellbat:  { name: "Hellbat",       w: 14, h: 10, hp: 40, dmg: 20, hostile: 1, fly: 1, hell: 1, fireImmune: 1, burn: 1, sprite: "hellbat", light: 0.25,
+                drops: [["batWing", 1, 1, 0.7], ["hellstone", 1, 2, 0.25]] },
+    lavaSlime:{ name: "Lava Slime",    w: 14, h: 11, hp: 60, dmg: 18, hostile: 1, hell: 1, fireImmune: 1, burn: 1, sprite: "lavaSlime", light: 0.45, kb: 0.7,
+                drops: [["magmaGel", 1, 3, 1], ["gel", 1, 2, 0.5]], leavesLava: 1 },
+    boneSerpent: { name: "Bone Serpent", w: 14, h: 14, hp: 380, dmg: 26, hostile: 1, fly: 1, noclip: 1, hell: 1, fireImmune: 1, sprite: "serpentHead", kb: 0.15,
+                drops: [["serpentScale", 2, 4, 1], ["bone", 5, 10, 1], ["hellstoneBar", 3, 6, 0.6], ["lavaCharm", 1, 1, 0.05]], segments: 10 },
+    fireball: { name: "Fireball",      w: 8,  h: 8,  hp: 1,  dmg: 16, hostile: 1, fly: 1, hell: 1, fireImmune: 1, burn: 1, sprite: "fireball", light: 0.6, projectile: 1, drops: [] }
   };
   const TYPE_LIST = Object.keys(TYPES);
   const MAX_MOBS = 30;
+  const SEG_GAP = 11;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-  // api: world(), isSolid(tx,ty), getTile, getWall, players() -> [{x,y,w,h}],
-  //      isAuthority(), isDay(), myActor()
+  // Centers of a bone serpent's body segments (behind the head), from its trail.
+  function segmentPoints(m) {
+    const out = [], tr = m.trail || [];
+    let need = SEG_GAP, px = m.x + m.w / 2, py = m.y + m.h / 2;
+    for (let i = tr.length - 1; i >= 0 && out.length < TYPES[m.type].segments; i--) {
+      const [x, y] = tr[i];
+      let d = Math.hypot(x - px, y - py);
+      while (d >= need && out.length < TYPES[m.type].segments) {
+        const k = need / d;
+        px += (x - px) * k; py += (y - py) * k;
+        out.push([px, py]);
+        d = Math.hypot(x - px, y - py); need = SEG_GAP;
+      }
+      need -= d; px = x; py = y;
+    }
+    return out;
+  }
+  // Hit boxes [x, y, w, h] of a mob (more than one for the serpent).
+  function boxes(m) {
+    const b = [[m.x, m.y, m.w, m.h]];
+    if (TYPES[m.type].segments) for (const [x, y] of segmentPoints(m)) b.push([x - 6, y - 6, 12, 12]);
+    return b;
+  }
+
+  // api: world(), isSolid(tx,ty), getTile, getWall, liquidAt(tx,ty), players() -> [{x,y,w,h}],
+  //      isAuthority(), isDay(), myActor(), killed(result) (authority: mob died to lava)
   function create(api, seed) {
     const mobs = new Map();
     let counter = 0, spawnTimer = 0, time = 0;
@@ -31,9 +68,11 @@
       for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (api.isSolid(tx, ty)) return true;
       return false;
     };
+    const inLava = (m) => api.liquidAt(Math.floor((m.x + m.w / 2) / TS), Math.floor((m.y + m.h - 2) / TS)) > 0;
 
     function moveBody(m, dt) {
       const t = TYPES[m.type];
+      if (t.noclip) { m.x += m.vx * dt; m.y += m.vy * dt; return; }
       let dx = m.vx * dt;
       m.blocked = false;
       while (dx !== 0) {
@@ -50,7 +89,7 @@
       while (dy !== 0) {
         const st = clamp(dy, -1, 1);
         if (!solidRect(m.x, m.y + st, m.w, m.h)) m.y += st;
-        else { if (st > 0) m.onGround = true; m.vy = t.fly ? -m.vy * 0.6 : 0; break; }
+        else { if (st > 0) m.onGround = true; m.blocked = true; m.vy = t.fly ? -m.vy * 0.6 : 0; break; }
         dy -= st;
       }
       if (!t.fly && !m.onGround && m.vy >= 0 && solidRect(m.x, m.y + 1, m.w, m.h)) m.onGround = true;
@@ -67,12 +106,13 @@
     }
 
     function spawn(type, x, y, extra) {
-      if (mobs.size >= MAX_MOBS) return null;
       const t = TYPES[type];
+      if (!t.projectile) { let n = 0; for (const m of mobs.values()) if (!TYPES[m.type].projectile) n++; if (n >= MAX_MOBS) return null; }
       const m = Object.assign({
         id: api.myActor() * 100000 + (++counter), type, x, y, w: t.w, h: t.h, vx: 0, vy: 0,
         hp: t.hp, maxHp: t.hp, facing: rng() < 0.5 ? -1 : 1, dir: rng() < 0.5 ? -1 : 1,
-        timer: rng(), onGround: false, hurt: 0, flee: 0, kbT: 0, lungeCd: 0, walk: 0, flying: 0, tx: x, ty: y
+        timer: rng(), onGround: false, hurt: 0, flee: 0, kbT: 0, lungeCd: 0, walk: 0, flying: 0, tx: x, ty: y,
+        life: 0, shootCd: 2 + rng() * 2, tpCd: 6 + rng() * 4, lavaT: 0, trail: []
       }, extra || {});
       mobs.set(m.id, m);
       return m;
@@ -81,7 +121,7 @@
     // ---------------- AI (authority only) ----------------
     function think(m, dt) {
       const t = TYPES[m.type];
-      m.timer -= dt; m.flee -= dt; m.kbT -= dt; m.lungeCd -= dt;
+      m.timer -= dt; m.flee -= dt; m.kbT -= dt; m.lungeCd -= dt; m.life += dt;
       const day = api.isDay();
       if (t.passive) {
         const n = nearest(m, 12);
@@ -109,29 +149,66 @@
             }
           }
         }
-      } else if (m.type === "slime") {
+      } else if (m.type === "slime" || m.type === "lavaSlime") {
         m.vy = Math.min(m.vy + 1200 * dt, 600);
         if (m.onGround && m.kbT <= 0) {
           m.vx *= 0.85;
           if (m.timer <= 0) {
             const n = nearest(m, 35);
             const dir = n ? Math.sign(n.dx) || 1 : (rng() < 0.5 ? -1 : 1);
-            m.vy = -(240 + rng() * 140); m.vx = dir * (70 + rng() * 50);
+            const big = m.type === "lavaSlime" ? 1.15 : 1;
+            m.vy = -(240 + rng() * 140) * big; m.vx = dir * (70 + rng() * 50) * big;
             m.timer = 0.9 + rng() * 0.9;
           }
         }
-      } else if (m.type === "eye") {
-        const n = day ? null : nearest(m, 45);
+      } else if (m.type === "eye" || m.type === "hellbat") {
+        const bat = m.type === "hellbat";
+        const n = day && !bat ? null : nearest(m, 45);
         let desX, desY;
-        if (day) { desX = m.dir * 80; desY = -120; }
+        if (day && !bat) { desX = m.dir * 80; desY = -120; }
         else if (n) {
-          const k = 140 / Math.max(1, n.d);
-          desX = n.dx * k; desY = n.dy * k + Math.sin(time * 3 + m.id) * 30;
+          const k = (bat ? 230 : 140) / Math.max(1, n.d);
+          desX = n.dx * k + (bat ? Math.sin(time * 7 + m.id) * 90 : 0);
+          desY = n.dy * k + Math.sin(time * (bat ? 9 : 3) + m.id) * (bat ? 70 : 30);
         } else { desX = m.dir * 60; desY = Math.sin(time * 2 + m.id) * 25; }
         if (m.kbT <= 0) {
-          const a = Math.min(1, dt * 1.4); // lazy steering: overshoots and swoops back
+          const a = Math.min(1, dt * (bat ? 2.6 : 1.4)); // lazy steering: overshoots and swoops back
           m.vx += (desX - m.vx) * a; m.vy += (desY - m.vy) * a;
         }
+      } else if (m.type === "fireImp") {
+        const n = nearest(m, 40);
+        m.shootCd -= dt; m.tpCd -= dt;
+        if (n) {
+          const side = n.dx > 0 ? -1 : 1;
+          const gx = n.dx + side * 5 * TS, gy = n.dy - 3 * TS + Math.sin(time * 2 + m.id) * 10;
+          if (m.kbT <= 0) { const a = Math.min(1, dt * 2); m.vx += (clamp(gx, -90, 90) - m.vx) * a; m.vy += (clamp(gy, -70, 70) - m.vy) * a; }
+          m.facing = n.dx > 0 ? 1 : -1;
+          if (m.shootCd <= 0 && n.d < 26 * TS) {
+            m.shootCd = 2.6 + rng() * 1.6;
+            const sp = 150, k = sp / Math.max(1, n.d);
+            spawn("fireball", m.x + m.w / 2 - 4, m.y + 4, { vx: n.dx * k, vy: n.dy * k, owner: m.id });
+          }
+          if (m.tpCd <= 0 || n.d > 34 * TS) {
+            m.tpCd = 7 + rng() * 5;
+            for (let tries = 0; tries < 12; tries++) {
+              const tx = n.p.x + (rng() < 0.5 ? -1 : 1) * (7 + rng() * 7) * TS, ty = n.p.y - (1 + rng() * 6) * TS;
+              if (!solidRect(tx, ty, m.w, m.h)) { m.x = tx; m.y = ty; m.vx = m.vy = 0; m.tp = 0.4; break; }
+            }
+          }
+        } else { m.vx *= 0.95; m.vy = Math.sin(time * 2 + m.id) * 20; }
+      } else if (m.type === "boneSerpent") {
+        const n = nearest(m, 70);
+        let ang = Math.atan2(m.vy, m.vx || 0.01);
+        const want = n ? Math.atan2(n.dy, n.dx) : ang + Math.sin(time * 0.7 + m.id) * 0.5;
+        let diff = ((want - ang + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        ang += clamp(diff, -2.4 * dt, 2.4 * dt);
+        const sp = n && n.d < 6 * TS ? 210 : 165;
+        if (m.kbT <= 0) { m.vx = Math.cos(ang) * sp; m.vy = Math.sin(ang) * sp; }
+      } else if (m.type === "fireball") {
+        if (m.life > 4) { mobs.delete(m.id); return; }
+        m.x += m.vx * dt; m.y += m.vy * dt;
+        if (solidRect(m.x, m.y, m.w, m.h)) mobs.delete(m.id);
+        return;
       } else if (m.type === "skeleton") {
         m.vy = Math.min(m.vy + 1200 * dt, 600);
         const n = nearest(m, 16);
@@ -151,7 +228,16 @@
         }
       }
       moveBody(m, dt);
-      if (Math.abs(m.vx) > 5) m.facing = m.vx > 0 ? 1 : -1;
+      if (Math.abs(m.vx) > 5 && m.type !== "fireImp") m.facing = m.vx > 0 ? 1 : -1;
+      // lava burns everything that isn't from the Underworld
+      if (!t.fireImmune && inLava(m)) {
+        m.lavaT += dt;
+        if (m.lavaT > 0.5) {
+          m.lavaT = 0;
+          const res = hit(m.id, 15, 0, -200);
+          if (res) api.killed(res);
+        }
+      }
     }
 
     // ---------------- spawning (authority only) ----------------
@@ -187,8 +273,28 @@
       const x = px + (rng() < 0.5 ? -1 : 1) * Math.floor(18 + rng() * 16);
       if (x < 1 || x >= w.W - 1) return;
       for (let y = py - 12; y <= py + 12; y++) {
-        if (!api.isSolid(x, y) && !api.isSolid(x, y - 1) && api.isSolid(x, y + 1) && api.getWall(x, y) && y > w.surface[x] + 20) {
+        if (!api.isSolid(x, y) && !api.isSolid(x, y - 1) && api.isSolid(x, y + 1) && api.getWall(x, y) && y > w.surface[x] + 20 && y < w.hellTop) {
           spawn("skeleton", x * TS + 2, (y + 1) * TS - 28.01);
+          return;
+        }
+      }
+    }
+    // Underworld: open air for flyers, ash floor (not lava) for lava slimes
+    function trySpawnHell(p, type) {
+      const w = api.world(), t = TYPES[type];
+      const px = Math.floor((p.x + 6) / TS), py = Math.floor((p.y + 14) / TS);
+      const x = px + (rng() < 0.5 ? -1 : 1) * Math.floor(22 + rng() * 18);
+      if (x < 2 || x >= w.W - 2) return;
+      if (t.fly) {
+        const y = py - Math.floor(rng() * 10);
+        if (y < w.hellTop - 4 || solidRect(x * TS, y * TS, t.w, t.h)) return;
+        spawn(type, x * TS, y * TS);
+        return;
+      }
+      for (let y = py - 14; y <= py + 14; y++) {
+        if (y < w.hellTop) continue;
+        if (!api.isSolid(x, y) && !api.isSolid(x, y - 1) && api.isSolid(x, y + 1) && !api.liquidAt(x, y)) {
+          spawn(type, x * TS + 1, (y + 1) * TS - t.h - 0.01);
           return;
         }
       }
@@ -202,7 +308,21 @@
       const p = players[Math.floor(rng() * players.length)];
       const px = clamp(Math.floor((p.x + 6) / TS), 0, w.W - 1), py = Math.floor((p.y + 14) / TS);
       const nearSurface = py < w.surface[px] + 8;
+      const inHell = py >= w.hellTop;
       const day = api.isDay();
+      if (inHell) {
+        const c = (type) => count((t, m) => m.type === type);
+        const r = rng();
+        if (r < 0.22 && c("hellbat") < 4) trySpawnHell(p, "hellbat");
+        else if (r < 0.36 && c("fireImp") < 3) trySpawnHell(p, "fireImp");
+        else if (r < 0.5 && c("lavaSlime") < 3) trySpawnHell(p, "lavaSlime");
+        else if (r < 0.515 && c("boneSerpent") < 1) {
+          const sx = p.x + (rng() < 0.5 ? -1 : 1) * 30 * TS, sy = p.y + 10 * TS;
+          const s = spawn("boneSerpent", sx, sy, { vx: 0, vy: -150 });
+          if (s) s.trail = [];
+        }
+        return;
+      }
       if (day && nearSurface && count((t) => t.passive) < 6 && rng() < 0.3) {
         trySpawnSurface(p, ["bunny", "bunny", "bird", "sheep"][Math.floor(rng() * 4)]);
       }
@@ -211,7 +331,6 @@
       }
       const skeletons = count((t, m) => m.type === "skeleton");
       if (py > w.surface[px] + 25 && skeletons < 5 && rng() < 0.15) trySpawnCave(p);
-      // mineshaft spawn points (from world generation)
       for (const [sx, sy] of w.spawners || []) {
         const key = sx + "," + sy;
         if ((spawnerReady.get(key) || 0) > time) continue;
@@ -227,13 +346,15 @@
 
     function despawning() {
       const day = api.isDay();
+      const w = api.world();
       for (const [id, m] of mobs) {
         let dmin = Infinity;
         for (const p of api.players()) dmin = Math.min(dmin, Math.hypot(p.x - m.x, p.y - m.y) / TS);
         const t = TYPES[m.type];
-        if (dmin > 100 || m.y > api.world().H * TS || m.y < -200) { mobs.delete(id); continue; }
+        if (dmin > 100 || m.y > w.H * TS + 64 || m.y < -200 || m.x < -64 || m.x > w.W * TS + 64) { mobs.delete(id); continue; }
         if (t.passive && !day && dmin > 30) mobs.delete(id);
         if ((m.type === "slime" || m.type === "eye") && day && dmin > 30) mobs.delete(id);
+        if (t.hell && !t.projectile && dmin > 70) mobs.delete(id);
       }
     }
 
@@ -241,14 +362,24 @@
     function update(dt) {
       time += dt;
       const auth = api.isAuthority();
-      for (const m of mobs.values()) {
+      for (const m of [...mobs.values()]) {
         if (m.hurt > 0) m.hurt -= dt;
+        if (m.tp > 0) m.tp -= dt;
         if (auth) think(m, dt);
         else {
           m.snapT = (m.snapT || 0) + dt;
-          if (m.snapT < 0.2) { m.tx += m.vx * dt; if (!m.onGround) m.ty += m.vy * dt * 0.5; } // short extrapolation only
+          const t = TYPES[m.type];
+          const ext = t.projectile || t.noclip ? 0.35 : 0.2;
+          if (m.snapT < ext) { m.tx += m.vx * dt; if (!m.onGround) m.ty += m.vy * dt * (t.fly ? 1 : 0.5); }
           const k = Math.min(1, dt * 12);
+          if (Math.hypot(m.tx - m.x, m.ty - m.y) > 120) { m.x = m.tx; m.y = m.ty; } // teleported
           m.x += (m.tx - m.x) * k; m.y += (m.ty - m.y) * k;
+        }
+        if (TYPES[m.type].segments) {
+          const tr = m.trail || (m.trail = []);
+          const last = tr[tr.length - 1], cx = m.x + m.w / 2, cy = m.y + m.h / 2;
+          if (!last || Math.hypot(cx - last[0], cy - last[1]) > 3) tr.push([cx, cy]);
+          if (tr.length > 80) tr.splice(0, tr.length - 80);
         }
         m.walk = Math.abs(m.vx) > 8 ? m.walk + dt * Math.abs(m.vx) / 10 : 0;
       }
@@ -272,7 +403,7 @@
         if (!m) {
           const type = TYPE_LIST[ti]; const t = TYPES[type];
           if (!t) continue;
-          m = { id, type, x, y, w: t.w, h: t.h, hp, maxHp: t.hp, hurt: 0, walk: 0, timer: 0, flee: 0, kbT: 0, lungeCd: 0, flying: 0, dir: facing };
+          m = { id, type, x, y, w: t.w, h: t.h, hp, maxHp: t.hp, hurt: 0, walk: 0, timer: 0, flee: 0, kbT: 0, lungeCd: 0, flying: 0, dir: facing, trail: [], life: 0 };
           mobs.set(id, m);
         }
         if (hp < m.hp) m.hurt = 0.2;
@@ -287,13 +418,13 @@
       if (!m) return null;
       const t = TYPES[m.type];
       m.hp -= dmg; m.hurt = 0.2;
-      m.vx = kx * (t.kb || 1); m.vy = ky * (t.kb || 1); m.kbT = 0.25;
+      if (!t.projectile) { m.vx = kx * (t.kb || 1); m.vy = ky * (t.kb || 1); m.kbT = t.noclip ? 0.1 : 0.25; }
       if (t.passive) { m.flee = 5; m.dir = kx > 0 ? 1 : -1; if (m.type === "bird") m.flying = 2.5; }
       if (m.hp > 0) return null;
       mobs.delete(id);
       const drops = [];
       for (const [item, a, b, chance] of t.drops) if (rng() < chance) drops.push([item, a + Math.floor(rng() * (b - a + 1))]);
-      return { id, type: m.type, x: Math.round(m.x + m.w / 2), y: Math.round(m.y + m.h / 2), drops };
+      return { id, type: m.type, x: Math.round(m.x + m.w / 2), y: Math.round(m.y + m.h / 2), drops, lava: t.leavesLava ? 1 : 0 };
     }
 
     // ---------------- drawing ----------------
@@ -302,53 +433,76 @@
       const leg = Math.round(Math.sin(m.walk) * 2);
       const bone = "#ece6d4", dark = "#a8a090";
       ctx.fillStyle = bone;
-      ctx.fillRect(x + 3, y + 19, 2, 9 - Math.max(0, leg));            // legs
+      ctx.fillRect(x + 3, y + 19, 2, 9 - Math.max(0, leg));
       ctx.fillRect(x + 7, y + 19, 2, 9 - Math.max(0, -leg));
-      ctx.fillRect(x + 3, y + 17, 6, 2);                                  // pelvis
-      ctx.fillRect(x + 5, y + 9, 2, 9);                                   // spine
+      ctx.fillRect(x + 3, y + 17, 6, 2);
+      ctx.fillRect(x + 5, y + 9, 2, 9);
       ctx.fillStyle = dark;
-      for (let r = 0; r < 3; r++) ctx.fillRect(x + 2, y + 10 + r * 2, 8, 1); // ribs
+      for (let r = 0; r < 3; r++) ctx.fillRect(x + 2, y + 10 + r * 2, 8, 1);
       ctx.fillStyle = bone;
-      ctx.fillRect(x + 2, y + 1, 8, 8);                                   // skull
+      ctx.fillRect(x + 2, y + 1, 8, 8);
       ctx.fillRect(x + 3, y + 8, 6, 1);
       ctx.fillStyle = "#1a1a22";
-      ctx.fillRect(f > 0 ? x + 6 : x + 3, y + 3, 2, 2);                   // eye sockets
+      ctx.fillRect(f > 0 ? x + 6 : x + 3, y + 3, 2, 2);
       ctx.fillRect(f > 0 ? x + 9 : x + 1, y + 3, 1, 2);
       ctx.fillStyle = "#ff5040";
       ctx.fillRect(f > 0 ? x + 6 : x + 4, y + 4, 1, 1);
-      ctx.fillStyle = bone;                                               // reaching arm
+      ctx.fillStyle = bone;
       const reach = m.lungeCd > 1 ? 7 : 4;
       ctx.fillRect(f > 0 ? x + 8 : x + 4 - reach, y + 11, reach, 2);
     }
 
-    function draw(ctx, images) {
+    function drawRotated(ctx, img, cx, cy, a) {
+      ctx.save();
+      ctx.translate(Math.round(cx), Math.round(cy));
+      ctx.rotate(a);
+      if (Math.cos(a) < 0) ctx.scale(1, -1);
+      ctx.drawImage(img, -img.width / 2, -img.height / 2);
+      ctx.restore();
+    }
+
+    function draw(ctx, images, view) {
       for (const m of mobs.values()) {
         const t = TYPES[m.type];
+        if (view && (m.x < view.x0 - 200 || m.x > view.x1 + 200 || m.y < view.y0 - 200 || m.y > view.y1 + 200)) continue;
         ctx.save();
         if (m.hurt > 0) ctx.globalAlpha = 0.5;
+        if (m.tp > 0) ctx.globalAlpha = 1 - m.tp / 0.4 * 0.8;
         if (m.type === "skeleton" && !images.skeleton) drawSkeleton(ctx, m);
-        else {
+        else if (t.segments) {
+          const pts = segmentPoints(m);
+          let px = m.x + m.w / 2, py = m.y + m.h / 2;
+          const body = images.serpentBody;
+          for (let i = pts.length - 1; i >= 0; i--) {
+            const [sx, sy] = pts[i];
+            const [nx, ny] = i > 0 ? pts[i - 1] : [px, py];
+            drawRotated(ctx, body, sx, sy, Math.atan2(ny - sy, nx - sx));
+          }
+          drawRotated(ctx, images[t.sprite], px, py, Math.atan2(m.vy || 0, m.vx || m.facing));
+        } else {
           const img = images[t.sprite];
           const iw = img.width, ih = img.height;
-          if (m.type === "eye") {
+          if (m.type === "eye" || m.type === "fireball") {
+            drawRotated(ctx, img, m.x + m.w / 2, m.y + m.h / 2, Math.atan2(m.vy || 0, m.vx || m.facing));
+          } else if (m.type === "hellbat" || m.type === "fireImp") {
             ctx.translate(Math.round(m.x + m.w / 2), Math.round(m.y + m.h / 2));
-            const a = Math.atan2(m.vy || 0, m.vx || m.facing);
-            ctx.rotate(a);
-            if (Math.cos(a) < 0) ctx.scale(1, -1);
-            ctx.drawImage(img, -iw / 2, -ih / 2);
+            if (m.facing < 0) ctx.scale(-1, 1);
+            const flap = m.type === "hellbat" ? 0.75 + Math.abs(Math.sin(time * 16 + m.id)) * 0.35 : 1;
+            ctx.scale(1, flap);
+            ctx.drawImage(img, -iw / 2, -ih / 2 + (m.type === "fireImp" ? Math.sin(time * 4 + m.id) : 0));
           } else {
             ctx.translate(Math.round(m.x + m.w / 2), Math.round(m.y + m.h));
             if (m.facing < 0) ctx.scale(-1, 1);
-            if (m.type === "slime") ctx.scale(m.onGround ? 1.12 : 0.9, m.onGround ? 0.88 : 1.12);
-            const scale = m.type === "skeleton" ? 1 : 1;
-            ctx.drawImage(img, -iw / 2 * scale, -ih * scale, iw * scale, ih * scale);
+            if (m.type === "slime" || m.type === "lavaSlime") ctx.scale(m.onGround ? 1.12 : 0.9, m.onGround ? 0.88 : 1.12);
+            ctx.drawImage(img, -iw / 2, -ih, iw, ih);
           }
         }
         ctx.restore();
-        if (m.hp < m.maxHp) {
-          const bx = Math.round(m.x + m.w / 2 - 8), by = Math.round(m.y - 5);
-          ctx.fillStyle = "#300"; ctx.fillRect(bx, by, 16, 2);
-          ctx.fillStyle = TYPES[m.type].passive ? "#6c6" : "#e33"; ctx.fillRect(bx, by, 16 * Math.max(0, m.hp) / m.maxHp, 2);
+        if (m.hp < m.maxHp && !t.projectile) {
+          const bw = t.segments ? 30 : 16;
+          const bx = Math.round(m.x + m.w / 2 - bw / 2), by = Math.round(m.y - 5);
+          ctx.fillStyle = "#300"; ctx.fillRect(bx, by, bw, 2);
+          ctx.fillStyle = t.passive ? "#6c6" : "#e33"; ctx.fillRect(bx, by, bw * Math.max(0, m.hp) / m.maxHp, 2);
         }
       }
     }
@@ -360,5 +514,5 @@
     };
   }
 
-  window.Mobs = { TYPES, TYPE_LIST, create };
+  window.Mobs = { TYPES, TYPE_LIST, create, boxes, segmentPoints };
 })();

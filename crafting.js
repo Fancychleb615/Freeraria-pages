@@ -1,0 +1,144 @@
+// Recipes and chest loot.
+// station: null = by hand · "workbench" | "furnace" | "anvil" | "hellforge" = stand near one (5 tiles)
+(function () {
+  const R = (out, n, ing, station) => ({ out, n, ing, station: station || null });
+  const RECIPES = [
+    // ---- by hand ----
+    R("torch", 4, [["wood", 1]]),
+    R("torch", 8, [["wood", 1], ["gel", 1]]),
+    R("plank", 2, [["wood", 1]]),
+    R("workbench", 1, [["wood", 10]]),
+    R("campfire", 1, [["wood", 10], ["torch", 5]]),
+
+    // ---- workbench ----
+    R("platform", 2, [["wood", 1]], "workbench"),
+    R("door", 1, [["wood", 6]], "workbench"),
+    R("rope", 5, [["wood", 1]], "workbench"),
+    R("woodWall", 4, [["wood", 1]], "workbench"),
+    R("plankWall", 4, [["plank", 1]], "workbench"),
+    R("dirtWall", 4, [["dirt", 1]], "workbench"),
+    R("stoneWall", 4, [["stone", 1]], "workbench"),
+    R("stoneBrick", 1, [["stone", 2]], "workbench"),
+    R("brickWall", 4, [["stoneBrick", 1]], "workbench"),
+    R("woodPick", 1, [["wood", 10]], "workbench"),
+    R("woodSword", 1, [["wood", 7]], "workbench"),
+    R("woodHammer", 1, [["wood", 8]], "workbench"),
+    R("woodBow", 1, [["wood", 10]], "workbench"),
+    R("woodArrow", 10, [["wood", 1], ["stone", 1]], "workbench"),
+    R("flamingArrow", 10, [["woodArrow", 10], ["torch", 1]], "workbench"),
+    R("woodBoomerang", 1, [["wood", 12]], "workbench"),
+    R("sparkWand", 1, [["wood", 10], ["lens", 2], ["crystalShard", 3]], "workbench"),
+    R("healPotion", 1, [["mushroom", 2]], "workbench"),
+    R("manaPotion", 1, [["crystalShard", 1], ["gel", 2]], "workbench"),
+    R("glowstick", 4, [["mushroom", 1], ["torch", 1]], "workbench"),
+    R("furnace", 1, [["stone", 20], ["wood", 4], ["torch", 3]], "workbench"),
+
+    // ---- furnace: smelting ----
+    R("copperBar", 1, [["copperOre", 3]], "furnace"),
+    R("ironBar", 1, [["ironOre", 3]], "furnace"),
+    R("silverBar", 1, [["silverOre", 4]], "furnace"),
+    R("goldBar", 1, [["goldOre", 4]], "furnace"),
+    R("mythrilBar", 1, [["mythrilOre", 5]], "furnace"),
+    R("hellbrick", 2, [["ash", 2], ["obsidian", 1]], "furnace"),
+    R("obsidianWall", 4, [["obsidian", 1]], "furnace"),
+    R("hellbrickWall", 4, [["hellbrick", 1]], "furnace"),
+    R("obsidianSkull", 1, [["obsidian", 20]], "furnace"),
+
+    // ---- anvil ----
+    R("anvil", 1, [["ironBar", 5]], "workbench"),
+    R("copperPick", 1, [["copperBar", 9], ["wood", 3]], "workbench"),
+    R("copperSword", 1, [["copperBar", 7]], "workbench"),
+    R("copperHelmet", 1, [["copperBar", 8]], "workbench"),
+    R("copperChest", 1, [["copperBar", 12]], "workbench"),
+    R("copperLegs", 1, [["copperBar", 10]], "workbench"),
+    R("ironPick", 1, [["ironBar", 10], ["wood", 3]], "anvil"),
+    R("ironSword", 1, [["ironBar", 8]], "anvil"),
+    R("ironSpear", 1, [["ironBar", 9], ["wood", 4]], "anvil"),
+    R("ironHammer", 1, [["ironBar", 8], ["wood", 3]], "anvil"),
+    R("ironHelmet", 1, [["ironBar", 10]], "anvil"),
+    R("ironChest", 1, [["ironBar", 15]], "anvil"),
+    R("ironLegs", 1, [["ironBar", 12]], "anvil"),
+    R("chain", 10, [["ironBar", 1]], "anvil"),
+    R("lantern", 1, [["ironBar", 2], ["torch", 1]], "anvil"),
+    R("bomb", 3, [["ironBar", 1], ["torch", 2]], "anvil"),
+    R("knife", 12, [["ironBar", 1]], "anvil"),
+    R("silverPick", 1, [["silverBar", 10], ["wood", 3]], "anvil"),
+    R("silverSword", 1, [["silverBar", 9]], "anvil"),
+    R("silverBow", 1, [["silverBar", 7]], "anvil"),
+    R("silverHelmet", 1, [["silverBar", 10]], "anvil"),
+    R("silverChest", 1, [["silverBar", 15]], "anvil"),
+    R("silverLegs", 1, [["silverBar", 12]], "anvil"),
+    R("goldPick", 1, [["goldBar", 12], ["wood", 3]], "anvil"),
+    R("goldSword", 1, [["goldBar", 10]], "anvil"),
+    R("goldHammer", 1, [["goldBar", 10], ["wood", 3]], "anvil"),
+    R("goldHelmet", 1, [["goldBar", 12]], "anvil"),
+    R("goldChest", 1, [["goldBar", 18]], "anvil"),
+    R("goldLegs", 1, [["goldBar", 14]], "anvil"),
+    R("mythrilPick", 1, [["mythrilBar", 14]], "anvil"),
+    R("mythrilSword", 1, [["mythrilBar", 12]], "anvil"),
+    R("mythrilSpear", 1, [["mythrilBar", 12], ["wood", 4]], "anvil"),
+    R("mythrilChakram", 1, [["mythrilBar", 10]], "anvil"),
+    R("mythrilStaff", 1, [["mythrilBar", 10], ["crystalShard", 8]], "anvil"),
+    R("mythrilHelmet", 1, [["mythrilBar", 14]], "anvil"),
+    R("mythrilChest", 1, [["mythrilBar", 20]], "anvil"),
+    R("mythrilLegs", 1, [["mythrilBar", 16]], "anvil"),
+    R("hellforge", 1, [["furnace", 1], ["obsidian", 15], ["hellstone", 10]], "anvil"),
+    R("swiftBoots", 1, [["ironBar", 10], ["mushroom", 3]], "anvil"),
+    R("cloudCharm", 1, [["goldBar", 6], ["feather", 8]], "anvil"),
+    R("springBoots", 1, [["ironBar", 4], ["wool", 6], ["gel", 10]], "anvil"),
+    R("regenBand", 1, [["goldBar", 3], ["mushroom", 6], ["meat", 3]], "anvil"),
+    R("minerCharm", 1, [["ironBar", 6], ["lens", 2], ["torch", 5]], "anvil"),
+    R("shieldCharm", 1, [["ironBar", 10], ["bone", 8]], "anvil"),
+
+    // ---- hellforge ----
+    R("hellstoneBar", 1, [["hellstone", 3], ["obsidian", 1]], "hellforge"),
+    R("moltenPick", 1, [["hellstoneBar", 18]], "hellforge"),
+    R("fierySword", 1, [["hellstoneBar", 20], ["serpentScale", 3]], "hellforge"),
+    R("hellBow", 1, [["hellstoneBar", 15], ["batWing", 4]], "hellforge"),
+    R("flamarang", 1, [["hellstoneBar", 14], ["demonHorn", 2]], "hellforge"),
+    R("moltenHelmet", 1, [["hellstoneBar", 15]], "hellforge"),
+    R("moltenChest", 1, [["hellstoneBar", 25]], "hellforge"),
+    R("moltenLegs", 1, [["hellstoneBar", 20]], "hellforge"),
+    R("lavaCharm", 1, [["obsidianSkull", 1], ["hellstoneBar", 8], ["magmaGel", 6]], "hellforge"),
+    R("brazier", 1, [["hellbrick", 4], ["torch", 3]], "hellforge")
+  ];
+
+  const ACCESSORIES = ["swiftBoots", "cloudCharm", "springBoots", "regenBand", "minerCharm", "shieldCharm"];
+
+  // pools: [item, min, max]
+  const POOLS = {
+    surface: [["copperBar", 3, 8], ["ironBar", 2, 5], ["healPotion", 1, 2], ["woodArrow", 20, 40], ["rope", 10, 20],
+              ["glowstick", 4, 8], ["meat", 2, 4], ["copperOre", 8, 16], ["plank", 20, 40], ["platform", 10, 20], ["campfire", 1, 1]],
+    under:   [["ironBar", 3, 8], ["silverBar", 2, 6], ["goldBar", 2, 5], ["healPotion", 1, 3], ["bomb", 2, 5], ["knife", 10, 20],
+              ["glowstick", 4, 8], ["rope", 10, 20], ["chain", 10, 25], ["silverOre", 6, 14], ["goldOre", 5, 10],
+              ["stoneBrick", 20, 40], ["woodArrow", 25, 50], ["manaPotion", 1, 2], ["crystalShard", 2, 5]],
+    deep:    [["goldBar", 4, 8], ["mythrilOre", 6, 12], ["mythrilBar", 2, 5], ["healPotion", 2, 4], ["manaPotion", 1, 3],
+              ["bomb", 4, 8], ["chain", 15, 30], ["flamingArrow", 25, 50], ["crystalShard", 3, 8], ["obsidian", 5, 10]],
+    shadow:  [["hellstoneBar", 5, 10], ["obsidian", 10, 20], ["healPotion", 2, 4], ["manaPotion", 2, 3], ["flamingArrow", 40, 80],
+              ["bomb", 5, 10], ["mythrilBar", 4, 8], ["hellbrick", 20, 40], ["brazier", 1, 2]]
+  };
+  const RARES = {
+    surface: [["woodBoomerang", 0.2], ["woodBow", 0.2]],
+    under:   [["ironSpear", 0.1], ["silverBow", 0.08], ["ironPick", 0.08], ["sparkWand", 0.08]],
+    deep:    [["mythrilChakram", 0.08], ["mythrilSpear", 0.06], ["sparkWand", 0.1], ["goldPick", 0.06]],
+    shadow:  [["infernoStaff", 0.22], ["hellBow", 0.15], ["flamarang", 0.12], ["fierySword", 0.08], ["obsidianSkull", 0.25], ["lavaCharm", 0.1]]
+  };
+
+  // Loot is rolled from the world seed + chest position, so everyone gets the same chest.
+  function chestLoot(rng, kind) {
+    kind = POOLS[kind] ? kind : "under";
+    const out = [["torch", 5 + Math.floor(rng() * 8)]];
+    const pool = POOLS[kind];
+    const picks = 2 + Math.floor(rng() * 2) + (kind === "shadow" ? 1 : 0);
+    for (let i = 0; i < picks; i++) {
+      const [id, a, b] = pool[Math.floor(rng() * pool.length)];
+      out.push([id, a + Math.floor(rng() * (b - a + 1))]);
+    }
+    const accChance = { surface: 0.25, under: 0.45, deep: 0.55, shadow: 0.3 }[kind];
+    if (rng() < accChance) out.push([ACCESSORIES[Math.floor(rng() * ACCESSORIES.length)], 1]);
+    for (const [id, chance] of RARES[kind]) if (rng() < chance) { out.push([id, 1]); break; }
+    return out;
+  }
+
+  window.Crafting = { RECIPES, ACCESSORIES, POOLS, RARES, chestLoot };
+})();

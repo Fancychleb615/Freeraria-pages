@@ -1,13 +1,17 @@
-// Freeraria: game loop, player, items, combat, building, rendering.
+// Freeraria main: game loop, player, items, combat, building, rendering, network glue.
+// Data lives in items.js / accessories.js / crafting.js, the world in worldGen.js +
+// structures.js, lava in liquids.js, mobs in mobs.js and Photon in network.js.
 (function () {
   "use strict";
 
   const TS = 16;
-  const { T, TILES, W: WL, WALLS, ITEMS, RECIPES } = Items;
+  const { T, TILES, W: WL, WALLS, ITEMS } = Items;
+  const RECIPES = Crafting.RECIPES;
   const HOTBAR = 10, INV_SIZE = 50;
   const REACH = 5.5;
   const PLAYER_COLORS = ["#3b6fd1", "#d14b3b", "#3bb36b", "#d1a23b", "#8a3bd1"];
-  const ARMOR_PAL = { 1: ["#b4bac4", "#eef1f6", "#666d79"], 2: ["#f0bf2e", "#fff1a6", "#a57510"] };
+  const ARMOR_PAL = Accessories.ARMOR_PAL;
+  const LAVA_CHARM_TIME = 7;
 
   // ---------------------------------------------------------------- state
   const canvas = document.getElementById("game");
@@ -30,7 +34,7 @@
   const equip = { head: null, chest: null, legs: null, acc1: null, acc2: null, acc3: null, acc4: null, acc5: null };
   const DAY_SECONDS = 600;               // one full day/night cycle = 10 minutes
   let tod = 8 / 24;                      // time of day, 0..1 (0 = midnight)
-  let mobs = null, mobNetTimer = 0;
+  let mobs = null, mobNetTimer = 0, liquids = null, liquidNetTimer = 0;
   let sel = 0, lastPlaceSlot = -1;
   let invDirty = true, craftTimer = 0, hudTimer = 0;
   let useCd = 0, mining = { x: -1, y: -1, layer: 0, dmg: 0, t: 0 };
@@ -47,7 +51,8 @@
     x: 0, y: 0, w: 12, h: 28, vx: 0, vy: 0, onGround: false, facing: 1, swing: null,
     name: "Player", color: PLAYER_COLORS[0], walk: 0, hurt: 0,
     hp: 100, maxHp: 100, dead: false, respawn: 0, lastHurt: -99, potionCd: 0,
-    climbing: false, canDouble: true, iframes: 0, foodCd: 0
+    climbing: false, canDouble: true, iframes: 0, foodCd: 0,
+    mana: 100, maxMana: 100, manaCd: 0, manaPotCd: 0, burn: 0, burnTick: 0, inLava: false, lavaImmune: LAVA_CHARM_TIME
   };
 
   // ---------------------------------------------------------------- helpers
@@ -64,12 +69,14 @@
   const inb = (x, y) => x >= 0 && y >= 0 && x < world.W && y < world.H;
   function getTile(x, y) { if (y < 0) return T.AIR; if (!inb(x, y)) return T.STONE; return world.tiles[y * world.W + x]; }
   function getWall(x, y) { return inb(x, y) ? world.walls[y * world.W + x] : 0; }
-  function setTile(x, y, id) { if (!inb(x, y)) return; const i = y * world.W + x; world.tiles[i] = id; mods.set(i, id); }
+  function setTile(x, y, id) { if (!inb(x, y)) return; const i = y * world.W + x; world.tiles[i] = id; mods.set(i, id); if (liquids) liquids.touched(x, y); }
+  const liquidAt = (x, y) => (inb(x, y) ? world.liquid[y * world.W + x] : 0);
   function setWall(x, y, id) { if (!inb(x, y)) return; const i = y * world.W + x; world.walls[i] = id; wmods.set(i, id); }
   const def = (id) => TILES[id] || {};
   const isSolid = (x, y) => !!def(getTile(x, y)).solid;
   const groundOK = (x, y) => isSolid(x, y + 1) || getTile(x, y + 1) === T.PLATFORM;
   const torchSupported = (x, y) => getWall(x, y) || isSolid(x - 1, y) || isSolid(x + 1, y) || isSolid(x, y + 1);
+  const climbable = (id) => !!def(id).climb;
 
   function rectHitsSolid(x, y, w, h) {
     const x0 = Math.floor(x / TS), x1 = Math.floor((x + w - 0.001) / TS);
@@ -123,7 +130,8 @@
       for (const r of remotes.values()) if (!r.dead) out.push({ x: r.x, y: r.y, w: 12, h: 28 });
       return out;
     },
-    isAuthority: mobAuthority, isDay: () => isDay(), myActor
+    isAuthority: mobAuthority, isDay: () => isDay(), myActor,
+    liquidAt: (x, y) => liquidAt(x, y), killed: (res) => mobDied(res, 0)
   };
   function hitMob(m, dmg, kx, ky) {
     m.hurt = 0.2;
@@ -133,35 +141,62 @@
   }
   function mobDied(res, killer) {           // authority only
     const msg = { id: res.id, t: res.type, x: res.x, y: res.y, k: killer, d: res.drops };
+    if (res.lava && liquids) {                // lava slimes leave a puddle of lava behind
+      const tx = Math.floor(res.x / TS), ty = Math.floor(res.y / TS);
+      if (!isSolid(tx, ty) && liquidAt(tx, ty) < 4) liquids.set(tx, ty, 4);
+    }
     if (net && net.connected()) net.sendMobDie(msg);
     onMobDie(msg);
   }
   function onMobDie(msg) {
     mobs.remove(msg.id);
-    const col = { slime: "#5ccf5c", eye: "#c0303a", skeleton: "#ece6d4", bunny: "#f2ede4", bird: "#4a7ad8", sheep: "#f6f2ea" }[msg.t] || "#ccc";
+    const col = { slime: "#5ccf5c", eye: "#c0303a", skeleton: "#ece6d4", bunny: "#f2ede4", bird: "#4a7ad8", sheep: "#f6f2ea",
+                  fireImp: "#c8321e", hellbat: "#a02a1a", lavaSlime: "#ff6a1e", boneSerpent: "#f2ead8", fireball: "#ffb02e" }[msg.t] || "#ccc";
     for (let i = 0; i < 14; i++) particles.push({ x: msg.x, y: msg.y, vx: (Math.random() - 0.5) * 180, vy: -Math.random() * 180, life: 0.7, color: col });
     if (msg.k === myActor() && msg.d && msg.d.length) {
       msg.d.forEach(([id, n]) => give(id, n));
       toast("+" + msg.d.map(([id, n]) => n + " " + ITEMS[id].name).join(", "));
     }
   }
+  // melee: swords / tools hit everything in a half-circle in front of you
   function hitMobsInArc(sw) {
     const it = sw.item, s = shoulder(player);
-    const dmg = sw.kind === "sword" ? it.dmg : Math.max(2, Math.round(it.power * 3));
-    const range = sw.kind === "sword" ? 38 : 28;
+    const melee = sw.kind === "sword";
+    const dmg = melee ? Math.round(it.dmg * dmgMult()) : Math.max(2, Math.round(it.power * 3));
+    const range = melee ? 38 * (it.size || 1) : 28;
     for (const m of [...mobs.all()]) {
-      const dx = m.x + m.w / 2 - s.x, dy = m.y + m.h / 2 - s.y;
-      if (Math.hypot(dx, dy) < range + Math.max(m.w, m.h) / 2 && dx * sw.facing > -8) hitMob(m, dmg, sw.facing * 140, -130);
+      const hit = Mobs.boxes(m).some(([x, y, w, h]) => {
+        const dx = x + w / 2 - s.x, dy = y + h / 2 - s.y;
+        return Math.hypot(dx, dy) < range + Math.max(w, h) / 2 && dx * sw.facing > -8;
+      });
+      if (hit) hitMob(m, dmg, sw.facing * 140, -130);
     }
   }
+  // spears: hit along the thrust line
+  function spearPoints(sw) {
+    const s = shoulder(player), pts = [];
+    for (let k = 0.2; k <= 1.001; k += 0.1) pts.push([s.x + Math.cos(sw.aim) * sw.item.reach * k, s.y + Math.sin(sw.aim) * sw.item.reach * k]);
+    return pts;
+  }
+  function hitMobsOnLine(sw) {
+    const pts = spearPoints(sw), dmg = Math.round(sw.item.dmg * dmgMult());
+    for (const m of [...mobs.all()]) {
+      if (Mobs.boxes(m).some(([x, y, w, h]) => pts.some(([px, py]) => px > x - 3 && px < x + w + 3 && py > y - 3 && py < y + h + 3))) {
+        hitMob(m, dmg, Math.cos(sw.aim) * 170, -110);
+      }
+    }
+    return pts;
+  }
   function openChest(x, y) {
-    if (getTile(x, y) !== T.CHEST) return;
-    setTile(x, y, T.CHEST_OPEN);
-    if (net) net.sendTiles([[x, y, T.CHEST_OPEN, 0]]);
-    const loot = Items.chestLoot(WorldGen.chestRng(world.seed, x, y));
-    loot.forEach(([id, n]) => give(id, n));
-    toast("Chest: " + loot.map(([id, n]) => n + " " + ITEMS[id].name).join(", "));
-    burst(x, y, "#f2c230", 12);
+    const id = getTile(x, y), d = def(id);
+    if (!d.chest) return;
+    const opened = d.chest === 2 ? T.SHADOW_CHEST_OPEN : T.CHEST_OPEN;
+    setTile(x, y, opened);
+    if (net) net.sendTiles([[x, y, opened, 0]]);
+    const loot = Crafting.chestLoot(WorldGen.chestRng(world.seed, x, y), WorldGen.chestKind(world, x, y, id));
+    loot.forEach(([lid, n]) => give(lid, n));
+    toast((d.chest === 2 ? "Shadow Chest: " : "Chest: ") + loot.map(([lid, n]) => n + " " + ITEMS[lid].name).join(", "));
+    burst(x, y, d.chest === 2 ? "#c87aff" : "#f2c230", 12);
   }
   function eat(slot) {
     const it = ITEMS[inv[slot].id];
@@ -207,12 +242,16 @@
   function defense() {
     let d = 0;
     for (const k of ["head", "chest", "legs"]) if (equip[k]) d += ITEMS[equip[k].id].def;
-    const t = armorTiers();
-    if (t[0] && t[0] === t[1] && t[1] === t[2]) d += 2; // full set bonus
+    const set = setBonus();
+    if (set) d += set.def;
     if (hasEffect("shield")) d += 4;
     return d;
   }
-  function armorTiers() { return ["head", "chest", "legs"].map((k) => equip[k] ? ITEMS[equip[k].id].tier : 0); }
+  function armorMats() { return ["head", "chest", "legs"].map((k) => equip[k] ? ITEMS[equip[k].id].mat : ""); }
+  const setBonus = () => Accessories.setOf(armorMats());
+  const dmgMult = () => { const s = setBonus(); return s && s.dmg ? s.dmg : 1; };
+  const speedMult = () => { const s = setBonus(); return (s && s.speed ? s.speed : 1) * (hasEffect("speed") ? 1.35 : 1); };
+  const fireproof = () => hasEffect("fireproof") || !!(setBonus() || {}).fireproof;
   const hasEffect = (e) => ACC.some((k) => equip[k] && ITEMS[equip[k].id].effect === e);
   const myAccs = () => ACC.map((k) => equip[k] && equip[k].id).filter(Boolean);
   function heldItem() { const s = inv[sel]; return s ? ITEMS[s.id] : null; }
@@ -242,18 +281,25 @@
   }
 
   // ---------------------------------------------------------------- world
-  function buildWorld(seed, modList, wallList) {
+  function buildWorld(seed, modList, wallList, liquidList) {
+    const t0 = performance.now();
     world = WorldGen.generate(seed);
     world.horizon = Math.round(world.surface.reduce((a, b) => a + b, 0) / world.W);
     mods.clear(); wmods.clear();
+    liquids = Liquids.create(world, {
+      isSolid: (x, y) => isSolid(x, y), isAuthority: mobAuthority,
+      players: () => mobApi.players()
+    });
     (modList || []).forEach(([x, y, id]) => setTile(x, y, id));
     (wallList || []).forEach(([x, y, id]) => setWall(x, y, id));
+    liquids.loadMods(liquidList);
+    console.info("[Freeraria] World " + world.W + "x" + world.H + " generated in " + Math.round(performance.now() - t0) + " ms, " + world.structures.length + " structures");
   }
   function worldForSync() {
     const m = [], w = [];
     mods.forEach((id, i) => m.push([i % world.W, (i / world.W) | 0, id]));
     wmods.forEach((id, i) => w.push([i % world.W, (i / world.W) | 0, id]));
-    return { seed: world.seed, mods: m, wmods: w };
+    return { seed: world.seed, mods: m, wmods: w, lmods: liquids ? liquids.forSync() : [] };
   }
   function spawnPlayer() {
     const tx = world.spawnX;
@@ -316,7 +362,11 @@
       const d = def(it.tile);
       if (d.ground && !groundOK(tx, ty)) return false;
       if (it.tile === T.TORCH && !torchSupported(tx, ty)) return false;
-      if (it.tile === T.ROPE && !(isSolid(tx, ty - 1) || [T.ROPE, T.PLATFORM].includes(getTile(tx, ty - 1)) || getTile(tx, ty + 1) === T.ROPE)) return false;
+      const up = getTile(tx, ty - 1);
+      if (it.tile === T.ROPE && !(isSolid(tx, ty - 1) || climbable(up) || up === T.PLATFORM || climbable(getTile(tx, ty + 1)))) return false;
+      // chains hang from blocks, platforms or other chains, or can be fixed to a background wall
+      if (it.tile === T.CHAIN && !(isSolid(tx, ty - 1) || climbable(up) || up === T.PLATFORM || getWall(tx, ty) || climbable(getTile(tx, ty + 1)))) return false;
+      if (!d.solid && liquidAt(tx, ty)) { toast("Can't place that in lava", "inlava"); return false; }
       const touching = getWall(tx, ty) || getTile(tx - 1, ty) || getTile(tx + 1, ty) || getTile(tx, ty - 1) || getTile(tx, ty + 1);
       if (!touching) return false;
       if (d.solid && playersOverlap(tx * TS, ty * TS, TS, TS)) return false;
@@ -360,9 +410,27 @@
     toast("Test cabin built (" + changes.length + " edits)");
   }
   function testKit() {
-    [["ironOre", 30], ["goldOre", 40], ["ironBar", 40], ["goldBar", 60], ["wood", 120], ["stone", 120], ["mushroom", 12],
-     ["gel", 20], ["lens", 4], ["bone", 12], ["feather", 10], ["wool", 8], ["meat", 6]].forEach(([id, n]) => give(id, n));
-    toast("Test materials added. Craft near a workbench / furnace / anvil.");
+    [["copperBar", 40], ["ironBar", 60], ["silverBar", 50], ["goldBar", 60], ["mythrilBar", 60], ["hellstoneBar", 60],
+     ["obsidian", 40], ["hellstone", 20], ["wood", 120], ["stone", 120], ["mushroom", 12], ["crystalShard", 15],
+     ["gel", 20], ["lens", 4], ["bone", 12], ["feather", 10], ["wool", 8], ["meat", 6],
+     ["demonHorn", 3], ["batWing", 5], ["magmaGel", 8], ["serpentScale", 4], ["woodArrow", 100]].forEach(([id, n]) => give(id, n));
+    toast("Test materials added. Craft near a workbench / furnace / anvil / hellforge.");
+  }
+  // Settings > Testing: drop into the Underworld (on a safe spot, not in lava)
+  function toHell() {
+    if (!world || player.dead) return;
+    for (let tries = 0; tries < 400; tries++) {
+      const tx = 20 + Math.floor(Math.random() * (world.W - 40));
+      for (let y = world.hellCeil[tx]; y < world.H - 2; y++) {
+        if (isSolid(tx, y + 1) && !isSolid(tx, y) && !isSolid(tx, y - 1) && !isSolid(tx + 1, y) && !isSolid(tx + 1, y - 1) && !liquidAt(tx, y) && !liquidAt(tx + 1, y) && !liquidAt(tx, y + 1)) {
+          player.x = tx * TS + 2; player.y = (y + 1) * TS - player.h - 0.01; player.vx = player.vy = 0;
+          cam.x = player.x - canvas.width / settings.zoom / 2; cam.y = player.y - canvas.height / settings.zoom / 2;
+          toast("Welcome to the Underworld. Mind the lava!");
+          return;
+        }
+      }
+    }
+    toast("Couldn't find a safe spot");
   }
 
   // ---------------------------------------------------------------- effects
@@ -377,18 +445,27 @@
   // ---------------------------------------------------------------- swings
   function swingAngle(sw, p) {
     if (sw.kind === "sword") return sw.aim + sw.facing * deg(lerp(-120, 80, 1 - Math.pow(1 - p, 4)));
+    if (sw.kind === "spear" || sw.kind === "bow" || sw.kind === "staff") return sw.aim;
     const wind = sw.kind === "hammer" ? 0.32 : 0.25;
     const e = p < wind ? -0.18 * Math.sin(p / wind * Math.PI) : 1 - Math.pow(1 - (p - wind) / (1 - wind), 3);
     return sw.aim + sw.facing * deg(sw.kind === "hammer" ? lerp(-120, 45, e) : lerp(-105, 35, e));
   }
+  // how far a spear is pushed out (0..1) during its thrust
+  const spearOut = (p) => (p < 0.45 ? Math.sin(p / 0.45 * Math.PI / 2) : Math.cos((p - 0.45) / 0.55 * Math.PI / 2));
+  const aimAngle = () => { const s = shoulder(player), m = mouseWorld(); return Math.atan2(m.y - s.y, m.x - s.x); };
 
   function startSwing(it) {
-    const s = shoulder(player), m = mouseWorld();
-    const aim = Math.atan2(m.y - s.y, m.x - s.x);
+    const aim = aimAngle();
     player.facing = Math.cos(aim) >= 0 ? 1 : -1;
     const dur = it.speed * (hasEffect("miner") ? 0.8 : 1);
-    player.swing = { kind: it.kind, aim, facing: player.facing, t: 0, dur, hit: false, item: it, icon: it.icon };
-    if (net) net.sendSwing({ k: it.kind, i: it.icon, a: +aim.toFixed(3), f: player.facing, d: +dur.toFixed(3) });
+    player.swing = { kind: it.kind, aim, facing: player.facing, t: 0, dur, hit: false, item: it, icon: it.icon, size: it.size || 1, reach: it.reach || 0, fire: !!it.fire };
+    if (net) net.sendSwing({ k: it.kind, i: it.icon, a: +aim.toFixed(3), f: player.facing, d: +dur.toFixed(3), s: it.size || 1, r: it.reach || 0, fi: it.fire ? 1 : 0 });
+  }
+  // a short pose for ranged weapons (bow drawn, staff raised, throw)
+  function pose(kind, it, aim, dur) {
+    player.facing = Math.cos(aim) >= 0 ? 1 : -1;
+    player.swing = { kind, aim, facing: player.facing, t: 0, dur, hit: true, item: it, icon: it.icon };
+    if (net) net.sendSwing({ k: kind, i: it.icon, a: +aim.toFixed(3), f: player.facing, d: +dur.toFixed(3) });
   }
 
   function hitBlock(tx, ty, layer, power, hard, color) {
@@ -404,12 +481,22 @@
     const m = mouseWorld();
     const tx = Math.floor(m.x / TS), ty = Math.floor(m.y / TS);
     const it = sw.item;
+    if (sw.kind === "spear") {
+      const pts = hitMobsOnLine(sw);
+      if (net) for (const [actor, r] of remotes) {
+        if (pvpAllowed(r) && pts.some(([px, py]) => overlap(px - 2, py - 2, 4, 4, r.x, r.y, 12, 28))) {
+          net.sendDamage({ t: actor, dmg: Math.round(it.dmg * dmgMult()), kx: Math.cos(sw.aim) * 240, ky: -180, by: player.name });
+          r.hurt = 0.25;
+        }
+      }
+      return;
+    }
     hitMobsInArc(sw);
     if (sw.kind === "pickaxe") {
       const id = getTile(tx, ty);
       if (id === T.AIR || !inReach(tx, ty) || !inb(tx, ty)) return;
-      if (id === T.CHEST) { openChest(tx, ty); return; }
       const d = def(id);
+      if (d.chest) { openChest(tx, ty); return; }
       if (d.minTier && it.tier < d.minTier) { flashes.push({ x: tx, y: ty, t: 0.12 }); toast("You need a better pickaxe for " + d.name, "tier"); return; }
       if (hitBlock(tx, ty, 0, it.power, d.hard || 2, d.color)) {
         const changes = breakTile(tx, ty, true);
@@ -427,11 +514,11 @@
         if (net) net.sendTiles([[tx, ty, 0, 1]]);
       }
     } else if (sw.kind === "sword" && net) {
-      const s = shoulder(player);
+      const s = shoulder(player), range = 36 * (it.size || 1);
       for (const [actor, r] of remotes) {
         const dx = r.x + 6 - s.x, dy = r.y + 14 - s.y;
-        if (pvpAllowed(r) && Math.hypot(dx, dy) < 36 && dx * sw.facing > -6) {
-          net.sendDamage({ t: actor, dmg: it.dmg, kx: sw.facing * 240, ky: -200, by: player.name });
+        if (pvpAllowed(r) && Math.hypot(dx, dy) < range && dx * sw.facing > -6) {
+          net.sendDamage({ t: actor, dmg: Math.round(it.dmg * dmgMult()), kx: sw.facing * 240, ky: -200, by: player.name, b: it.fire ? 1 : 0 });
           r.hurt = 0.25;
         }
       }
@@ -441,7 +528,7 @@
   const pvpAllowed = (r) => settings.pvp && r.pvp && !r.dead;
 
   // ---------------------------------------------------------------- combat & health
-  function applyDamage(dmg, kx, ky, by) {
+  function applyDamage(dmg, kx, ky, by, burn) {
     if (player.dead || player.iframes > 0) return;
     player.iframes = 0.5;
     const real = Math.max(1, Math.round(dmg - defense() * 0.5));
@@ -450,10 +537,11 @@
     const kb = hasEffect("shield") ? 0.3 : 1;
     player.vx = kx * kb; player.vy = ky * kb; player.onGround = false;
     floatText(player.x + 6, player.y - 4, "-" + real, "#ff6060");
+    if (burn && !fireproof()) player.burn = Math.max(player.burn, 4);
     if (player.hp <= 0) die(by);
   }
   function die(by) {
-    player.dead = true; player.hp = 0; player.respawn = 5; player.swing = null;
+    player.dead = true; player.hp = 0; player.respawn = 5; player.swing = null; player.burn = 0;
     for (let i = 0; i < 20; i++) particles.push({ x: player.x + 6, y: player.y + 14, vx: (Math.random() - 0.5) * 220, vy: -Math.random() * 220, life: 1, color: "#c2232f" });
     const msg = by ? player.name + " was slain by " + by : player.name + " was blown up";
     toast(msg);
@@ -461,6 +549,15 @@
   }
   function drinkPotion(slot) {
     const it = ITEMS[inv[slot].id];
+    if (it.mana) {
+      if (player.manaPotCd > 0) { toast("Mana potion cooldown: " + Math.ceil(player.manaPotCd) + "s", "manacd"); return; }
+      if (player.mana >= player.maxMana) { toast("Mana is already full", "fullmana"); return; }
+      player.mana = Math.min(player.maxMana, player.mana + it.mana);
+      player.manaPotCd = it.cooldown;
+      useOne(slot);
+      floatText(player.x + 6, player.y - 4, "+" + it.mana, "#7ab0ff");
+      return;
+    }
     if (player.potionCd > 0) { toast("Potion cooldown: " + Math.ceil(player.potionCd) + "s", "potcd"); return; }
     if (player.hp >= player.maxHp) { toast("Already at full health", "fullhp"); return; }
     player.hp = Math.min(player.maxHp, player.hp + it.heal);
@@ -469,57 +566,126 @@
     floatText(player.x + 6, player.y - 4, "+" + it.heal, "#6aff7a");
   }
   function quickHeal() {
-    const slot = inv.findIndex((s) => s && ITEMS[s.id].kind === "potion");
+    const slot = inv.findIndex((s) => s && ITEMS[s.id].kind === "potion" && ITEMS[s.id].heal);
     if (slot < 0) toast("No healing potions", "nopot"); else drinkPotion(slot);
+  }
+  function quickMana() {
+    const slot = inv.findIndex((s) => s && ITEMS[s.id].kind === "potion" && ITEMS[s.id].mana);
+    if (slot < 0) toast("No mana potions", "nomanapot"); else drinkPotion(slot);
   }
 
   // ---------------------------------------------------------------- projectiles
+  // grav: gravity · stick: sticks in blocks · pierce: extra mobs it can pass through
+  // blast: fiery explosion radius (tiles, no block damage) · returns: boomerang
+  const PROJ = {
+    knife:       { grav: 260, stick: 1, life: 4, size: 10, img: "knife", rot: "vel" },
+    arrow:       { grav: 300, stick: 1, life: 5, size: 12, img: "woodArrow", rot: "vel" },
+    fireArrow:   { grav: 300, stick: 1, life: 5, size: 12, img: "flamingArrow", rot: "vel", light: 0.75, fire: 1, trail: "#ff8a1e" },
+    spark:       { grav: 0, life: 0.55, size: 4, color: "#ffd04a", core: "#fff6c0", light: 0.6, trail: "#ff8a1e" },
+    mythrilBolt: { grav: 0, life: 1.0, size: 5, color: "#3fd0b0", core: "#e0fff8", light: 0.8, pierce: 3, trail: "#b6fff0" },
+    infernoBolt: { grav: 0, life: 0.9, size: 6, color: "#ff7a1e", core: "#fff6c0", light: 1.0, blast: 2.6, fire: 1, trail: "#ff4a1e" },
+    boomerang:   { grav: 0, life: 6, size: 14, rot: "spin", returns: 1, pierce: 99 }
+  };
+  const SPELL_SPEED = { spark: 420, mythrilBolt: 520, infernoBolt: 380 };
+
+  function fireProjectile(kind, aim, speed, dmg, icon, extra) {
+    const s = shoulder(player);
+    const p = Object.assign({ k: kind, x: s.x + Math.cos(aim) * 6, y: s.y + Math.sin(aim) * 6, vx: Math.cos(aim) * speed, vy: Math.sin(aim) * speed, dmg, icon }, extra || {});
+    spawnProj(p, true);
+    if (net) net.sendProj({ k: p.k, x: Math.round(p.x), y: Math.round(p.y), vx: Math.round(p.vx), vy: Math.round(p.vy), i: icon || "", r: p.range || 0 });
+  }
+  function shootBow(it) {
+    const slot = inv.findIndex((s) => s && ITEMS[s.id].kind === "ammo");
+    if (slot < 0) { toast("No arrows! Craft some at a workbench.", "noarrow"); useCd = 0.4; return; }
+    const ammo = ITEMS[inv[slot].id];
+    const kind = it.fire ? "fireArrow" : ammo.proj;
+    const aim = aimAngle();
+    fireProjectile(kind, aim, it.vel, Math.round((it.dmg + ammo.dmg) * dmgMult()), kind === "fireArrow" ? "flamingArrow" : ammo.icon);
+    useOne(slot);
+    pose("bow", it, aim, it.speed * 0.8);
+    useCd = it.speed;
+  }
+  function castStaff(it) {
+    if (player.mana < it.mana) { toast("Not enough mana (M drinks a mana potion)", "nomana"); useCd = 0.3; return; }
+    player.mana -= it.mana; player.manaCd = 1.2;
+    const aim = aimAngle();
+    fireProjectile(it.proj, aim, SPELL_SPEED[it.proj], Math.round(it.dmg * dmgMult()), "");
+    pose("staff", it, aim, Math.min(0.3, it.speed));
+    useCd = it.speed;
+  }
+  function throwBoomerang(it) {
+    if (projectiles.some((p) => p.mine && p.k === "boomerang")) return;
+    const aim = aimAngle();
+    fireProjectile("boomerang", aim, it.vel, Math.round(it.dmg * dmgMult()), it.icon, { range: it.range, fire: !!it.fire });
+    pose("throw", it, aim, 0.2);
+    useCd = 0.25;
+  }
   function throwItem(slot) {
     const it = ITEMS[inv[slot].id];
-    const s = shoulder(player), m = mouseWorld();
-    const a = Math.atan2(m.y - s.y, m.x - s.x);
+    const s = shoulder(player), a = aimAngle();
     const speed = { knife: 480, bomb: 320, glowstick: 360 }[it.proj];
-    const p = { k: it.proj, x: s.x, y: s.y, vx: Math.cos(a) * speed + player.vx * 0.3, vy: Math.sin(a) * speed };
+    const p = { k: it.proj, x: s.x, y: s.y, vx: Math.cos(a) * speed + player.vx * 0.3, vy: Math.sin(a) * speed, dmg: Math.round(11 * dmgMult()), icon: it.icon };
     spawnProj(p, true);
     player.facing = Math.cos(a) >= 0 ? 1 : -1;
     player.swing = { kind: "throw", aim: a, facing: player.facing, t: 0, dur: 0.18, hit: true, icon: it.icon };
     useOne(slot);
     useCd = it.cooldown;
-    if (net) net.sendProj({ k: p.k, x: Math.round(p.x), y: Math.round(p.y), vx: Math.round(p.vx), vy: Math.round(p.vy) });
+    if (net) net.sendProj({ k: p.k, x: Math.round(p.x), y: Math.round(p.y), vx: Math.round(p.vx), vy: Math.round(p.vy), i: it.icon });
   }
   function spawnProj(p, mine) {
-    projectiles.push(Object.assign({ t: 0, mine, fuse: 2.0, life: p.k === "glowstick" ? 60 : 4, stuck: false }, p));
+    const d = PROJ[p.k] || {};
+    projectiles.push(Object.assign({
+      t: 0, mine, fuse: 2.0, life: p.k === "glowstick" ? 60 : (d.life || 4), stuck: false,
+      hits: new Map(), pierce: d.pierce || 0, back: false, speed: Math.hypot(p.vx, p.vy), range: 0.45, owner: 0, dmg: 0
+    }, p));
   }
   const solidAt = (x, y) => isSolid(Math.floor(x / TS), Math.floor(y / TS));
+
+  // a projectile of mine touches mobs / PvP players
+  function projHits(p, d) {
+    const r = Math.max(3, (d.size || 8) / 3);
+    for (const m of [...mobs.all()]) {
+      if (p.hits.has(m.id) && time - p.hits.get(m.id) < 0.35) continue;
+      if (!Mobs.boxes(m).some(([x, y, w, h]) => overlap(p.x - r, p.y - r, r * 2, r * 2, x, y, w, h))) continue;
+      if (d.blast) { blast(p); p.life = 0; return; }
+      hitMob(m, p.dmg, Math.sign(p.vx || 1) * 110, -80);
+      p.hits.set(m.id, time);
+      if (d.returns) p.back = true;
+      if (--p.pierce < 0) { p.life = 0; return; }
+    }
+    if (!net) return;
+    for (const [actor, rp] of remotes) {
+      const key = "p" + actor;
+      if (!pvpAllowed(rp) || (p.hits.has(key) && time - p.hits.get(key) < 0.5)) continue;
+      if (!overlap(p.x - r, p.y - r, r * 2, r * 2, rp.x, rp.y, 12, 28)) continue;
+      if (d.blast) { blast(p); p.life = 0; return; }
+      net.sendDamage({ t: actor, dmg: p.dmg, kx: Math.sign(p.vx || 1) * 160, ky: -120, by: player.name, b: d.fire ? 1 : 0 });
+      rp.hurt = 0.25; p.hits.set(key, time);
+      if (d.returns) p.back = true;
+      if (--p.pierce < 0) { p.life = 0; return; }
+    }
+  }
+
+  function updateBoomerang(p, dt) {
+    const owner = p.mine ? player : remotes.get(p.owner);
+    if (!p.back && (p.t > p.range || solidAt(p.x + p.vx * dt, p.y + p.vy * dt))) p.back = true;
+    if (p.back) {
+      if (!owner || owner.dead) { p.life = 0; return; }
+      const dx = owner.x + 6 - p.x, dy = owner.y + 14 - p.y, d = Math.hypot(dx, dy);
+      if (d < 14) { p.life = 0; return; }
+      const sp = p.speed * 1.15;
+      p.vx = dx / d * sp; p.vy = dy / d * sp;
+    }
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    if (p.mine) projHits(p, PROJ.boomerang);
+    if (p.t > 6) p.life = 0;
+  }
 
   function updateProjectiles(dt) {
     for (let i = projectiles.length - 1; i >= 0; i--) {
       const p = projectiles[i];
       p.t += dt;
-      if (p.k === "knife") {
-        if (!p.stuck) {
-          p.vy += 260 * dt;
-          const steps = Math.ceil(Math.hypot(p.vx, p.vy) * dt / 4);
-          for (let s = 0; s < steps; s++) {
-            p.x += p.vx * dt / steps; p.y += p.vy * dt / steps;
-            if (solidAt(p.x, p.y)) { p.stuck = true; p.life = 1.5; break; }
-          }
-          if (p.mine && p.life > 0) {
-            for (const m of [...mobs.all()]) {
-              if (overlap(p.x - 2, p.y - 2, 4, 4, m.x, m.y, m.w, m.h)) { hitMob(m, 11, Math.sign(p.vx) * 110, -80); p.life = 0; break; }
-            }
-          }
-          if (p.mine && net && p.life > 0) {
-            for (const [actor, r] of remotes) {
-              if (pvpAllowed(r) && overlap(p.x - 2, p.y - 2, 4, 4, r.x, r.y, 12, 28)) {
-                net.sendDamage({ t: actor, dmg: 11, kx: Math.sign(p.vx) * 160, ky: -120, by: player.name });
-                r.hurt = 0.25; p.life = 0;
-              }
-            }
-          }
-        }
-        p.life -= dt;
-      } else {
+      if (p.k === "bomb" || p.k === "glowstick") {
         p.vy = Math.min(p.vy + 700 * dt, 700);
         const nx = p.x + p.vx * dt;
         if (solidAt(nx, p.y)) p.vx *= -0.45; else p.x = nx;
@@ -530,8 +696,46 @@
           if (Math.random() < 0.5) particles.push({ x: p.x + 3, y: p.y - 5, vx: (Math.random() - 0.5) * 30, vy: -40, life: 0.3, color: "#ffb02e" });
           if (p.fuse <= 0) { explode(p); p.life = 0; }
         } else p.life -= dt;
+      } else if (p.k === "boomerang") {
+        updateBoomerang(p, dt);
+        if (p.fire && Math.random() < 0.6) particles.push({ x: p.x, y: p.y, vx: (Math.random() - 0.5) * 30, vy: -30, life: 0.3, color: "#ff8a1e", noGrav: true });
+      } else {
+        const d = PROJ[p.k] || PROJ.knife;
+        if (!p.stuck) {
+          p.vy += (d.grav || 0) * dt;
+          const steps = Math.ceil(Math.hypot(p.vx, p.vy) * dt / 4) || 1;
+          for (let s = 0; s < steps; s++) {
+            p.x += p.vx * dt / steps; p.y += p.vy * dt / steps;
+            if (solidAt(p.x, p.y)) {
+              if (d.blast) { blast(p); p.life = 0; }
+              else if (d.stick) { p.stuck = true; p.life = Math.min(p.life, 1.5); }
+              else { p.life = 0; for (let k = 0; k < 5; k++) particles.push({ x: p.x, y: p.y, vx: (Math.random() - 0.5) * 80, vy: (Math.random() - 0.5) * 80, life: 0.3, color: d.color || "#ccc", noGrav: true }); }
+              break;
+            }
+          }
+          if (d.trail && Math.random() < 0.7) particles.push({ x: p.x, y: p.y, vx: (Math.random() - 0.5) * 20, vy: (Math.random() - 0.5) * 20, life: 0.25, color: d.trail, noGrav: true });
+          if (p.mine && p.life > 0) projHits(p, d);
+        }
+        p.life -= dt;
       }
       if (p.life <= 0 || p.y > world.H * TS) projectiles.splice(i, 1);
+    }
+  }
+
+  // Inferno bolt: a burst of fire that hurts what's around it (doesn't break blocks)
+  function blast(p) {
+    const R = PROJ[p.k].blast;
+    for (let i = 0; i < 30; i++) {
+      const a = Math.random() * Math.PI * 2, sp = 40 + Math.random() * 160;
+      particles.push({ x: p.x, y: p.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.5, color: i % 2 ? "#ff7a1e" : "#ffd04a", noGrav: true });
+    }
+    lights.push({ x: p.x / TS, y: p.y / TS, s: 1.2, t: 0.3 });
+    if (!p.mine) return;
+    for (const m of [...mobs.all()]) {
+      if (Math.hypot(m.x + m.w / 2 - p.x, m.y + m.h / 2 - p.y) < (R + 0.8) * TS) hitMob(m, p.dmg, Math.sign(m.x + m.w / 2 - p.x) * 160, -160);
+    }
+    if (net) for (const [actor, r] of remotes) {
+      if (pvpAllowed(r) && Math.hypot(r.x + 6 - p.x, r.y + 14 - p.y) < (R + 0.8) * TS) net.sendDamage({ t: actor, dmg: p.dmg, kx: Math.sign(r.x + 6 - p.x) * 220, ky: -220, by: player.name, b: 1 });
     }
   }
 
@@ -547,6 +751,8 @@
     const changes = [];
     for (let y = Math.floor(cy - R); y <= Math.ceil(cy + R); y++) for (let x = Math.floor(cx - R); x <= Math.ceil(cx + R); x++) {
       if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) > R || !inb(x, y) || getTile(x, y) === T.AIR) continue;
+      const d = def(getTile(x, y));
+      if (d.chest || (d.minTier || 0) >= 3) continue;  // bombs can't crack obsidian/hellstone/mythril or chests
       changes.push(...breakTile(x, y, true));
     }
     if (net) net.sendTiles(changes);
@@ -564,10 +770,21 @@
   }
 
   // ---------------------------------------------------------------- physics
-  function ropeAtPlayer() {
+  // rope or chain behind the player's middle? returns its column or -1
+  function climbAtPlayer() {
     const tx = Math.floor((player.x + player.w / 2) / TS);
     const y0 = Math.floor(player.y / TS), y1 = Math.floor((player.y + player.h - 1) / TS);
-    for (let y = y0; y <= y1; y++) if (getTile(tx, y) === T.ROPE) return true;
+    for (let y = y0; y <= y1; y++) if (climbable(getTile(tx, y))) return tx;
+    return -1;
+  }
+  // is any part of this rect inside lava? (a tile with level L is filled from the bottom)
+  function lavaAtRect(x, y, w, h) {
+    const x0 = Math.floor(x / TS), x1 = Math.floor((x + w - 0.001) / TS);
+    const y0 = Math.floor(y / TS), y1 = Math.floor((y + h - 0.001) / TS);
+    for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
+      const l = liquidAt(tx, ty);
+      if (l && y + h > (ty + 1) * TS - l * 2 + 1) return true;
+    }
     return false;
   }
   function platformBetween(oldBottom, newBottom) {
@@ -592,13 +809,15 @@
     const left = k.KeyA || k.ArrowLeft, right = k.KeyD || k.ArrowRight;
     const up = k.KeyW || k.ArrowUp, down = k.KeyS || k.ArrowDown;
     const dir = (right ? 1 : 0) - (left ? 1 : 0);
-    const onRope = ropeAtPlayer();
+    const climbCol = climbAtPlayer(), onRope = climbCol >= 0;
     if (onRope && (up || down)) player.climbing = true;
     if (!onRope) player.climbing = false;
+    player.inLava = lavaAtRect(player.x, player.y, player.w, player.h);
+    const lava = player.inLava;
     const jumpEdge = pressed.Space || (!player.climbing && (pressed.KeyW || pressed.ArrowUp));
     const jumpHeld = k.Space || (!player.climbing && up);
 
-    const speed = 125 * (hasEffect("speed") ? 1.35 : 1);
+    const speed = 125 * speedMult() * (lava ? 0.5 : 1);
     const accel = player.onGround || player.climbing ? 1300 : 750;
     if (dir !== 0) {
       player.vx += clamp(dir * speed - player.vx, -accel * dt, accel * dt);
@@ -611,7 +830,13 @@
     if (player.climbing) {
       player.vy = ((down ? 1 : 0) - (up ? 1 : 0)) * 110;
       player.vx *= 0.8;
-      if (pressed.Space) { player.climbing = false; player.vy = -330; }
+      // slide onto the rope/chain so climbing looks smooth
+      if (!dir) player.x += ((climbCol * TS + (TS - player.w) / 2) - player.x) * Math.min(1, dt * 12);
+      if (pressed.Space) { player.climbing = false; player.vy = -330; if (dir) player.vx = dir * speed; }
+    } else if (lava) {
+      // thick lava: slow sinking, hold jump to swim up
+      if (jumpHeld) player.vy = Math.max(player.vy - 1600 * dt, -190);
+      player.vy = Math.min(player.vy + 450 * dt, 110);
     } else {
       if (jumpHeld && player.onGround) { player.vy = hasEffect("jump") ? -450 : -370; player.onGround = false; }
       else if (jumpEdge && !player.onGround && player.canDouble && hasEffect("doubleJump")) {
@@ -656,6 +881,45 @@
     player.walk = player.onGround && Math.abs(player.vx) > 10 ? player.walk + dt * Math.abs(player.vx) / 12 : 0;
   }
 
+  // ---------------------------------------------------------------- hazards: lava, burning, mana
+  function updateHazards(dt) {
+    if (player.dead) return;
+    // mana refills after a short pause
+    if (player.manaCd > 0) player.manaCd -= dt;
+    else if (player.mana < player.maxMana) player.mana = Math.min(player.maxMana, player.mana + 9 * dt);
+    // lava: the Lava Charm gives 7s of immunity that refills outside lava
+    const charm = hasEffect("lavaWalk");
+    if (player.inLava) {
+      if (charm && player.lavaImmune > 0) player.lavaImmune -= dt;
+      else applyDamage(hasEffect("fireproof") ? 20 : 40, 0, -300, "lava", true);
+      if (Math.random() < dt * 20) particles.push({ x: player.x + Math.random() * 12, y: player.y + 20 + Math.random() * 8, vx: (Math.random() - 0.5) * 40, vy: -60, life: 0.4, color: "#ffb02e", noGrav: true });
+    } else if (player.lavaImmune < LAVA_CHARM_TIME) player.lavaImmune = Math.min(LAVA_CHARM_TIME, player.lavaImmune + dt * 2);
+    // burning: 5 HP per second, ignores defense
+    if (fireproof()) player.burn = 0;
+    if (player.burn > 0) {
+      player.burn -= dt;
+      player.burnTick += dt;
+      if (player.burnTick >= 0.5) { player.burnTick = 0; player.hp -= 2.5; player.lastHurt = time; if (player.hp <= 0) die("flames"); }
+      if (Math.random() < dt * 25) particles.push({ x: player.x + Math.random() * 12, y: player.y + Math.random() * 26, vx: (Math.random() - 0.5) * 20, vy: -50, life: 0.35, color: Math.random() < 0.5 ? "#ff6a1e" : "#ffd04a", noGrav: true });
+    }
+  }
+  function statusText() {
+    const out = [];
+    if (player.burn > 0) out.push("On fire!");
+    if (hasEffect("lavaWalk") && player.lavaImmune < LAVA_CHARM_TIME) out.push("Lava charm " + player.lavaImmune.toFixed(1) + "s");
+    if (player.climbing) out.push("Climbing (Space to jump off)");
+    const set = setBonus();
+    if (set) out.push("Set bonus: " + set.text);
+    if (world && player.y / TS > world.hellTop) out.push("The Underworld");
+    return out.join("  |  ");
+  }
+  // fiery weapons leave sparks along the blade
+  function fireTrail(p, sw) {
+    if (Math.random() > 0.8) return;
+    const a = swingAngle(sw, Math.min(1, sw.t / sw.dur)), r = 10 + Math.random() * 16 * (sw.size || 1);
+    particles.push({ x: p.x + 6 + Math.cos(a) * r, y: p.y + 11 + Math.sin(a) * r, vx: (Math.random() - 0.5) * 30, vy: -40, life: 0.35, color: Math.random() < 0.5 ? "#ff6a1e" : "#ffd04a", noGrav: true });
+  }
+
   // ---------------------------------------------------------------- update
   function update(dt) {
     time += dt;
@@ -675,12 +939,15 @@
     if (player.iframes > 0) player.iframes -= dt;
     if (player.foodCd > 0) player.foodCd -= dt;
     if (player.potionCd > 0) player.potionCd -= dt;
+    if (player.manaPotCd > 0) player.manaPotCd -= dt;
     if (player.hurt > 0) player.hurt -= dt;
+    updateHazards(dt);
 
     if (player.swing) {
       const sw = player.swing;
       sw.t += dt;
-      if (!sw.hit && sw.t / sw.dur >= 0.55) { sw.hit = true; swingImpact(sw); }
+      if (!sw.hit && sw.t / sw.dur >= (sw.kind === "spear" ? 0.4 : 0.55)) { sw.hit = true; swingImpact(sw); }
+      if (sw.fire) fireTrail(player, sw);
       if (sw.t >= sw.dur) player.swing = null;
     }
     mining.t += dt;
@@ -692,8 +959,9 @@
       const kk = Math.min(1, dt * 14);
       r.x += (r.tx - r.x) * kk; r.y += (r.ty - r.y) * kk;
       r.walk = Math.abs(r.vx) > 10 ? r.walk + dt * Math.abs(r.vx) / 12 : 0;
-      if (r.swing) { r.swing.t += dt; if (r.swing.t >= r.swing.dur) r.swing = null; }
+      if (r.swing) { r.swing.t += dt; if (r.swing.fire) fireTrail(r, r.swing); if (r.swing.t >= r.swing.dur) r.swing = null; }
       if (r.hurt > 0) r.hurt -= dt;
+      if (r.bn && !r.dead && Math.random() < dt * 20) particles.push({ x: r.x + Math.random() * 12, y: r.y + Math.random() * 26, vx: 0, vy: -50, life: 0.35, color: "#ff6a1e", noGrav: true });
     }
     updateProjectiles(dt);
     if (mobs) {
@@ -701,8 +969,11 @@
       if (!player.dead && player.iframes <= 0) {
         for (const m of mobs.all()) {
           const t = Mobs.TYPES[m.type];
-          if (t.dmg && overlap(player.x, player.y, player.w, player.h, m.x + 1, m.y + 1, m.w - 2, m.h - 2)) {
-            applyDamage(t.dmg, (player.x + 6 < m.x + m.w / 2 ? -1 : 1) * 230, -220, t.name);
+          if (!t.dmg) continue;
+          const touching = Mobs.boxes(m).some(([x, y, w, h]) => overlap(player.x, player.y, player.w, player.h, x + 1, y + 1, w - 2, h - 2));
+          if (touching) {
+            applyDamage(t.dmg, (player.x + 6 < m.x + m.w / 2 ? -1 : 1) * 230, -220, t.name, t.burn);
+            if (t.projectile) hitMob(m, 99, 0, 0);   // a fireball bursts on you
             break;
           }
         }
@@ -710,6 +981,15 @@
       if (net && net.connected() && net.isMaster()) {
         mobNetTimer -= dt;
         if (mobNetTimer <= 0) { mobNetTimer = 0.1; net.sendMobs(mobs.snapshot()); }
+      }
+    }
+    if (liquids) {
+      liquids.update(dt);
+      liquidNetTimer -= dt;
+      if (liquidNetTimer <= 0) {
+        liquidNetTimer = 0.2;
+        const ch = liquids.takeChanges();
+        if (ch && net && net.connected() && net.isMaster()) net.sendLiquid(ch);
       }
     }
     for (let i = particles.length - 1; i >= 0; i--) {
@@ -729,7 +1009,7 @@
           x: Math.round(player.x * 10) / 10, y: Math.round(player.y * 10) / 10,
           vx: Math.round(player.vx), vy: Math.round(player.vy), f: player.facing,
           h: h ? h.icon : "", lt: heldLight(), n: player.name, pvp: settings.pvp ? 1 : 0,
-          ar: armorTiers(), hp: Math.ceil(player.hp), dead: player.dead ? 1 : 0, ac: myAccs(),
+          ar: armorMats(), hp: Math.ceil(player.hp), dead: player.dead ? 1 : 0, ac: myAccs(), bn: player.burn > 0 ? 1 : 0,
           tod: net.isMaster() ? +tod.toFixed(4) : undefined
         });
       }
@@ -752,6 +1032,8 @@
     if (hudTimer <= 0) {
       hudTimer = 0.1;
       UI.setHP(player.hp, player.maxHp, defense());
+      UI.setMana(player.mana, player.maxMana);
+      UI.setStatus(statusText());
       UI.setClock(clockText(), !isDay());
       UI.setRoom(net && net.connected() ? net.roomName : null, net ? net.playerCount() : 1, net ? net.maxPlayers : 1);
     }
@@ -766,7 +1048,10 @@
     const m = mouseWorld();
     const tx = Math.floor(m.x / TS), ty = Math.floor(m.y / TS);
     if (mouse.left && it) {
-      if ((it.kind === "pickaxe" || it.kind === "hammer" || it.kind === "sword") && !player.swing) startSwing(it);
+      if ((it.kind === "pickaxe" || it.kind === "hammer" || it.kind === "sword" || it.kind === "spear") && !player.swing) startSwing(it);
+      else if (it.kind === "bow" && useCd <= 0) shootBow(it);
+      else if (it.kind === "staff" && useCd <= 0) castStaff(it);
+      else if (it.kind === "boomerang" && useCd <= 0) throwBoomerang(it);
       else if (it.kind === "tile" && useCd <= 0) { if (tryPlaceTile(sel, tx, ty)) { useCd = 0.12; lastPlaceSlot = sel; } }
       else if (it.kind === "wall" && useCd <= 0) { if (tryPlaceWall(sel, tx, ty)) { useCd = 0.05; lastPlaceSlot = sel; } }
       else if (it.kind === "throw" && useCd <= 0) throwItem(sel);
@@ -774,7 +1059,7 @@
       else if (it.kind === "food" && mouse.leftPressed) eat(sel);
       else if ((it.kind === "armor" || it.kind === "accessory") && mouse.leftPressed) quickEquip(sel);
     }
-    if (mouse.rightPressed && getTile(tx, ty) === T.CHEST && inReach(tx, ty)) { openChest(tx, ty); useCd = 0.2; }
+    if (mouse.rightPressed && def(getTile(tx, ty)).chest && inReach(tx, ty)) { openChest(tx, ty); useCd = 0.2; }
     if (mouse.right && useCd <= 0) {
       let slot = it && (it.kind === "tile" || it.kind === "wall") ? sel : lastPlaceSlot;
       const ps = slot >= 0 ? inv[slot] : null;
@@ -879,7 +1164,7 @@
     ctx.fillStyle = hurt ? "#ffb0a0" : "#f1c79b"; ctx.fillRect(x + 2, y + 1, 8, 9);
     ctx.fillStyle = "#5a3a1e"; ctx.fillRect(x + 1, y, 10, 3); ctx.fillRect(f > 0 ? x + 1 : x + 9, y + 2, 2, 4);
     ctx.fillStyle = "#1a1a2a"; ctx.fillRect(f > 0 ? x + 7 : x + 4, y + 5, 1, 2);
-    drawArmor(x, y, p === player ? armorTiers() : p.ar, f, legSwing);
+    drawArmor(x, y, p === player ? armorMats() : p.ar, f, legSwing);
     if (acc.includes("shieldCharm")) {
       const bx = f > 0 ? x - 2 : x + 10;
       ctx.fillStyle = "#2f55a8"; ctx.fillRect(bx, y + 11, 4, 7);
@@ -896,17 +1181,29 @@
         ctx.globalAlpha = 0.28 * (1 - p01 * 0.6);
         ctx.fillStyle = "#f4f0d8";
         ctx.beginPath();
-        ctx.arc(sx, sy, 24, a0, armAngle, sw.facing < 0);
+        ctx.fillStyle = sw.fire ? "#ffb04a" : "#f4f0d8";
+        ctx.arc(sx, sy, 24 * (sw.size || 1), a0, armAngle, sw.facing < 0);
         ctx.arc(sx, sy, 9, armAngle, a0, sw.facing > 0);
         ctx.closePath(); ctx.fill();
         ctx.restore();
       }
-      if (sw.kind !== "throw") {
+      if (sw.kind === "spear" || sw.kind === "bow" || sw.kind === "staff") {
+        // pointed straight at the aim: spears thrust out, bows and staffs are held forward
+        const out = sw.kind === "spear" ? 2 + spearOut(p01) * (sw.reach || 54) * 0.55 : 6;
+        const sz = sw.kind === "spear" ? 1.5 : 1;
+        ctx.save();
+        ctx.translate(sx + Math.cos(armAngle) * out, sy + Math.sin(armAngle) * out);
+        ctx.rotate(armAngle + Math.PI / 4);
+        if (sw.kind === "bow") ctx.drawImage(img, -8, -8, 16, 16);
+        else ctx.drawImage(img, -3 * sz, -13 * sz, 16 * sz, 16 * sz);
+        ctx.restore();
+      } else if (sw.kind !== "throw") {
+        const sz = sw.size || 1;
         ctx.save();
         ctx.translate(sx + Math.cos(armAngle) * 6, sy + Math.sin(armAngle) * 6);
         if (sw.facing > 0) ctx.rotate(armAngle + Math.PI / 4);
         else { ctx.scale(-1, 1); ctx.rotate(Math.PI - armAngle + Math.PI / 4); }
-        ctx.drawImage(img, -3, -13, 16, 16);
+        ctx.drawImage(img, -3 * sz, -13 * sz, 16 * sz, 16 * sz);
         ctx.restore();
       }
       ctx.save();
@@ -926,13 +1223,21 @@
   }
 
   function drawProjectile(p) {
-    const img = images[p.k];
+    const d = PROJ[p.k] || {};
+    if (d.color) {                       // magic bolts are drawn as glowing squares
+      const r = d.size / 2;
+      ctx.fillStyle = d.color; ctx.fillRect(p.x - r, p.y - r, d.size, d.size);
+      ctx.fillStyle = d.core; ctx.fillRect(p.x - r / 2, p.y - r / 2, r, r);
+      return;
+    }
+    const img = images[p.icon] || images[d.img] || images[p.k] || images.knife;
     ctx.save();
     ctx.translate(p.x, p.y);
-    if (p.k === "knife") ctx.rotate(Math.atan2(p.vy, p.vx) + Math.PI / 4);
+    if (d.rot === "vel") ctx.rotate(Math.atan2(p.vy, p.vx) + Math.PI / 4);
+    else if (d.rot === "spin") ctx.rotate(p.t * 18);
     else ctx.rotate(p.t * (p.vy || p.vx ? 6 : 0));
-    const s = p.k === "bomb" ? 12 : 10;
-    ctx.drawImage(img, -s / 2, -s / 2, s, s);
+    const sz = d.size || (p.k === "bomb" ? 12 : 10);
+    ctx.drawImage(img, -sz / 2, -sz / 2, sz, sz);
     ctx.restore();
   }
 
@@ -957,7 +1262,7 @@
       if (def(tiles[i]).opaque) continue;
       const w = walls[i];
       if (w) ctx.drawImage(images[WALLS[w].tex], x * TS, y * TS, TS, TS);
-      else if (y > world.surface[x]) { ctx.fillStyle = "#120e0b"; ctx.fillRect(x * TS, y * TS, TS, TS); }
+      else if (y > world.surface[x]) { ctx.fillStyle = y >= world.hellTop ? (y > world.hellTop + 20 ? "#3a120a" : "#2a0d08") : "#120e0b"; ctx.fillRect(x * TS, y * TS, TS, TS); }
     }
 
     // foreground blocks
@@ -977,6 +1282,18 @@
       }
     }
 
+    // lava (drawn from the bottom of each tile; full when lava is above it)
+    const liq = world.liquid, lavaImg = images.lava;
+    for (let y = vy0; y <= vy1; y++) for (let x = vx0; x <= vx1; x++) {
+      const l = liq[y * Wd + x];
+      if (!l || def(tiles[y * Wd + x]).solid) continue;
+      const full = y > 0 && liq[(y - 1) * Wd + x] > 0;
+      const h = full ? TS : Math.max(2, l * 2);
+      const top = y * TS + TS - h;
+      ctx.drawImage(lavaImg, 0, TS - h, TS, h, x * TS, top, TS, h);
+      if (!full) { ctx.fillStyle = "rgba(255,236,140," + (0.35 + 0.3 * Math.sin(time * 3 + x * 0.7)).toFixed(2) + ")"; ctx.fillRect(x * TS, top, TS, 1); }
+    }
+
     // mining cracks
     if (mining.x >= 0) {
       const hard = mining.layer ? (WALLS[getWall(mining.x, mining.y)] || {}).hard : def(getTile(mining.x, mining.y)).hard;
@@ -992,7 +1309,7 @@
       if (tiles[y * Wd + x] === T.LEAVES) ctx.drawImage(images.leaves, x * TS - 8, y * TS - 22, 32, 32);
 
     for (const r of remotes.values()) drawPlayer(r);
-    if (mobs) mobs.draw(ctx, images);
+    if (mobs) mobs.draw(ctx, images, { x0: cam.x, y0: cam.y, x1: cam.x + canvas.width / z, y1: cam.y + canvas.height / z });
     drawPlayer(player);
     for (const p of projectiles) drawProjectile(p);
 
@@ -1014,7 +1331,11 @@
     for (const p of projectiles) {
       if (p.k === "glowstick") sources.push({ x: p.x / TS, y: p.y / TS, s: 0.85 });
       if (p.k === "bomb") sources.push({ x: p.x / TS, y: p.y / TS, s: 0.35 });
+      const pl = (PROJ[p.k] || {}).light || (p.fire ? 0.6 : 0);
+      if (pl) sources.push({ x: p.x / TS, y: p.y / TS, s: pl });
     }
+    if (!player.dead && player.burn > 0) sources.push({ x: (player.x + 6) / TS, y: (player.y + 14) / TS, s: 0.7 });
+    for (const r of remotes.values()) if (!r.dead && r.bn) sources.push({ x: (r.x + 6) / TS, y: (r.y + 14) / TS, s: 0.7 });
     for (const l of lights) sources.push(l);
     if (mobs) for (const m of mobs.all()) { const L = Mobs.TYPES[m.type].light; if (L) sources.push({ x: (m.x + m.w / 2) / TS, y: (m.y + m.h / 2) / TS, s: L }); }
     lightRes = Lighting.compute(world, vx0, vy0, vx1, vy1, sources, 0.45 + 0.55 * daylight());
@@ -1073,7 +1394,7 @@
     ctx.fillStyle = "rgba(255,255,255,0.75)";
     const pos = "X " + Math.floor((player.x + 6) / TS) + " Y " + Math.floor((player.y + 28) / TS) + "  " + fps + " fps  seed " + world.seed + (settings.pvp ? "  PvP ON" : "");
     ctx.fillText(pos, 12, canvas.height - 18);
-    if (settings.help) ctx.fillText("A/D move  W/Space jump  S drop  W/S rope  1-0/wheel pick  LMB use  RMB place  E inventory+crafting  H heal  Esc settings", 12, canvas.height - 32);
+    if (settings.help) ctx.fillText("A/D move  W/Space jump  S drop  W/S climb rope/chain  1-0/wheel pick  LMB use  RMB place  E inventory+crafting  H heal  M mana  Esc settings", 12, canvas.height - 32);
   }
 
   // ---------------------------------------------------------------- loop
@@ -1113,7 +1434,7 @@
       localStorage.setItem("freeraria-settings", JSON.stringify({ zoom: settings.zoom, help: settings.help }));
       if (k === "pvp") { toast(v ? "PvP is ON. You can hurt (and be hurt by) other PvP players." : "PvP is OFF"); if (net) net.sendMsg(player.name + (v ? " turned PvP on" : " turned PvP off")); }
     },
-    testCabin, testKit, skipTime
+    testCabin, testKit, skipTime, toHell
   };
 
   // ---------------------------------------------------------------- network glue
@@ -1122,7 +1443,7 @@
     if (!r) {
       r = { x: 0, y: 0, tx: 0, ty: 0, vx: 0, vy: 0, w: 12, h: 28, facing: 1, name: "Player " + actor, held: "",
             color: PLAYER_COLORS[(actor - 1) % PLAYER_COLORS.length], swing: null, walk: 0, hurt: 0, fresh: true,
-            hp: 100, dead: false, pvp: false, ar: [0, 0, 0], lt: 0 };
+            hp: 100, dead: false, pvp: false, ar: ["", "", ""], lt: 0, bn: 0 };
       remotes.set(actor, r);
     }
     return r;
@@ -1149,14 +1470,14 @@
         startGame();
         toast(info.host ? "Room \"" + info.room + "\" created. Click the room code (top right) to copy it." : "Joined room \"" + info.room + "\"");
       },
-      onWorld: (s, m, w) => buildWorld(s, m, w),
+      onWorld: (s, m, w, l) => buildWorld(s, m, w, l),
       getWorldForSync: worldForSync,
       onState: (actor, d) => {
         if (!running) return;
         const r = remoteFor(actor);
         r.tx = d.x; r.ty = d.y; r.snapT = 0; r.vx = d.vx || 0; r.vy = d.vy || 0; r.facing = d.f || 1;
-        r.held = d.h || ""; r.lt = d.lt || 0; r.pvp = !!d.pvp; r.ar = d.ar || [0, 0, 0];
-        r.hp = d.hp === undefined ? 100 : d.hp; r.dead = !!d.dead; r.ac = d.ac || [];
+        r.held = d.h || ""; r.lt = d.lt || 0; r.pvp = !!d.pvp; r.ar = Array.isArray(d.ar) ? d.ar : ["", "", ""];
+        r.hp = d.hp === undefined ? 100 : d.hp; r.dead = !!d.dead; r.ac = d.ac || []; r.bn = d.bn || 0;
         if (d.tod !== undefined && actor === net.masterActor()) tod = d.tod;
         if (d.n) r.name = String(d.n).slice(0, 14);
         if (r.fresh) { r.x = r.tx; r.y = r.ty; r.fresh = false; }
@@ -1171,13 +1492,15 @@
       onSwing: (actor, d) => {
         const r = remoteFor(actor);
         r.facing = d.f;
-        r.swing = { kind: d.k, aim: d.a, facing: d.f, t: 0, dur: d.d || 0.25, icon: images[d.i] ? d.i : "woodPick" };
+        r.swing = { kind: d.k, aim: d.a, facing: d.f, t: 0, dur: d.d || 0.25, icon: images[d.i] ? d.i : "woodPick", size: d.s || 1, reach: d.r || 0, fire: !!d.fi };
       },
       onDamage: (d) => {
         if (d.t !== net.actorNr || !settings.pvp) return;
-        applyDamage(d.dmg, d.kx, d.ky, d.by);
+        applyDamage(d.dmg, d.kx, d.ky, d.by, d.b);
       },
-      onProj: (actor, p) => spawnProj({ k: p.k, x: p.x, y: p.y, vx: p.vx, vy: p.vy }, false),
+      onProj: (actor, p) => spawnProj({ k: p.k, x: p.x, y: p.y, vx: p.vx, vy: p.vy, icon: p.i || "", range: p.r || 0.45, owner: actor,
+                                        fire: p.i === "flamarang" }, false),
+      onLiquid: (list) => { if (liquids && !net.isMaster()) liquids.apply(list); },
       onMsg: (text) => toast(text),
       onMobs: (list) => { if (mobs && !net.isMaster()) mobs.applySnapshot(list); },
       onMobHit: (h, actor) => { if (!mobs || !net.isMaster()) return; const res = mobs.hit(h.id, h.dmg, h.kx, h.ky); if (res) mobDied(res, actor); },
@@ -1207,6 +1530,7 @@
     if (e.code === "KeyE" && !e.repeat) UI.toggleInventory();
     if (e.code === "Escape") { if (UI.isInvOpen()) UI.toggleInventory(false); else UI.setSettings(!UI.isSettingsOpen()); }
     if (e.code === "KeyH" && !e.repeat && !player.dead) quickHeal();
+    if (e.code === "KeyM" && !e.repeat && !player.dead) quickMana();
     if (e.key === "=" || e.key === "+") G.setSetting("zoom", Math.min(6, settings.zoom + 1));
     if (e.key === "-" || e.key === "_") G.setSetting("zoom", Math.max(1, settings.zoom - 1));
     if (e.code === "KeyR" && !e.repeat && !player.dead) spawnPlayer();
@@ -1261,6 +1585,8 @@
     get net() { return net; }, get images() { return images; }, projectiles,
     give, count, craft: (id) => craft(RECIPES.find((r) => r.out === id)), nearStations, defense,
     get mobs() { return mobs; }, get tod() { return tod; }, set tod(v) { tod = v; }, isDay: () => isDay(), openChest: (x, y) => openChest(x, y),
+    get liquids() { return liquids; }, toHell, PROJ, setBonus, dmgMult,
+    spawnMob(type, dx, dy) { return mobs.spawn(type, player.x + (dx || 0) * TS, player.y + (dy || 0) * TS); },
     step(frames) { for (let i = 0; i < (frames || 1); i++) update(1 / 60); render(); }
   };
 })();

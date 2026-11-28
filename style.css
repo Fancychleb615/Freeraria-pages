@@ -139,6 +139,10 @@ button.solo { grid-column: 1 / -1; background: #4f9a33; border-bottom-color: #2f
 #hpBar { position: relative; height: 18px; background: rgba(20, 10, 14, 0.85); border: 2px solid #5a2630; }
 #hpFill { height: 100%; width: 100%; background: linear-gradient(#ff5a64, #c2232f); }
 #hpText { position: absolute; inset: 0; font-size: 12px; line-height: 18px; text-align: center; text-shadow: 1px 1px 0 #000; }
+#manaBar { position: relative; height: 12px; background: rgba(10, 14, 30, 0.85); border: 2px solid #26305a; margin-top: 3px; }
+#manaFill { height: 100%; width: 100%; background: linear-gradient(#6a9aff, #2a4ac2); }
+#manaText { position: absolute; inset: 0; font-size: 10px; line-height: 12px; text-align: center; text-shadow: 1px 1px 0 #000; }
+#statusLine { display: none; margin-top: 4px; padding: 3px 6px; font-size: 11px; background: rgba(0, 0, 0, 0.55); color: #ffd890; border-radius: 3px; max-width: 260px; }
 .hudButtons { display: flex; gap: 6px; }
 .hudButtons button { flex: 1; padding: 5px 4px; font-size: 12px; }
 
