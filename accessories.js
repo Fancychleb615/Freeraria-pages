@@ -10,7 +10,8 @@
     minerCharm:    { name: "Miner's Charm",   effect: "miner",      text: "mine/swing 20% faster, +1.5 tiles reach, small light" },
     shieldCharm:   { name: "Guardian Shield", effect: "shield",     text: "+4 defense, much less knockback" },
     obsidianSkull: { name: "Obsidian Skull",  effect: "fireproof",  text: "never catch fire · lava hurts half as much" },
-    lavaCharm:     { name: "Lava Charm",      effect: "lavaWalk",   text: "7 seconds of full lava immunity (refills out of lava)" }
+    lavaCharm:     { name: "Lava Charm",      effect: "lavaWalk",   text: "7 seconds of full lava immunity (refills out of lava)" },
+    spelunkerCharm:{ name: "Spelunker Charm", effect: "spelunker",  text: "ores, crystals and chests nearby glow through the dark" }
   };
 
   // full-set bonuses: def = extra defense, dmg = damage multiplier, speed = run speed multiplier

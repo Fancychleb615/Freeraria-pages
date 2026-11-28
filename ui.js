@@ -240,6 +240,7 @@
     $("btnHell").onclick = () => { G.toHell(); setSettings(false); };
     $("mapReveal").onchange = (e) => G.setSetting("mapReveal", e.target.checked);
     $("btnMap").onclick = () => G.toggleMap();
+    $("btnCustomize2").onclick = () => { setSettings(false); G.customize(); };
     $("minimap").onclick = () => G.toggleMap();
     $("roomChip").onclick = () => {
       const el = $("roomName");
