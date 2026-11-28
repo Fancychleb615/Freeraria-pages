@@ -24,7 +24,8 @@
   function compute(world, x0, y0, x1, y1, sources, sunLevel) {
     if (sunLevel === undefined) sunLevel = 1;
     tables();
-    const { W, H, tiles, walls } = world;
+    const { W, H, tiles, walls, liquid } = world;
+    const hellTop = world.hellTop || H;
     const rx0 = Math.max(0, x0 - MARGIN), ry0 = Math.max(0, y0 - MARGIN);
     const rx1 = Math.min(W - 1, x1 + MARGIN), ry1 = Math.min(H - 1, y1 + MARGIN);
     const w = rx1 - rx0 + 1, h = ry1 - ry0 + 1;
@@ -40,6 +41,8 @@
           fade[i] = opaque[t] ? SOLID_FADE : AIR_FADE;
           if (sun && !opaque[t] && !walls[k]) L[i] = sunLevel;
           if (emit[t] > L[i]) L[i] = emit[t];
+          if (liquid && liquid[k]) { const e = 0.55 + liquid[k] * 0.05; if (e > L[i]) L[i] = e; }
+          if (y >= hellTop && !opaque[t] && L[i] < 0.16) L[i] = 0.16;   // faint red glow of the Underworld
         }
         if (opaque[t] || walls[k]) sun = false;
       }

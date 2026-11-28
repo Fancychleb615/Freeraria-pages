@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Freeraria – test build</title>
-  <link rel="stylesheet" href="./style.css?v=6">
+  <link rel="stylesheet" href="./style.css?v=7">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -22,6 +22,8 @@
       </div>
       <div id="clock">Day 08:00</div>
       <div id="hpBar"><div id="hpFill"></div><span id="hpText"></span></div>
+      <div id="manaBar"><div id="manaFill"></div><span id="manaText"></span></div>
+      <div id="statusLine"></div>
       <div class="hudButtons">
         <button id="btnInventory" title="Inventory & crafting (E)">Inventory [E]</button>
         <button id="btnSettings" title="Settings (Esc)">⚙ Settings</button>
@@ -54,6 +56,7 @@
     <button id="btnTestCabin">Build a test cabin next to me</button>
     <button id="btnTestKit">Give test materials (ores, bars, wood, stone, mob drops)</button>
     <div class="row"><button id="btnNight">Skip to night</button><button id="btnDay">Skip to day</button></div>
+    <button id="btnHell">Teleport to the Underworld (R = back to spawn)</button>
     <button id="closeSettings" class="close">Close</button>
   </div>
 
@@ -75,7 +78,7 @@
         <button id="btnSolo" class="solo">Solo Offline Test</button>
       </div>
       <p id="status"></p>
-      <p class="hint">A/D move · W/Space jump · S drop through platforms · W/S climb rope · 1–0 or wheel pick · left-click use · right-click place · E inventory & crafting · H heal · Esc settings</p>
+      <p class="hint">A/D move · W/Space jump · S drop through platforms · W/S climb rope &amp; chains · 1–0 or wheel pick · left-click use · right-click place · E inventory &amp; crafting · H heal · M mana · Esc settings</p>
     </div>
   </div>
 
@@ -98,15 +101,19 @@
   </script>
 
   <!-- bump ?v= on every update so browsers fetch the new files -->
-  <script src="./config.js?v=6"></script>
-  <script src="./items.js?v=6"></script>
-  <script src="./sprites.js?v=6"></script>
-  <script src="./assets.js?v=6"></script>
-  <script src="./worldGen.js?v=6"></script>
-  <script src="./lighting.js?v=6"></script>
-  <script src="./mobs.js?v=6"></script>
-  <script src="./network.js?v=6"></script>
-  <script src="./ui.js?v=6"></script>
-  <script src="./game.js?v=6"></script>
+  <script src="./config.js?v=7"></script>
+  <script src="./accessories.js?v=7"></script>
+  <script src="./items.js?v=7"></script>
+  <script src="./crafting.js?v=7"></script>
+  <script src="./sprites.js?v=7"></script>
+  <script src="./assets.js?v=7"></script>
+  <script src="./structures.js?v=7"></script>
+  <script src="./worldGen.js?v=7"></script>
+  <script src="./liquids.js?v=7"></script>
+  <script src="./lighting.js?v=7"></script>
+  <script src="./mobs.js?v=7"></script>
+  <script src="./network.js?v=7"></script>
+  <script src="./ui.js?v=7"></script>
+  <script src="./main.js?v=7"></script>
 </body>
 </html>

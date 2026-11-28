@@ -72,7 +72,7 @@
 
   function renderCrafting() {
     const near = G.nearStations();
-    $("stations").innerHTML = ["workbench", "furnace", "anvil"].map((s) =>
+    $("stations").innerHTML = ["workbench", "furnace", "anvil", "hellforge"].map((s) =>
       '<span class="st' + (near[s] ? " on" : "") + '">' + (near[s] ? "✓ " : "✗ ") + s + "</span>").join(" ");
     const only = $("onlyCraftable").checked;
     let h = "";
@@ -204,6 +204,18 @@
     el.classList.toggle("night", night);
   }
 
+  function setMana(m, max) {
+    $("manaFill").style.width = Math.max(0, m / max * 100) + "%";
+    $("manaText").textContent = "Mana " + Math.floor(m) + "/" + max;
+  }
+  let lastStatus = null;
+  function setStatus(text) {
+    if (text === lastStatus) return;
+    lastStatus = text;
+    $("statusLine").textContent = text;
+    $("statusLine").style.display = text ? "block" : "none";
+  }
+
   function setHP(hp, max, def) {
     $("hpFill").style.width = Math.max(0, hp / max * 100) + "%";
     $("hpText").textContent = "HP " + Math.max(0, Math.ceil(hp)) + "/" + max + (def ? "   DEF " + def : "");
@@ -223,6 +235,7 @@
     $("btnTestKit").onclick = () => { G.testKit(); };
     $("btnNight").onclick = () => { G.skipTime(true); };
     $("btnDay").onclick = () => { G.skipTime(false); };
+    $("btnHell").onclick = () => { G.toHell(); setSettings(false); };
     $("roomChip").onclick = () => {
       const el = $("roomName");
       const range = document.createRange(); range.selectNodeContents(el);
@@ -240,7 +253,7 @@
   }
 
   window.UI = {
-    init, refresh, toggleInventory, setSettings, setRoom, setHP, setClock,
+    init, refresh, toggleInventory, setSettings, setRoom, setHP, setMana, setStatus, setClock,
     isInvOpen: () => invOpen, isSettingsOpen: () => setOpen,
     renderCrafting: () => { if (invOpen) renderCrafting(); }
   };

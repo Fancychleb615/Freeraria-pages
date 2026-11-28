@@ -4,17 +4,19 @@
 //   2 TILES      batch of edits [[x, y, id, layer], ...]  layer 0 = block, 1 = background wall
 //   3 WORLD      seed + every edit so far, sent by the Master Client to a new player
 //                { seed, mods: [[x, y, tileId]], wmods: [[x, y, wallId]] }
-//   4 SWING      { k: "pickaxe" | "hammer" | "sword", i: icon, a: aim angle, f: facing, d: duration }
+//   4 SWING      { k: "pickaxe" | "hammer" | "sword" | "spear" | "bow" | "staff" | "boomerang" | "throw", i: icon, a: aim angle, f: facing, d: duration, s: size }
 //   5 DAMAGE     { t: target actor, dmg, kx, ky, by: attacker name }
 //   6 REQ_WORLD  new player asks the Master Client for the world
-//   7 PROJ       thrown item { k: "bomb" | "knife" | "glowstick", x, y, vx, vy }
+//   7 PROJ       projectile { k: kind (bomb, knife, glowstick, arrow, fireArrow, spark, mythrilBolt, infernoBolt, boomerang), x, y, vx, vy, i: icon }
 //   8 MSG        chat-style notice { text }
 //   9 MOBS       Master Client -> all: mob snapshot { m: [[id, type, x, y, vx, vy, hp, facing, onGround], ...] }
 //  10 MOB_HIT    player -> Master Client: { id, dmg, kx, ky }
 //  11 MOB_DIE    Master Client -> all: { id, t: type, x, y, k: killer actor, d: [[item, n], ...] } (killer gets the drops)
 //  12 TIME       time of day { tod } (Settings > skip to day/night)
+//  13 LIQUID     Master Client -> all: lava levels that changed { c: [[tileIndex, level 0-8], ...] }
+//   (WORLD also carries lmods: [[tileIndex, level]] so joiners see lava that has flowed)
 (function () {
-  const EV = { STATE: 1, TILES: 2, WORLD: 3, SWING: 4, DAMAGE: 5, REQ_WORLD: 6, PROJ: 7, MSG: 8, MOBS: 9, MOB_HIT: 10, MOB_DIE: 11, TIME: 12 };
+  const EV = { STATE: 1, TILES: 2, WORLD: 3, SWING: 4, DAMAGE: 5, REQ_WORLD: 6, PROJ: 7, MSG: 8, MOBS: 9, MOB_HIT: 10, MOB_DIE: 11, TIME: 12, LIQUID: 13 };
 
   function isConfigured() {
     const id = window.PHOTON_CONFIG && window.PHOTON_CONFIG.APP_ID;
@@ -66,6 +68,7 @@
       sendMobHit(h) { net.send(EV.MOB_HIT, h, lbc.myRoomMasterActorNr()); },
       sendMobDie(d) { net.send(EV.MOB_DIE, d); },
       sendTime(tod) { net.send(EV.TIME, { tod }); },
+      sendLiquid(list) { if (list.length) net.send(EV.LIQUID, { c: list }); },
       leave() { try { lbc.disconnect(); } catch (e) { /* ignore */ } }
     };
 
@@ -140,6 +143,7 @@
         case EV.MOB_HIT: handlers.onMobHit(content, actorNr); break;
         case EV.MOB_DIE: handlers.onMobDie(content, actorNr); break;
         case EV.TIME: handlers.onTime(content.tod, actorNr); break;
+        case EV.LIQUID: handlers.onLiquid(content.c || [], actorNr); break;
         case EV.REQ_WORLD:
           if (net.isMaster()) net.send(EV.WORLD, handlers.getWorldForSync(), actorNr);
           break;
@@ -147,7 +151,7 @@
           if (worldReceived) break;
           worldReceived = true;
           clearTimeout(reqTimer);
-          handlers.onWorld(content.seed, content.mods || [], content.wmods || []);
+          handlers.onWorld(content.seed, content.mods || [], content.wmods || [], content.lmods || []);
           handlers.onReady({ host: false, room: net.roomName });
           break;
       }
