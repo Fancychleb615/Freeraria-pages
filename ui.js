@@ -80,8 +80,9 @@
       if (only && !r.can) return;
       const it = Items.ITEMS[r.recipe.out];
       const ing = r.recipe.ing.map(([id, n]) => {
-        const have = G.count(id);
-        return '<span class="' + (have >= n ? "ok" : "no") + '">' + n + " " + Items.ITEMS[id].name + "</span>";
+        const have = G.ingCount ? G.ingCount(id) : G.count(id);
+        const name = Crafting.GROUPS[id] ? "any " + Items.ITEMS[id].name : Items.ITEMS[id].name;
+        return '<span class="' + (have >= n ? "ok" : "no") + '">' + n + " " + name + "</span>";
       }).join(", ");
       const st = r.recipe.station ? ' <span class="' + (near[r.recipe.station] ? "ok" : "no") + '">@' + r.recipe.station + "</span>" : "";
       h += '<div class="recipe' + (r.can ? " can" : "") + '" data-i="' + idx + '">' +
@@ -187,6 +188,7 @@
       $("pvpToggle").classList.toggle("on", G.settings.pvp);
       $("zoomRange").value = G.settings.zoom;
       $("showHelp").checked = G.settings.help;
+      $("mapReveal").checked = !!G.settings.mapReveal;
     }
   }
 
@@ -236,6 +238,9 @@
     $("btnNight").onclick = () => { G.skipTime(true); };
     $("btnDay").onclick = () => { G.skipTime(false); };
     $("btnHell").onclick = () => { G.toHell(); setSettings(false); };
+    $("mapReveal").onchange = (e) => G.setSetting("mapReveal", e.target.checked);
+    $("btnMap").onclick = () => G.toggleMap();
+    $("minimap").onclick = () => G.toggleMap();
     $("roomChip").onclick = () => {
       const el = $("roomName");
       const range = document.createRange(); range.selectNodeContents(el);

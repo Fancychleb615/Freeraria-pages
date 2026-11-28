@@ -9,12 +9,20 @@
     CHEST: 19, CHEST_OPEN: 20, BEAM: 21,
     COPPER_ORE: 22, SILVER_ORE: 23, MYTHRIL_ORE: 24, ASH: 25, OBSIDIAN: 26, HELLSTONE: 27,
     HELLBRICK: 28, CHAIN: 29, SHADOW_CHEST: 30, SHADOW_CHEST_OPEN: 31, BRAZIER: 32,
-    MOSS: 33, CRYSTAL: 34, CAMPFIRE: 35, HELLFORGE: 36
+    MOSS: 33, CRYSTAL: 34, CAMPFIRE: 35, HELLFORGE: 36,
+    // biomes (v1.4)
+    SAND: 37, SANDSTONE: 38, SNOW: 39, ICE: 40, JUNGLE_GRASS: 41, MUD: 42,
+    BOREAL: 43, PINE_TOP: 44, MAHOGANY: 45, JUNGLE_TOP: 46, CACTUS: 47,
+    TALL_GRASS: 48, FLOWER: 49, PEBBLE: 50, LOG: 51, LOG_R: 52, DRY_SHRUB: 53, SNOW_SHRUB: 54,
+    JUNGLE_PLANT: 55, VINE: 56, BOREAL_PLANK: 57, MAHOGANY_PLANK: 58, CACTUS_BLOCK: 59, SANDSTONE_BRICK: 60
   };
 
   // solid: blocks movement · opaque: blocks light and hides the wall behind it
   // hard: hits needed at power 1 · minTier: pickaxe tier needed · ground: needs a block under it
   // climb: can be climbed with W/S (rope, chain) · chest: 1 normal, 2 shadow chest
+  // tree: part of a tree (felled together) · crown: tree top with a big canopy drawn over it
+  // deco: tiny surface prop, breaks in one hit and is replaced when you build over it
+  // hang: hangs from the block above (vines) · slippery: ice · texTop: texture when nothing of the same kind is above
   const TILES = {
     [T.GRASS]:       { name: "Grass",        solid: 1, opaque: 1, hard: 2,   drop: "grass",      tex: "grass",      color: "#4caf3c" },
     [T.DIRT]:        { name: "Dirt",         solid: 1, opaque: 1, hard: 2,   drop: "dirt",       tex: "dirt",       color: "#8a5a32" },
@@ -52,11 +60,40 @@
     [T.MOSS]:        { name: "Mossy Stone",  solid: 1, opaque: 1, hard: 4,   drop: "stone",      tex: "moss",       color: "#4f8a3a" },
     [T.CRYSTAL]:     { name: "Crystal",      light: 0.7,          hard: 1,   drop: "crystalShard", tex: "crystal",  color: "#c87aff" },
     [T.CAMPFIRE]:    { name: "Campfire",     light: 1.1,          hard: 1.5, drop: "campfire",   tex: "campfire",   color: "#ff8a1e", ground: 1 },
-    [T.HELLFORGE]:   { name: "Hellforge",    light: 0.9,          hard: 4,   drop: "hellforge",  tex: "hellforge",  color: "#6a2a2a", ground: 1, station: "hellforge" }
+    [T.HELLFORGE]:   { name: "Hellforge",    light: 0.9,          hard: 4,   drop: "hellforge",  tex: "hellforge",  color: "#6a2a2a", ground: 1, station: "hellforge" },
+
+    // ---- biomes ----
+    [T.SAND]:        { name: "Sand",         solid: 1, opaque: 1, hard: 1.5, drop: "sand",       tex: "sand",       color: "#e2c47a" },
+    [T.SANDSTONE]:   { name: "Sandstone",    solid: 1, opaque: 1, hard: 3.5, drop: "sandstone",  tex: "sandstone",  color: "#c89a58" },
+    [T.SNOW]:        { name: "Snow",         solid: 1, opaque: 1, hard: 1.5, drop: "snow",       tex: "snow",       color: "#eef4fb" },
+    [T.ICE]:         { name: "Ice",          solid: 1, opaque: 1, hard: 2.5, drop: "ice",        tex: "ice",        color: "#9fd4f0", slippery: 1 },
+    [T.JUNGLE_GRASS]:{ name: "Jungle Grass", solid: 1, opaque: 1, hard: 2,   drop: "mud",        tex: "jungleGrass",color: "#3a9a3a" },
+    [T.MUD]:         { name: "Mud",          solid: 1, opaque: 1, hard: 2,   drop: "mud",        tex: "mud",        color: "#5a3a2a" },
+    [T.BOREAL]:      { name: "Boreal Tree",                       hard: 3,   drop: "borealWood", tex: "boreal",     color: "#7a6a5a", tree: 1, ground: 1 },
+    [T.PINE_TOP]:    { name: "Pine top",                          hard: 1,   drop: "borealWood", tex: "boreal",     color: "#2e6a4a", tree: 1, crown: "pine" },
+    [T.MAHOGANY]:    { name: "Mahogany Tree",                     hard: 3.5, drop: "mahoganyWood", tex: "mahogany", color: "#7a3a2a", tree: 1, ground: 1 },
+    [T.JUNGLE_TOP]:  { name: "Jungle canopy",                     hard: 1,   drop: "mahoganyWood", tex: "mahogany", color: "#2a7a2a", tree: 1, crown: "jungle" },
+    [T.CACTUS]:      { name: "Cactus",                            hard: 2,   drop: "cactus",     tex: "cactus",     color: "#4a9a3a", tree: 1, ground: 1, texTop: "cactusTop" },
+    [T.TALL_GRASS]:  { name: "Tall grass",                        hard: 0.1, drop: null,         tex: "tallGrass",  color: "#5cbf4a", ground: 1, deco: 1, sway: 1 },
+    [T.FLOWER]:      { name: "Wildflower",                        hard: 0.1, drop: null,         tex: "flowerRed",  color: "#e8584a", ground: 1, deco: 1, sway: 1 },
+    [T.PEBBLE]:      { name: "Pebbles",                           hard: 0.1, drop: "stone",      tex: "pebble",     color: "#8d8d96", ground: 1, deco: 1 },
+    [T.LOG]:         { name: "Fallen log",                        hard: 1,   drop: "wood",       tex: null,         color: "#8a5a2b", ground: 1, deco: 1 },
+    [T.LOG_R]:       { name: "Fallen log",                        hard: 1,   drop: "wood",       tex: null,         color: "#8a5a2b", ground: 1, deco: 1 },
+    [T.DRY_SHRUB]:   { name: "Dry shrub",                         hard: 0.1, drop: null,         tex: "dryShrub",   color: "#a88a4a", ground: 1, deco: 1, sway: 1 },
+    [T.SNOW_SHRUB]:  { name: "Frosty shrub",                      hard: 0.1, drop: null,         tex: "snowShrub",  color: "#7aa0a0", ground: 1, deco: 1, sway: 1 },
+    [T.JUNGLE_PLANT]:{ name: "Jungle fern",                       hard: 0.1, drop: null,         tex: "junglePlant",color: "#2f8a2a", ground: 1, deco: 1, sway: 1 },
+    [T.VINE]:        { name: "Vine",                              hard: 0.1, drop: "vine",       tex: "vine",       color: "#3a8a2a", hang: 1, deco: 1, sway: 1 },
+    [T.BOREAL_PLANK]:  { name: "Boreal Plank",   solid: 1, opaque: 1, hard: 2, drop: "borealPlank",   tex: "borealPlank",   color: "#a08a70" },
+    [T.MAHOGANY_PLANK]:{ name: "Mahogany Plank", solid: 1, opaque: 1, hard: 2, drop: "mahoganyPlank", tex: "mahoganyPlank", color: "#8a3a2a" },
+    [T.CACTUS_BLOCK]:  { name: "Cactus Block",   solid: 1, opaque: 1, hard: 2, drop: "cactusBlock",   tex: "cactusBlock",   color: "#4a9a3a" },
+    [T.SANDSTONE_BRICK]:{ name: "Sandstone Brick", solid: 1, opaque: 1, hard: 4, drop: "sandstoneBrick", tex: "sandstoneBrick", color: "#c8a060" }
   };
+  // tree tops: oak keeps its old id (LEAVES), the others have their own
+  TILES[T.LEAVES].crown = "oak";
 
   // ---- Background walls ----
-  const W = { NONE: 0, DIRT: 1, STONE: 2, WOOD: 3, PLANK: 4, BRICK: 5, OBSIDIAN: 6, HELLBRICK: 7 };
+  const W = { NONE: 0, DIRT: 1, STONE: 2, WOOD: 3, PLANK: 4, BRICK: 5, OBSIDIAN: 6, HELLBRICK: 7,
+              SANDSTONE: 8, SNOW: 9, ICE: 10, MUD: 11, BOREAL: 12, MAHOGANY: 13, SANDSTONE_BRICK: 14 };
   const WALLS = {
     [W.DIRT]:      { name: "Dirt Wall",        hard: 1.5, drop: "dirtWall",      tex: "dirtWall",      color: "#4a3020" },
     [W.STONE]:     { name: "Stone Wall",       hard: 2.5, drop: "stoneWall",     tex: "stoneWall",     color: "#44444a" },
@@ -64,7 +101,14 @@
     [W.PLANK]:     { name: "Plank Wall",       hard: 1.5, drop: "plankWall",     tex: "plankWall",     color: "#5e4124" },
     [W.BRICK]:     { name: "Stone Brick Wall", hard: 2.5, drop: "brickWall",     tex: "brickWall",     color: "#4a4a50" },
     [W.OBSIDIAN]:  { name: "Obsidian Wall",    hard: 4,   drop: "obsidianWall",  tex: "obsidianWall",  color: "#231833" },
-    [W.HELLBRICK]: { name: "Hell Brick Wall",  hard: 3.5, drop: "hellbrickWall", tex: "hellbrickWall", color: "#3a1616" }
+    [W.HELLBRICK]: { name: "Hell Brick Wall",  hard: 3.5, drop: "hellbrickWall", tex: "hellbrickWall", color: "#3a1616" },
+    [W.SANDSTONE]: { name: "Sandstone Wall",   hard: 2,   drop: "sandstoneWall", tex: "sandstoneWall", color: "#6e5232" },
+    [W.SNOW]:      { name: "Snow Wall",        hard: 1.5, drop: "snowWall",      tex: "snowWall",      color: "#7a8494" },
+    [W.ICE]:       { name: "Ice Wall",         hard: 2,   drop: "iceWall",       tex: "iceWall",       color: "#4a6e86" },
+    [W.MUD]:       { name: "Mud Wall",         hard: 1.5, drop: "mudWall",       tex: "mudWall",       color: "#352218" },
+    [W.BOREAL]:    { name: "Boreal Wall",      hard: 1.5, drop: "borealWall",    tex: "borealWall",    color: "#5a4c3e" },
+    [W.MAHOGANY]:  { name: "Mahogany Wall",    hard: 1.5, drop: "mahoganyWall",  tex: "mahoganyWall",  color: "#4e2018" },
+    [W.SANDSTONE_BRICK]: { name: "Sandstone Brick Wall", hard: 2.5, drop: "sandstoneBrickWall", tex: "sandstoneBrickWall", color: "#6e5634" }
   };
 
   // ---- Items ----
@@ -108,6 +152,13 @@
     mythrilChakram:{ name: "Mythril Chakram",     icon: "mythrilChakram", kind: "boomerang", dmg: 24, vel: 470, range: 0.5 },
     flamarang:    { name: "Flamarang",            icon: "flamarang",    kind: "boomerang", dmg: 32, vel: 520, range: 0.55, fire: 1 },
 
+    // biome gear
+    cactusPick:   { name: "Cactus Pickaxe",       icon: "cactusPick",   kind: "pickaxe", power: 1.3, tier: 1, speed: 0.27, mat: "cactus" },
+    cactusSword:  { name: "Cactus Sword",         icon: "cactusSword",  kind: "sword", dmg: 10, speed: 0.27 },
+    mandibleBlade:{ name: "Mandible Blade",       icon: "mandibleBlade",kind: "sword", dmg: 16, speed: 0.24, size: 1.1 },
+    iceBlade:     { name: "Ice Blade",            icon: "iceBlade",     kind: "sword", dmg: 21, speed: 0.22, size: 1.15 },
+    jungleSpear:  { name: "Jungle Spear",         icon: "jungleSpear",  kind: "spear", dmg: 18, speed: 0.32, reach: 60 },
+
     // blocks
     grass:      { name: "Grass Block",  icon: "grass",      kind: "tile", tile: T.GRASS },
     dirt:       { name: "Dirt Block",   icon: "dirt",       kind: "tile", tile: T.DIRT },
@@ -135,6 +186,15 @@
     hellstone:  { name: "Hellstone",    icon: "hellstone",  kind: "tile", tile: T.HELLSTONE },
     hellbrick:  { name: "Hell Brick",   icon: "hellbrick",  kind: "tile", tile: T.HELLBRICK },
     brazier:    { name: "Brazier",      icon: "brazier",    kind: "tile", tile: T.BRAZIER },
+    sand:       { name: "Sand Block",   icon: "sand",       kind: "tile", tile: T.SAND },
+    sandstone:  { name: "Sandstone",    icon: "sandstone",  kind: "tile", tile: T.SANDSTONE },
+    snow:       { name: "Snow Block",   icon: "snow",       kind: "tile", tile: T.SNOW },
+    ice:        { name: "Ice Block",    icon: "ice",        kind: "tile", tile: T.ICE },
+    mud:        { name: "Mud Block",    icon: "mud",        kind: "tile", tile: T.MUD },
+    borealPlank:   { name: "Boreal Plank",    icon: "borealPlank",    kind: "tile", tile: T.BOREAL_PLANK },
+    mahoganyPlank: { name: "Mahogany Plank",  icon: "mahoganyPlank",  kind: "tile", tile: T.MAHOGANY_PLANK },
+    cactusBlock:   { name: "Cactus Block",    icon: "cactusBlock",    kind: "tile", tile: T.CACTUS_BLOCK },
+    sandstoneBrick:{ name: "Sandstone Brick", icon: "sandstoneBrick", kind: "tile", tile: T.SANDSTONE_BRICK },
 
     // walls
     dirtWall:      { name: "Dirt Wall",        icon: "dirtWall",      kind: "wall", wall: W.DIRT },
@@ -144,6 +204,13 @@
     brickWall:     { name: "Stone Brick Wall", icon: "brickWall",     kind: "wall", wall: W.BRICK },
     obsidianWall:  { name: "Obsidian Wall",    icon: "obsidianWall",  kind: "wall", wall: W.OBSIDIAN },
     hellbrickWall: { name: "Hell Brick Wall",  icon: "hellbrickWall", kind: "wall", wall: W.HELLBRICK },
+    sandstoneWall: { name: "Sandstone Wall",   icon: "sandstoneWall", kind: "wall", wall: W.SANDSTONE },
+    snowWall:      { name: "Snow Wall",        icon: "snowWall",      kind: "wall", wall: W.SNOW },
+    iceWall:       { name: "Ice Wall",         icon: "iceWall",       kind: "wall", wall: W.ICE },
+    mudWall:       { name: "Mud Wall",         icon: "mudWall",       kind: "wall", wall: W.MUD },
+    borealWall:    { name: "Boreal Wall",      icon: "borealWall",    kind: "wall", wall: W.BOREAL },
+    mahoganyWall:  { name: "Mahogany Wall",    icon: "mahoganyWall",  kind: "wall", wall: W.MAHOGANY },
+    sandstoneBrickWall: { name: "Sandstone Brick Wall", icon: "sandstoneBrickWall", kind: "wall", wall: W.SANDSTONE_BRICK },
 
     // materials
     wood:         { name: "Wood",           icon: "wood",         kind: "material" },
@@ -163,6 +230,15 @@
     batWing:      { name: "Hellbat Wing",   icon: "batWing",      kind: "material" },
     magmaGel:     { name: "Magma Gel",      icon: "magmaGel",     kind: "material" },
     serpentScale: { name: "Serpent Scale",  icon: "serpentScale", kind: "material" },
+    borealWood:   { name: "Boreal Wood",    icon: "borealWood",   kind: "material" },
+    mahoganyWood: { name: "Rich Mahogany",  icon: "mahoganyWood", kind: "material" },
+    cactus:       { name: "Cactus",         icon: "cactusItem",   kind: "material" },
+    stinger:      { name: "Stinger",        icon: "stinger",      kind: "material" },
+    antlionMandible: { name: "Antlion Mandible", icon: "antlionMandible", kind: "material" },
+    ancientCloth: { name: "Ancient Cloth",  icon: "ancientCloth", kind: "material" },
+    fur:          { name: "Fur",            icon: "fur",          kind: "material" },
+    frostCore:    { name: "Frost Core",     icon: "frostCore",    kind: "material" },
+    vine:         { name: "Vine",           icon: "vineItem",     kind: "material" },
 
     // consumables and misc
     healPotion: { name: "Healing Potion", icon: "healPotion", kind: "potion", heal: 60, cooldown: 20 },
@@ -176,7 +252,7 @@
 
   // armor: [mat, display name, def head/chest/legs]
   const ARMOR_SETS = [
-    ["copper", "Copper", [1, 2, 1]], ["iron", "Iron", [2, 3, 2]], ["silver", "Silver", [2, 4, 3]],
+    ["cactus", "Cactus", [1, 2, 1]], ["copper", "Copper", [1, 2, 1]], ["iron", "Iron", [2, 3, 2]], ["silver", "Silver", [2, 4, 3]],
     ["gold", "Gold", [3, 5, 3]], ["mythril", "Mythril", [4, 7, 5]], ["molten", "Molten", [6, 9, 7]]
   ];
   for (const [mat, label, defs] of ARMOR_SETS) {
@@ -208,12 +284,14 @@
     if (k === "tile") lines.push(it.tile === T.CHAIN ? "Hangs from blocks or walls · climb with W/S" : "Placeable block");
     if (k === "wall") lines.push("Placeable background wall");
     if (k === "material") lines.push("Crafting material");
+    if (it.tile === T.ICE) lines.push("Slippery!");
     if (k === "armor") {
       lines.push(it.def + " defense · " + it.slot + " slot");
       const set = Accessories.SETS[it.mat];
       if (set) lines.push("Full set: " + set.text);
     }
-    if (k === "potion") lines.push(it.heal ? "Heals " + it.heal + " HP · " + it.cooldown + "s cooldown · H to quick-heal" : "Restores " + it.mana + " mana · M to quick-use");
+    if (k === "potion") lines.push(it.heal ? "Heals " + it.heal + " HP · " + it.cooldown + "s cooldown · H to quick-heal" : "Restores " + it.mana + " mana · N to quick-use");
+    if (["wood", "borealWood", "mahoganyWood"].includes(it.id)) lines.push("Counts as Wood in every recipe");
     if (it.proj === "bomb") lines.push("Throw: explodes after 2s, breaks blocks");
     if (it.proj === "knife") lines.push("Throw: 11 damage");
     if (it.proj === "glowstick") lines.push("Throw: lights the area for 60s");

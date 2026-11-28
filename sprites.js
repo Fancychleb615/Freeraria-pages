@@ -807,6 +807,543 @@
   }
 
   // key -> list of override filenames tried in ./assets/ (first that exists wins)
+  // ================================================================ v1.4: biomes, trees, props, mobs
+  PAL.cactus = { m: "#4a9a3a", l: "#8ad06a", d: "#2a5a22" };
+  PAL.ice = { m: "#8fd0f0", l: "#e0f6ff", d: "#3a7ab0" };
+
+  // Reads the pixels of an image (null if the browser won't allow it, e.g. file://).
+  function pixels(img) {
+    try {
+      const w = img.width, h = img.height, t = canvas(w, h);
+      t.g.drawImage(img, 0, 0);
+      return { w, h, d: t.g.getImageData(0, 0, w, h).data };
+    } catch (e) { return null; }
+  }
+  // Average color of the opaque pixels of an image, as [r, g, b].
+  function avgColor(img, fallback) {
+    const p = pixels(img);
+    if (!p) return fallback;
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let i = 0; i < p.d.length; i += 4) if (p.d[i + 3] > 128) { r += p.d[i]; g += p.d[i + 1]; b += p.d[i + 2]; n++; }
+    return n ? [r / n, g / n, b / n] : fallback;
+  }
+  const rgb = (c) => "rgb(" + c.map((v) => Math.max(0, Math.min(255, Math.round(v)))).join(",") + ")";
+  const mul = (c, k) => c.map((v) => v * k);
+  const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+  // five-step palette from one base color (outline, darkest .. highlight)
+  function paletteFrom(base) {
+    return { o: rgb(mul(base, 0.28)), d2: rgb(mul(base, 0.5)), d: rgb(mul(base, 0.72)), m: rgb(base),
+             l: rgb(mix(base, [255, 250, 160], 0.22)), hl: rgb(mix(base, [255, 255, 200], 0.45)) };
+  }
+
+  // ---- blocks ----
+  function sand() {
+    return tex((x, y) => { const n = hp(x, y, 31); return n < 0.12 ? "#c8a050" : n > 0.9 ? "#f6e2a8" : n > 0.6 ? "#e8cc86" : "#e0c078"; });
+  }
+  function sandstone() {
+    return tex((x, y) => {
+      const off = Math.floor(hp(x >> 2, 0, 32) * 2), row = y + off;
+      if (row % 5 === 0) return "#a87a3e";
+      const n = hp(x, y, 33);
+      if (n > 0.9) return "#e8c486";
+      if (n < 0.07) return "#9a6e36";
+      return ["#c89a58", "#d8ae6a", "#bf9150"][Math.floor(row / 5) % 3];
+    });
+  }
+  function snowTex() {
+    return tex((x, y) => {
+      const n = hp(x, y, 34);
+      if (n > 0.94) return "#ffffff";
+      if (n < 0.08) return "#c6d6ea";
+      if ((x * 3 + y * 5) % 13 === 0) return "#dae6f4";
+      return n > 0.55 ? "#f4f8fd" : "#e8f0f9";
+    });
+  }
+  function iceTex() {
+    return tex((x, y) => {
+      const d = (x + y) % 11, n = hp(x, y, 35);
+      if (d === 0 && x > 1 && x < 12) return "#effbff";
+      if (d === 1 && x > 2 && x < 11) return "#c8eeff";
+      if (x === 15 || y === 15) return "#6aaad8";
+      if (x === 0 || y === 0) return "#c0e8fa";
+      if (n > 0.95) return "#ffffff";
+      return y + x * 0.3 < 9 ? "#a8daf4" : "#92ccee";
+    });
+  }
+  function mudTex() {
+    return tex((x, y) => {
+      const n = hp(x, y, 36), b = hp(x >> 2, y >> 2, 37);
+      if (n > 0.92) return "#7a5440";
+      if (b < 0.22) return "#4a2e20";
+      return n < 0.14 ? "#3e261a" : "#5a3a2a";
+    });
+  }
+  function jungleGrass(mudImg) {
+    const { c, g } = canvas();
+    g.drawImage(mudImg, 0, 0);
+    for (let x = 0; x < 16; x++) {
+      const h = 3 + Math.floor(hp(x, 0, 38) * 3);
+      for (let y = 0; y < h; y++) { g.fillStyle = y === h - 1 ? "#1f6a24" : (hp(x, y, 39) > 0.5 ? "#4fb43e" : "#3a9a3a"); g.fillRect(x, y, 1, 1); }
+      if (hp(x, 7, 40) > 0.78) { g.fillStyle = "#2a7a2a"; g.fillRect(x, h, 1, 1 + Math.floor(hp(x, 8, 41) * 4)); }
+    }
+    return c;
+  }
+  function bark(m, l, d, seed) {
+    return tex((x, y) => {
+      if (x === 0 || x === 15) return d;
+      const groove = hp(x, 0, seed) > 0.7 || x === 5 || x === 10;
+      if (groove) return hp(x, y >> 1, seed + 1) > 0.3 ? d : m;
+      if (x <= 2) return l;
+      if (x >= 13) return hp(x, y, seed + 3) > 0.5 ? d : m;
+      return hp(x, y, seed + 2) > 0.86 ? l : m;
+    });
+  }
+  function plankOf(m, l, d, s) {
+    const { c, g } = canvas();
+    g.fillStyle = m; g.fillRect(0, 0, 16, 16);
+    g.fillStyle = l;
+    for (let r = 0; r < 4; r++) g.fillRect(0, r * 4, 16, 1);
+    g.fillStyle = d;
+    for (let r = 0; r < 4; r++) { g.fillRect(0, r * 4 + 3, 16, 1); g.fillRect((r % 2) ? 10 : 4, r * 4, 1, 3); }
+    g.fillStyle = s;
+    [[2, 1], [7, 2], [13, 1], [5, 5], [12, 6], [1, 9], [8, 10], [14, 9], [3, 13], [11, 14]].forEach(([x, y]) => g.fillRect(x, y, 2, 1));
+    return c;
+  }
+  function brickOf(m, l, d, s) {
+    const { c, g } = canvas();
+    g.fillStyle = m; g.fillRect(0, 0, 16, 16);
+    g.fillStyle = l;
+    [[0, 0, 7, 1], [8, 0, 8, 1], [0, 8, 3, 1], [4, 8, 7, 1], [12, 8, 4, 1]].forEach((r) => g.fillRect(...r));
+    g.fillStyle = d;
+    g.fillRect(0, 7, 16, 1); g.fillRect(0, 15, 16, 1);
+    g.fillRect(7, 0, 1, 7); g.fillRect(15, 0, 1, 7);
+    g.fillRect(3, 8, 1, 7); g.fillRect(11, 8, 1, 7);
+    g.fillStyle = s;
+    [[2, 3], [10, 4], [13, 2], [6, 11], [1, 12], [14, 12]].forEach(([x, y]) => g.fillRect(x, y, 1, 1));
+    return c;
+  }
+  function cactusBlock() {
+    return tex((x, y) => {
+      if (x % 5 === 2) return "#2e6e28";
+      if (x % 5 === 3) return "#7ac05a";
+      if (hp(x, y, 71) > 0.92) return "#f0e6b0";
+      return y === 15 ? "#3a7e30" : "#4a9a3a";
+    });
+  }
+  // one segment of a cactus (top = rounded tip)
+  function cactusSeg(top) {
+    return shape((x, y, ix, iy) => {
+      const dx = Math.abs(x - 8), half = 4.6;
+      if (dx > half) return null;
+      if (top && y < 5 && (dx * dx) / (half * half) + ((y - 5) * (y - 5)) / 22 > 1) return null;
+      if (hp(ix, iy, 70) > 0.88 && dx > half - 1.2) return "#f4ecbc";            // spines
+      if (Math.abs(x - 6.5) < 0.6 || Math.abs(x - 10.5) < 0.6) return "#2e6e28";  // ribs
+      if (x < 5.5) return "#7ac05a";
+      return x > 11 ? "#3a7e30" : "#4a9a3a";
+    }, "#1f4a1a");
+  }
+  // a cactus arm growing out to the right and up (flipped for the left side). 16x24
+  function cactusArm() {
+    return shape((x, y, ix, iy) => {
+      const horiz = y >= 15 && y <= 21 && x <= 12;
+      const vert = x >= 7 && x <= 13 && y <= 21 && (y >= 6 || ((x - 10) ** 2) / 9 + ((y - 6) ** 2) / 9 <= 1);
+      if (!horiz && !vert) return null;
+      if (hp(ix, iy, 72) > 0.9) return "#f4ecbc";
+      if (vert && x < 8.5) return "#7ac05a";
+      if (horiz && y < 16.5 && !vert) return "#7ac05a";
+      if (vert && Math.abs(x - 10.5) < 0.6 && y < 15) return "#2e6e28";
+      return "#4a9a3a";
+    }, "#1f4a1a", 16, 24);
+  }
+
+  // ---- tree canopies (big, multi-tile, drawn over the crown tile) ----
+  // blobs: circles [cx, cy, r]; light comes from the upper left; undersides are darker.
+  function leafCanopy(w, h, blobs, pal, seed, extra) {
+    const inside = (x, y) => blobs.some(([cx, cy, r]) => (x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r);
+    return shape((x, y, ix, iy) => {
+      if (!inside(x, y)) return extra ? extra(x, y, ix, iy) : null;
+      let best = blobs[0], bd = 1e9;
+      for (const b of blobs) { const d = Math.hypot(x - b[0], y - b[1]) / b[2]; if (d < bd) { bd = d; best = b; } }
+      const lx = (x - best[0]) / best[2], ly = (y - best[1]) / best[2];
+      let v = -lx * 0.45 - ly * 0.75 + (hp(ix >> 1, iy >> 1, seed) - 0.5) * 0.7 + (hp(ix, iy, seed + 1) - 0.5) * 0.25;
+      if (!inside(x, y + 2)) v -= 0.55;                       // bottom rim
+      if (bd > 0.82 && ly > 0) v -= 0.3;
+      if (v > 0.62) return pal.hl;
+      if (v > 0.22) return pal.l;
+      if (v > -0.28) return pal.m;
+      if (v > -0.7) return pal.d;
+      return pal.d2;
+    }, pal.o, w, h);
+  }
+  function oakCanopy(pal, variant) {
+    const blobs = variant
+      ? [[30, 25, 15], [16, 30, 11], [46, 27, 13], [36, 13, 10], [22, 16, 9], [26, 40, 10], [42, 39, 10]]
+      : [[32, 24, 16], [17, 31, 12], [47, 31, 12], [24, 15, 10], [41, 14, 10], [32, 40, 11]];
+    return leafCanopy(64, 54, blobs, pal, variant ? 81 : 80);
+  }
+  function jungleCanopy(variant) {
+    const pal = { o: "#0b240e", d2: "#123a16", d: "#1c5420", m: "#287228", l: "#3c9434", hl: "#68bc48" };
+    const blobs = variant
+      ? [[40, 22, 17], [20, 27, 13], [60, 25, 14], [8, 31, 8], [72, 29, 8], [32, 12, 11], [50, 13, 10]]
+      : [[40, 20, 18], [21, 26, 14], [59, 26, 14], [9, 31, 9], [71, 31, 9], [30, 11, 12], [51, 11, 12]];
+    const inside = (x, y) => blobs.some(([cx, cy, r]) => (x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r);
+    const bottom = [];
+    for (let x = 0; x < 80; x++) { let b = -1; for (let y = 0; y < 64; y++) if (inside(x + 0.5, y + 0.5)) b = y; bottom[x] = b; }
+    const vine = (x, y, ix, iy) => {
+      const b = bottom[ix];
+      if (b < 0 || hp(ix, 0, variant ? 92 : 91) < 0.78) return null;
+      const len = 5 + Math.floor(hp(ix, 1, 93) * 12);
+      if (iy <= b || iy > b + len) return null;
+      return hp(ix, iy, 94) > 0.75 ? "#5ab040" : "#2f7a2a";
+    };
+    return leafCanopy(80, 64, blobs, pal, variant ? 83 : 82, vine);
+  }
+  // tall snowy pine: stacked tiers, snow on the upper edges. Drawn from the crown tile downwards.
+  function pineCanopy(variant) {
+    const W = variant ? 40 : 48, H = variant ? 76 : 92, tiers = variant ? 4 : 5;
+    const cx = W / 2, tierH = H / (tiers + 0.6);
+    const halfAt = (y) => {
+      let best = -1;
+      for (let i = 0; i < tiers; i++) {
+        const top = i * tierH * 0.86, bot = top + tierH * 1.3;
+        if (y < top || y > bot) continue;
+        const maxHalf = 5 + (i + 1) * ((W / 2 - 4) / tiers);
+        best = Math.max(best, 1.5 + (y - top) / (bot - top) * maxHalf);
+      }
+      return best;
+    };
+    const inside = (x, y) => { const h = halfAt(y); return h > 0 && Math.abs(x - cx) <= h; };
+    return shape((x, y, ix, iy) => {
+      if (!inside(x, y)) return null;
+      if (!inside(x, y - 1.6) && hp(ix, iy, 95) > 0.18) return hp(ix, iy, 96) > 0.5 ? "#ffffff" : "#e2ecf8";
+      if (!inside(x, y - 3) && hp(ix, iy, 97) > 0.55) return "#c8d8ea";
+      const side = (x - cx) / Math.max(1, halfAt(y));
+      const v = -side * 0.6 + (hp(ix >> 1, iy, 98) - 0.5) * 0.6;
+      if (!inside(x, y + 2)) return "#163a2c";
+      return v > 0.35 ? "#4a8a5e" : v > -0.15 ? "#2e6a4a" : v > -0.5 ? "#245a40" : "#1a4634";
+    }, "#0e2a20", W, H);
+  }
+  // side branch with a small leaf cluster (pointing right; flip for the left)
+  function branch(wood, pal, seed, big) {
+    const w = big ? 26 : 20, h = big ? 18 : 14;
+    const blobs = big ? [[19, 7, 7], [14, 9, 5], [22, 11, 4]] : [[14, 6, 6], [10, 8, 4]];
+    const inside = (x, y) => blobs.some(([cx, cy, r]) => (x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r);
+    return shape((x, y, ix, iy) => {
+      if (inside(x, y)) {
+        const v = -(y - 6) * 0.15 + (hp(ix, iy, seed) - 0.5) * 0.8 - (inside(x, y + 1.5) ? 0 : 0.7);
+        return v > 0.45 ? pal.l : v > -0.2 ? pal.m : v > -0.6 ? pal.d : pal.d2;
+      }
+      const s = seg(x, y, 0, h - 4, big ? 15 : 11, big ? 9 : 7);
+      if (s.d <= 1.2 - s.t * 0.5) return s.side > 0 ? wood.d : wood.m;
+      return null;
+    }, pal.o, w, h);
+  }
+  function snowyTwig() {
+    return shape((x, y) => {
+      if (y < 3.2 && x > 3 && x < 11 && seg(x, y + 1.6, 0, 6, 11, 2.5).d < 1.6) return "#f4f8ff";
+      const s = seg(x, y, 0, 6, 11, 2.5);
+      if (s.d < 1.0) return s.side > 0 ? "#4e4238" : "#7a6a5a";
+      return null;
+    }, "#2a2420", 12, 8);
+  }
+  // root flare at the foot of a trunk, 32x8 (the trunk tile is the middle 16 px)
+  function roots(m, d, l, seed) {
+    return shape((x, y, ix, iy) => {
+      const t = y / 8;                          // 0 top .. 1 ground
+      const half = 7.5 + t * t * 9;
+      const dx = Math.abs(x - 16);
+      if (dx > half) return null;
+      if (y < 2 && dx > 8) return null;
+      if (dx > 8 && hp(ix, 0, seed) > 0.8 && y < 6) return null;
+      if (dx > 6 && Math.abs(x - 16 - Math.sign(x - 16) * (8 + t * 5)) < 0.8) return d;
+      return x < 10 ? l : (hp(ix, iy, seed + 1) > 0.8 ? d : m);
+    }, "#1b1410", 32, 8);
+  }
+
+  // ---- ground props (16x16, standing on the bottom edge) ----
+  function tallGrass(cols, seed) {
+    return shape((x, y, ix, iy) => {
+      for (let b = 0; b < 6; b++) {
+        const bx = 1.5 + b * 2.6 + hp(b, 0, seed) * 1.5, h = 6 + hp(b, 1, seed) * 8, lean = (hp(b, 2, seed) - 0.5) * 5;
+        if (y < 16 - h) continue;
+        const k = (16 - y) / h;
+        if (Math.abs(x - (bx + lean * k * k)) < 0.7 + (1 - k) * 0.25) return cols[(b + (k > 0.6 ? 1 : 0)) % cols.length];
+      }
+      return null;
+    }, false);
+  }
+  function flower(petal, center) {
+    return shape((x, y) => {
+      const fx = 8, fy = 7;
+      if (Math.abs(x - fx) < 0.6 && y > fy && y < 16) return "#2f8a2a";
+      if (seg(x, y, 8, 13, 11.5, 10.5).d < 0.7) return "#3fa034";
+      if (seg(x, y, 8, 12, 5, 10).d < 0.7) return "#3fa034";
+      const d = Math.hypot(x - fx, y - fy);
+      if (d < 1.2) return center;
+      if (d < 3.3 && ((Math.atan2(y - fy, x - fx) + 7) % (Math.PI / 2.5)) < 0.95) return petal;
+      return null;
+    }, "#1d3a14");
+  }
+  function pebble() {
+    return shape((x, y) => {
+      for (const [cx, cy, rx, ry] of [[5, 14, 3, 1.9], [10.5, 14.4, 2.4, 1.5], [8, 12.6, 1.6, 1.2]]) {
+        if (((x - cx) ** 2) / (rx * rx) + ((y - cy) ** 2) / (ry * ry) <= 1) return y < cy - 0.6 ? "#b4b4bc" : (x > cx + 0.8 ? "#6e6e78" : "#8d8d96");
+      }
+      return null;
+    }, "#3a3a44");
+  }
+  function fallenLog(woodImg) {
+    const base = avgColor(woodImg, [156, 106, 58]);
+    const m = rgb(base), d = rgb(mul(base, 0.6)), l = rgb(mix(base, [255, 230, 180], 0.25));
+    return shape((x, y, ix, iy) => {
+      if (y < 7 || y > 15.5) return null;
+      if (x > 29) {                                          // cut end with rings
+        const r = Math.hypot(x - 29.5, y - 11.5);
+        if (r > 4.4) return null;
+        return Math.floor(r * 1.4) % 2 ? "#d8b07a" : "#a8804e";
+      }
+      if (x < 1) return null;
+      if (y < 8.5 && hp(ix, 0, 74) > 0.45) return hp(ix, 1, 75) > 0.5 ? "#4f9a3a" : "#3a7a2a";   // moss
+      if ((ix + iy * 3) % 9 === 0 || hp(ix, iy, 76) > 0.9) return d;
+      return y < 10 ? l : (y > 13.5 ? d : m);
+    }, "#24160c", 32, 16);
+  }
+  function dryShrub() {
+    return shape((x, y) => {
+      const lines = [[8, 16, 8, 8], [8, 13, 4, 8], [8, 12, 12, 7], [4, 8, 2, 5], [12, 7, 14, 4], [8, 10, 7, 5], [5, 11, 3, 10], [11, 11, 13, 10]];
+      for (const [ax, ay, bx, by] of lines) if (seg(x, y, ax, ay, bx, by).d < 0.65) return y > 12 ? "#7a5a2e" : "#a88a4a";
+      return null;
+    }, "#3a2a14");
+  }
+  function snowShrub() {
+    return shape((x, y, ix, iy) => {
+      const e = ((x - 8) ** 2) / 36 + ((y - 12) ** 2) / 16;
+      if (e > 1 || y > 15.5) return null;
+      if (y < 11 && e > 0.45 && hp(ix, iy, 77) > 0.25) return hp(ix, iy, 78) > 0.5 ? "#ffffff" : "#e2ecf8";
+      return hp(ix, iy, 79) > 0.6 ? "#3e7a64" : "#2e5e50";
+    }, "#16302a");
+  }
+  function junglePlant() {
+    return shape((x, y) => {
+      const fronds = [[8, 16, 1, 6], [8, 16, 15, 7], [8, 16, 4, 2], [8, 16, 12, 2], [8, 16, 8, 1]];
+      for (const [ax, ay, bx, by] of fronds) {
+        const s = seg(x, y, ax, ay, bx, by);
+        if (s.d < 0.6 + Math.sin(s.t * Math.PI) * 1.6) return s.d < 0.5 ? "#1f5a20" : (s.side > 0 ? "#2f8a2a" : "#4aaa3a");
+      }
+      return null;
+    }, "#0e2a10");
+  }
+  function vineTile() {
+    return shape((x, y, ix, iy) => {
+      const cx = 8 + Math.sin(y * 0.55) * 1.6;
+      if (Math.abs(x - cx) < 0.8) return "#2a6a24";
+      const side = (iy % 6 < 3) ? 1 : -1;
+      if (iy % 3 === 1 && Math.abs(x - (cx + side * 2.2)) < 1.4 && Math.abs(y - iy - 0.5) < 1) return "#4aaa3a";
+      return null;
+    }, "#123a10");
+  }
+  function vineItem() {
+    return shape((x, y) => {
+      const r = Math.hypot(x - 8, y - 8);
+      if (Math.abs(r - 4.5) < 0.9 || Math.abs(r - 2) < 0.7) return "#2f8a2a";
+      if (Math.hypot(x - 12, y - 4) < 1.6 || Math.hypot(x - 3.5, y - 11) < 1.6) return "#5ab040";
+      return null;
+    }, "#123a10");
+  }
+  function logsIcon(m, l, d) {
+    return shape((x, y) => {
+      for (const [cx, cy] of [[5, 11], [11, 11], [8, 6]]) {
+        const r = Math.hypot(x - cx, y - cy);
+        if (r < 3.2) return r < 1.2 ? d : (r < 2.2 ? l : m);
+      }
+      return null;
+    }, "#24160c");
+  }
+  function cactusItem() {
+    return shape((x, y) => {
+      if (Math.abs(x - 8) <= 3 && y >= 3 && y <= 14) return x < 7 ? "#7ac05a" : (Math.abs(x - 9) < 0.6 ? "#2e6e28" : "#4a9a3a");
+      if (x >= 2 && x <= 5 && y >= 6 && y <= 10) return "#4a9a3a";
+      if (x >= 11 && x <= 14 && y >= 4 && y <= 9) return "#4a9a3a";
+      return null;
+    }, "#1f4a1a");
+  }
+
+  // ---- materials ----
+  function stinger() {
+    return shape((x, y) => {
+      const s = seg(x, y, 3, 13, 13, 3);
+      if (s.d < 2.6 * (1 - s.t) + 0.3) return s.t > 0.75 ? "#1a1a1a" : (Math.floor(s.t * 6) % 2 ? "#2a2018" : "#e8c030");
+      return null;
+    });
+  }
+  function antlionMandible() {
+    return shape((x, y) => {
+      const r = Math.hypot(x - 4, y - 12);
+      const a = Math.atan2(y - 12, x - 4);
+      if (r > 6.5 && r < 10 && a > -1.6 && a < 0.1) return r > 8.6 ? "#7a4a1a" : "#c8843a";
+      if (Math.hypot(x - 4, y - 12) < 3) return "#8a5a2a";
+      return null;
+    });
+  }
+  function ancientCloth() {
+    return shape((x, y) => {
+      if (x < 2 || x > 14 || y < 4 || y > 13) return null;
+      if ((y - 4) % 3 === 0) return "#a8946a";
+      return x + y < 12 ? "#efe2bc" : "#d8c898";
+    });
+  }
+  function fur() {
+    return shape((x, y, ix, iy) => {
+      const e = ((x - 8) ** 2) / 36 + ((y - 9) ** 2) / 20;
+      if (e > 1 + (hp(ix, iy, 84) - 0.5) * 0.4) return null;
+      return hp(ix, iy, 85) > 0.6 ? "#f2ead8" : (y > 10 ? "#b8a07a" : "#d8c8a6");
+    }, "#5a4a32");
+  }
+  function frostCore() {
+    return shape((x, y) => {
+      const d = Math.abs(x - 8) + Math.abs(y - 8);
+      if (d > 6.5) return null;
+      if (d < 2) return "#ffffff";
+      return x < 8 ? (y < 8 ? "#e0f6ff" : "#8fd0f0") : (y < 8 ? "#b8e6fa" : "#4a90c8");
+    }, "#1a3a5a");
+  }
+
+  // ---- biome mobs ----
+  function scorpion() {
+    return shape((x, y) => {
+      if (seg(x, y, 4, 7, 2, 3).d < 1.1 || seg(x, y, 2, 3, 5, 1).d < 1) return "#9a5a26";            // tail
+      if (Math.hypot(x - 5.5, y - 1.2) < 1.2) return "#2a1a10";                                      // stinger
+      if (((x - 8) ** 2) / 20 + ((y - 7.5) ** 2) / 4 <= 1) return y < 7 ? "#d8964a" : "#b8783a";       // body
+      if (seg(x, y, 12, 7, 15, 5).d < 1.1) return "#b8783a";                                         // claw
+      if (y > 8.5 && y < 10 && [5, 7.5, 10].some((lx) => Math.abs(x - lx) < 0.6)) return "#6a3a1a";  // legs
+      if (Math.hypot(x - 11.6, y - 6.4) < 0.6) return "#1a0a04";
+      return null;
+    }, "#3a1e0a", 16, 10);
+  }
+  function vulture() {
+    return shape((x, y) => {
+      if (Math.hypot(x - 14.5, y - 4.5) < 1.6) return "#e0a090";                                     // bald head
+      if (x > 15.5 && x < 17.5 && Math.abs(y - 5) < 0.7) return "#e8c060";                            // beak
+      if (((x - 10) ** 2) / 14 + ((y - 6.5) ** 2) / 5 <= 1) return y > 7 ? "#4a3424" : "#6a4a32";     // body
+      if (y > 3 && y < 7.5 && x > 0.5 && x < 18 && Math.abs(x - 9) > 2.5 && y > 3 + Math.abs(x - 9) * 0.25) return (Math.floor(x) % 3 === 0) ? "#2a1c12" : "#5a3e2a";
+      if (Math.abs(x - 14.5) < 1.2 && y > 5.5 && y < 7) return "#f2e8d8";                              // white ruff
+      return null;
+    }, "#1a120a", 18, 12);
+  }
+  function antlion() {
+    return shape((x, y) => {
+      if (y > 7 && ((x - 8) ** 2) / 49 + ((y - 10) ** 2) / 9 <= 1) return hp(x | 0, y | 0, 86) > 0.7 ? "#f0d896" : "#d8b46a";   // sand mound
+      if (Math.hypot(x - 8, y - 6) < 3.2) return y < 5.5 ? "#a86a32" : "#8a5228";                      // head
+      if (seg(x, y, 10, 4.5, 14, 1.5).d < 0.8 || seg(x, y, 6, 4.5, 2, 1.5).d < 0.8) return "#5a3014"; // mandibles
+      if (Math.hypot(x - 9.4, y - 5.2) < 0.6 || Math.hypot(x - 6.6, y - 5.2) < 0.6) return "#ffe07a";
+      return null;
+    }, "#3a2410", 16, 12);
+  }
+  function sandball() {
+    return shape((x, y) => (Math.hypot(x - 4, y - 4) < 3.2 ? (x + y < 7 ? "#f0d896" : "#c8a050") : null), "#6a4a1a", 8, 8);
+  }
+  function mummy() {
+    return shape((x, y, ix, iy) => {
+      const head = ((x - 7) ** 2) / 12 + ((y - 4.5) ** 2) / 14 <= 1;
+      const body = x >= 3 && x <= 11 && y >= 8 && y <= 20;
+      const legs = y > 20 && y <= 27.5 && ((x >= 3.5 && x <= 6) || (x >= 8 && x <= 10.5));
+      const arm = y >= 10 && y <= 12.5 && x > 11 && x < 14;
+      if (!head && !body && !legs && !arm) return null;
+      if (head && y > 3.5 && y < 5.2 && (Math.abs(x - 8.5) < 0.8 || Math.abs(x - 5.8) < 0.8)) return "#7aff6a";
+      if (head && y > 3 && y < 5.8 && x > 4 && x < 10) return "#3a3024";
+      if ((iy + (ix >> 2)) % 3 === 0) return "#b8a682";
+      return x < 6 ? "#efe2c0" : "#d8c8a0";
+    }, "#4a3e2a", 14, 28);
+  }
+  function arcticFox() {
+    return shape((x, y) => {
+      if (seg(x, y, 1, 4, 4, 6.5).d < 1.8) return x < 2 ? "#ffffff" : "#e8eef4";                    // bushy tail
+      if (((x - 8) ** 2) / 16 + ((y - 6.5) ** 2) / 4 <= 1) return y > 7 ? "#d8e2ea" : "#f6f8fb";      // body
+      if (Math.hypot(x - 12.5, y - 4.5) < 2.2) return "#f6f8fb";                                     // head
+      if (x > 13 && x < 15.5 && y > 4 && y < 5.6) return "#f0f4f8";                                  // snout
+      if (Math.abs(x - 15.4) < 0.6 && Math.abs(y - 4.6) < 0.6) return "#222";
+      if ((Math.abs(x - 11.5) < 0.6 || Math.abs(x - 13.2) < 0.6) && y > 1 && y < 3) return "#e8eef4"; // ears
+      if (Math.hypot(x - 13.2, y - 3.8) < 0.5) return "#222";
+      if (y > 8 && y < 10 && [5.5, 7.5, 9.5, 11].some((lx) => Math.abs(x - lx) < 0.55)) return "#c8d2dc";
+      return null;
+    }, "#5a6a78", 16, 10);
+  }
+  function penguin() {
+    return shape((x, y) => {
+      const body = ((x - 5) ** 2) / 12 + ((y - 7.5) ** 2) / 25 <= 1;
+      if (body && y > 11.5 && y < 12.5 && (x < 3 || x > 7)) return null;
+      if (y >= 12 && y <= 13 && ((x > 2.5 && x < 4.5) || (x > 5.5 && x < 7.5))) return "#f0a020";   // feet
+      if (!body) return (x > 7.5 && x < 10 && y > 4 && y < 5.4) ? "#f0a020" : null;                  // beak
+      if (Math.hypot(x - 6.6, y - 3.8) < 0.6) return "#ffffff";
+      if (x > 4.5 && y > 4.5 && ((x - 6) ** 2) / 4 + ((y - 8.5) ** 2) / 14 <= 1) return "#f6f6f6";  // belly
+      return "#1e2230";
+    }, "#0a0c14", 10, 13);
+  }
+  function slimeOf(light, dark, out, extra) {
+    return shape((x, y, ix, iy) => {
+      if (extra) { const e = extra(x, y); if (e) return e; }
+      if (y < 4) return null;
+      const e = ((x - 8) ** 2) / 49 + ((y - 13) ** 2) / 81;
+      if (e <= 1 && y <= 15.5) {
+        if (Math.hypot(x - 5.5, y - 7.5) < 1.3) return "#ffffff";
+        if ((Math.hypot(x - 6, y - 11) < 0.8) || (Math.hypot(x - 10.5, y - 11) < 0.8)) return out;
+        return e > 0.65 ? dark : light;
+      }
+      return null;
+    }, out);
+  }
+  function wolf() {
+    return shape((x, y) => {
+      if (seg(x, y, 1, 4, 4, 6).d < 1.3) return "#6a6e78";                                           // tail
+      if (((x - 9) ** 2) / 25 + ((y - 6.5) ** 2) / 6.5 <= 1) return y > 7.5 ? "#6a6e78" : "#8a8e98";  // body
+      if (Math.hypot(x - 15, y - 4.5) < 2.5) return "#8a8e98";                                       // head
+      if (x > 16 && x < 19.5 && y > 4.2 && y < 6.6) return "#7a7e88";                                // snout
+      if (Math.abs(x - 19.2) < 0.6 && Math.abs(y - 4.8) < 0.6) return "#111";
+      if (Math.abs(x - 14.6) < 0.7 && y > 0.5 && y < 2.6) return "#6a6e78";                          // ear
+      if (Math.hypot(x - 15.8, y - 3.8) < 0.6) return "#ff4030";                                     // red eye
+      if (y > 8.5 && y < 12.5 && [5, 7, 11.5, 13.5].some((lx) => Math.abs(x - lx) < 0.65)) return "#5a5e68";
+      return null;
+    }, "#24262c", 20, 13);
+  }
+  function frog() {
+    return shape((x, y) => {
+      if (((x - 5) ** 2) / 16 + ((y - 5) ** 2) / 6 <= 1) {
+        if (Math.hypot(x - 6.5, y - 3.2) < 0.7) return "#111";
+        return y > 5.5 ? "#a8e070" : "#4aa83a";
+      }
+      if (Math.hypot(x - 6.5, y - 3) < 1.4) return "#4aa83a";
+      if (y > 6 && y < 8 && (x < 2.5 || (x > 6.5 && x < 9))) return "#3a8a2a";                        // legs
+      return null;
+    }, "#163a10", 10, 8);
+  }
+  function parrot() {
+    return shape((x, y) => {
+      if (x >= 9.5 && x <= 11.5 && y >= 3 && y <= 5) return "#f0d020";                               // beak
+      const body = ((x - 6) ** 2) / 12 + ((y - 5.5) ** 2) / 6 <= 1;
+      const head = Math.hypot(x - 8.5, y - 3.5) < 2;
+      if (head && Math.hypot(x - 9, y - 3) < 0.55) return "#111";
+      if (seg(x, y, 1, 4, 3.5, 6.5).d < 0.9) return "#2a5ad8";                                       // tail
+      if (body && y < 5.5 && x < 7) return "#2a5ad8";                                                 // wing
+      if (body || head) return y > 6.5 ? "#f0c020" : "#e0302a";
+      if ((Math.abs(x - 5.5) < 0.5 || Math.abs(x - 7.5) < 0.5) && y > 7.5 && y < 9.5) return "#555";
+      return null;
+    }, "#3a1010", 12, 10);
+  }
+  function hornet() {
+    return shape((x, y) => {
+      if (((x - 4.5) ** 2) / 4 + ((y - 3) ** 2) / 6 <= 1) return "rgba(220,240,255,0.85)";             // wing
+      const abd = ((x - 5) ** 2) / 12 + ((y - 7.5) ** 2) / 6 <= 1;
+      if (abd) return Math.floor(x) % 3 === 0 ? "#2a2010" : "#e8b020";
+      if (x < 1.6 && Math.abs(y - 8.5) < 0.7) return "#1a1a1a";                                      // stinger
+      if (Math.hypot(x - 10, y - 6.5) < 2.3) return Math.hypot(x - 11, y - 6) < 0.8 ? "#c02020" : "#e8b020";
+      if (seg(x, y, 11, 4.5, 13, 2).d < 0.5) return "#2a2010";
+      return null;
+    }, "#2a1a06", 14, 12);
+  }
+  function stingerShot() {
+    return shape((x, y) => { const s = seg(x, y, 1, 4, 7.5, 4); return s.d < 1.5 * (1 - s.t) + 0.2 ? (s.t > 0.6 ? "#1a1a1a" : "#c8a020") : null; }, "#2a1a06", 8, 8);
+  }
+
   const OVERRIDES = {
     goldPick:   ["GoldPicaxe.png"],
     copperPick: ["CopperPicaxe.png"],
@@ -915,14 +1452,35 @@
     lavaSlime:  ["LavaSlime.png"],
     serpentHead:["BoneSerpentHead.png"],
     serpentBody:["BoneSerpentBody.png"],
-    fireball:   ["Fireball.png"]
+    fireball:   ["Fireball.png"],
+    // ---- v1.4 biomes ----
+    sand: ["Sand.png"], sandstone: ["Sandstone.png"], snow: ["Snow.png"], ice: ["Ice.png"], mud: ["Mud.png"],
+    jungleGrass: ["JungleGrass.png"], boreal: ["BorealTrunk.png"], mahogany: ["MahoganyTrunk.png"],
+    cactus: ["Cactus.png"], cactusTop: ["CactusTop.png"], cactusArm: ["CactusArm.png"],
+    borealPlank: ["BorealPlank.png"], mahoganyPlank: ["MahoganyPlank.png"], cactusBlock: ["CactusBlock.png"], sandstoneBrick: ["SandstoneBrick.png"],
+    sandstoneWall: ["SandstoneWall.png"], snowWall: ["SnowWall.png"], iceWall: ["IceWall.png"], mudWall: ["MudWall.png"],
+    borealWall: ["BorealWall.png"], mahoganyWall: ["MahoganyWall.png"], sandstoneBrickWall: ["SandstoneBrickWall.png"],
+    oakCanopy: ["OakCanopy.png"], oakCanopy2: ["OakCanopy2.png"], pineCanopy: ["PineCanopy.png"], pineCanopy2: ["PineCanopy2.png"],
+    jungleCanopy: ["JungleCanopy.png"], jungleCanopy2: ["JungleCanopy2.png"],
+    oakBranch: ["OakBranch.png"], jungleBranch: ["JungleBranch.png"], borealTwig: ["BorealTwig.png"],
+    oakRoots: ["OakRoots.png"], borealRoots: ["BorealRoots.png"], mahoganyRoots: ["MahoganyRoots.png"],
+    tallGrass: ["TallGrass.png"], flowerRed: ["FlowerRed.png"], flowerYellow: ["FlowerYellow.png"], flowerBlue: ["FlowerBlue.png"],
+    flowerPink: ["FlowerPink.png"], flowerWhite: ["FlowerWhite.png"], pebble: ["Pebbles.png"], log: ["FallenLog.png"],
+    dryShrub: ["DryShrub.png"], snowShrub: ["FrostyShrub.png"], junglePlant: ["JungleFern.png"], vine: ["Vine.png"],
+    vineItem: ["VineItem.png"], borealWood: ["BorealWood.png"], mahoganyWood: ["RichMahogany.png"], cactusItem: ["CactusItem.png"],
+    stinger: ["Stinger.png"], antlionMandible: ["AntlionMandible.png"], ancientCloth: ["AncientCloth.png"], fur: ["Fur.png"], frostCore: ["FrostCore.png"],
+    cactusPick: ["CactusPickaxe.png"], cactusSword: ["CactusSword.png"], mandibleBlade: ["MandibleBlade.png"], iceBlade: ["IceBlade.png"], jungleSpear: ["JungleSpear.png"],
+    scorpion: ["Scorpion.png"], vulture: ["Vulture.png"], antlion: ["Antlion.png"], sandball: ["SandBall.png"], mummy: ["Mummy.png"],
+    arcticFox: ["ArcticFox.png"], penguin: ["Penguin.png"], iceSlime: ["IceSlime.png"], wolf: ["Wolf.png"], frog: ["Frog.png"],
+    parrot: ["Parrot.png"], jungleSlime: ["JungleSlime.png"], hornet: ["Hornet.png"], stingerShot: ["StingerShot.png"]
   };
-  for (const [mat, label] of [["copper", "Copper"], ["iron", "Iron"], ["silver", "Silver"], ["gold", "Gold"], ["mythril", "Mythril"], ["molten", "Molten"]]) {
+  for (const [mat, label] of [["cactus", "Cactus"], ["copper", "Copper"], ["iron", "Iron"], ["silver", "Silver"], ["gold", "Gold"], ["mythril", "Mythril"], ["molten", "Molten"]]) {
     OVERRIDES[mat + "Helmet"] = [label + "Helmet.png"];
     OVERRIDES[mat + "Chest"] = [label + "Chestplate.png"];
     OVERRIDES[mat + "Legs"] = [label + "Leggings.png"];
   }
-  const WALL_KEYS = ["dirtWall", "stoneWall", "woodWall", "plankWall", "brickWall", "obsidianWall", "hellbrickWall"];
+  const WALL_KEYS = ["dirtWall", "stoneWall", "woodWall", "plankWall", "brickWall", "obsidianWall", "hellbrickWall",
+                     "sandstoneWall", "snowWall", "iceWall", "mudWall", "borealWall", "mahoganyWall", "sandstoneBrickWall"];
 
   // Builds every generated sprite. `img` holds the loaded base textures and
   // `over` holds any override PNGs that were found.
@@ -955,23 +1513,59 @@
       springBoots, regenBand, minerCharm, shieldCharm, obsidianSkull, lavaCharm,
       chest: () => chest(false), chestOpen: () => chest(true), shadowChest: () => shadowChest(false), shadowChestOpen: () => shadowChest(true), beam,
       meat, feather, wool, gel, lens, bone, crystalShard, demonHorn, batWing, magmaGel, serpentScale,
-      bunny, bird, sheep, slime, eye, fireImp, hellbat, lavaSlime, serpentHead, serpentBody, fireball
+      bunny, bird, sheep, slime, eye, fireImp, hellbat, lavaSlime, serpentHead, serpentBody, fireball,
+      // v1.4
+      sand, sandstone, snow: snowTex, ice: iceTex, mud: mudTex,
+      boreal: () => bark("#7a6a5a", "#9a8a78", "#4e4238", 50), mahogany: () => bark("#7a3a2a", "#9a5038", "#4e2018", 60),
+      cactus: () => cactusSeg(false), cactusTop: () => cactusSeg(true), cactusArm,
+      borealPlank: () => plankOf("#a08a70", "#bca88c", "#5e5040", "#8e7a62"),
+      mahoganyPlank: () => plankOf("#8a3a2a", "#a8523a", "#4e1a12", "#743024"),
+      cactusBlock, sandstoneBrick: () => brickOf("#c8a060", "#e2c086", "#7a5a30", "#b08a50"),
+      pineCanopy: () => pineCanopy(false), pineCanopy2: () => pineCanopy(true),
+      jungleCanopy: () => jungleCanopy(false), jungleCanopy2: () => jungleCanopy(true),
+      jungleBranch: () => branch({ m: "#7a3a2a", d: "#4e2018" }, { o: "#0b240e", d2: "#123a16", d: "#1c5420", m: "#287228", l: "#3c9434" }, 87, true),
+      borealTwig: snowyTwig,
+      borealRoots: () => roots("#7a6a5a", "#4e4238", "#9a8a78", 51), mahoganyRoots: () => roots("#7a3a2a", "#4e2018", "#9a5038", 61),
+      tallGrass: () => tallGrass(["#3f9a36", "#5cbf4a", "#2f8a2a"], 73),
+      flowerRed: () => flower("#e8443a", "#ffd84a"), flowerYellow: () => flower("#f6d030", "#c8641a"), flowerBlue: () => flower("#5a7aff", "#ffffff"),
+      flowerPink: () => flower("#ff70c0", "#ffe070"), flowerWhite: () => flower("#f6f6f0", "#f0c030"),
+      pebble, dryShrub, snowShrub, junglePlant, vine: vineTile, vineItem,
+      borealWood: () => logsIcon("#7a6a5a", "#c8b49a", "#4e4238"), mahoganyWood: () => logsIcon("#7a3a2a", "#c87a5a", "#4e2018"), cactusItem,
+      stinger, antlionMandible, ancientCloth, fur, frostCore,
+      cactusPick: () => pickaxe(PAL.cactus), cactusSword: () => sword(PAL.cactus),
+      mandibleBlade: () => sword({ m: "#c8a060", l: "#f0d8a0", d: "#7a5a30" }), iceBlade: () => sword(PAL.ice),
+      jungleSpear: () => spear({ m: "#5a9a3a", l: "#a8e070", d: "#2a5a1a" }),
+      scorpion, vulture, antlion, sandball, mummy, arcticFox, penguin, wolf, frog, parrot, hornet, stingerShot,
+      iceSlime: () => slimeOf("#a8e0f8", "#5aa8d8", "#1a3a5a"),
+      jungleSlime: () => slimeOf("#5ab040", "#2f7a2a", "#0e2a10", (x, y) => (seg(x, y, 8, 5, 11, 1.5).d < 1.1 ? "#7ad04a" : null))
     };
-    for (const mat of ["copper", "iron", "silver", "gold", "mythril", "molten"]) {
+    for (const mat of ["cactus", "copper", "iron", "silver", "gold", "mythril", "molten"]) {
       gen[mat + "Helmet"] = () => helmet(PAL[mat]);
       gen[mat + "Chest"] = () => chestplate(PAL[mat]);
       gen[mat + "Legs"] = () => leggings(PAL[mat]);
     }
     for (const [key, fn] of Object.entries(gen)) out[key] = over[key] || fn();
+    // art that is built from your own textures (Leaves.png colors the oak canopy, Wood for tree.png its roots/branches/logs)
+    const leafPal = paletteFrom(avgColor(img.leaves, [47, 138, 42]));
+    const woodBase = avgColor(img.wood, [156, 106, 58]);
+    const woodPal = { m: rgb(woodBase), d: rgb(mul(woodBase, 0.6)), l: rgb(mix(woodBase, [255, 230, 180], 0.25)) };
+    out.oakCanopy = over.oakCanopy || oakCanopy(leafPal, 0);
+    out.oakCanopy2 = over.oakCanopy2 || oakCanopy(leafPal, 1);
+    out.oakBranch = over.oakBranch || branch(woodPal, leafPal, 88, false);
+    out.oakRoots = over.oakRoots || roots(woodPal.m, woodPal.d, woodPal.l, 41);
+    out.log = over.log || fallenLog(img.wood);
+    out.jungleGrass = over.jungleGrass || jungleGrass(out.mud);
     // hellstone ore sits in ash, not stone
     out.hellstone = over.hellstone || ore(out.ash, "#ff5a2a", "#ffd04a", "#8a1a10");
     if (over.skeleton) out.skeleton = over.skeleton; // otherwise skeletons are drawn in code
     // walls come from the matching block art (or an override), darkened
     const wallBase = { dirtWall: img.dirt, stoneWall: img.stone, woodWall: img.wood, plankWall: out.plank, brickWall: out.stoneBrick,
-                       obsidianWall: out.obsidian, hellbrickWall: out.hellbrick };
+                       obsidianWall: out.obsidian, hellbrickWall: out.hellbrick, sandstoneWall: out.sandstone, snowWall: out.snow,
+                       iceWall: out.ice, mudWall: out.mud, borealWall: out.borealPlank, mahoganyWall: out.mahoganyPlank,
+                       sandstoneBrickWall: out.sandstoneBrick };
     for (const k of WALL_KEYS) out[k] = darken(over[k] || wallBase[k], 0.58);
     return out;
   }
 
-  window.Sprites = { OVERRIDES, buildAll, darken };
+  window.Sprites = { OVERRIDES, buildAll, darken, avgColor };
 })();

@@ -209,3 +209,7 @@ input[type=checkbox] { display: inline; width: auto; margin: 0 4px 0 0; }
 #clock.night { background: rgba(20, 22, 60, 0.9); border-color: #6a6aa8; color: #d8d8ff; }
 #settingsPanel .row { display: flex; gap: 6px; }
 #settingsPanel .row button { flex: 1; }
+
+/* minimap (top right, above the room code) */
+#minimap { display: block; width: 240px; height: 150px; image-rendering: pixelated; background: #0b0d18;
+  border: 2px solid #26305a; box-shadow: 0 0 0 2px rgba(0,0,0,0.6), inset 0 0 0 1px #4a5a9a; cursor: pointer; }

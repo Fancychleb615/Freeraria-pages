@@ -12,9 +12,10 @@
 //   9 MOBS       Master Client -> all: mob snapshot { m: [[id, type, x, y, vx, vy, hp, facing, onGround], ...] }
 //  10 MOB_HIT    player -> Master Client: { id, dmg, kx, ky }
 //  11 MOB_DIE    Master Client -> all: { id, t: type, x, y, k: killer actor, d: [[item, n], ...] } (killer gets the drops)
-//  12 TIME       time of day { tod } (Settings > skip to day/night)
+//  12 TIME       clock { tod: days + time of day } (Settings > skip to day/night)
 //  13 LIQUID     Master Client -> all: lava levels that changed { c: [[tileIndex, level 0-8], ...] }
-//   (WORLD also carries lmods: [[tileIndex, level]] so joiners see lava that has flowed)
+//   (WORLD also carries lmods: [[tileIndex, level]] so joiners see lava that has flowed,
+//    W/H: the world size, and ex: the explored-map bits so joiners share the host's map)
 (function () {
   const EV = { STATE: 1, TILES: 2, WORLD: 3, SWING: 4, DAMAGE: 5, REQ_WORLD: 6, PROJ: 7, MSG: 8, MOBS: 9, MOB_HIT: 10, MOB_DIE: 11, TIME: 12, LIQUID: 13 };
 
@@ -151,7 +152,7 @@
           if (worldReceived) break;
           worldReceived = true;
           clearTimeout(reqTimer);
-          handlers.onWorld(content.seed, content.mods || [], content.wmods || [], content.lmods || []);
+          handlers.onWorld(content);
           handlers.onReady({ host: false, room: net.roomName });
           break;
       }

@@ -1,5 +1,6 @@
 // Recipes and chest loot.
 // station: null = by hand · "workbench" | "furnace" | "anvil" | "hellforge" = stand near one (5 tiles)
+// "wood" in a recipe accepts any wood type (Wood, Boreal Wood, Rich Mahogany), see GROUPS.
 (function () {
   const R = (out, n, ing, station) => ({ out, n, ing, station: station || null });
   const RECIPES = [
@@ -32,6 +33,24 @@
     R("manaPotion", 1, [["crystalShard", 1], ["gel", 2]], "workbench"),
     R("glowstick", 4, [["mushroom", 1], ["torch", 1]], "workbench"),
     R("furnace", 1, [["stone", 20], ["wood", 4], ["torch", 3]], "workbench"),
+    // biome blocks and walls
+    R("borealPlank", 2, [["borealWood", 1]], "workbench"),
+    R("mahoganyPlank", 2, [["mahoganyWood", 1]], "workbench"),
+    R("cactusBlock", 1, [["cactus", 1]], "workbench"),
+    R("sandstoneBrick", 1, [["sandstone", 2]], "workbench"),
+    R("borealWall", 4, [["borealPlank", 1]], "workbench"),
+    R("mahoganyWall", 4, [["mahoganyPlank", 1]], "workbench"),
+    R("sandstoneWall", 4, [["sandstone", 1]], "workbench"),
+    R("sandstoneBrickWall", 4, [["sandstoneBrick", 1]], "workbench"),
+    R("snowWall", 4, [["snow", 1]], "workbench"),
+    R("iceWall", 4, [["ice", 1]], "workbench"),
+    R("mudWall", 4, [["mud", 1]], "workbench"),
+    // cactus gear
+    R("cactusPick", 1, [["cactus", 15]], "workbench"),
+    R("cactusSword", 1, [["cactus", 10]], "workbench"),
+    R("cactusHelmet", 1, [["cactus", 15]], "workbench"),
+    R("cactusChest", 1, [["cactus", 25]], "workbench"),
+    R("cactusLegs", 1, [["cactus", 20]], "workbench"),
 
     // ---- furnace: smelting ----
     R("copperBar", 1, [["copperOre", 3]], "furnace"),
@@ -89,6 +108,9 @@
     R("regenBand", 1, [["goldBar", 3], ["mushroom", 6], ["meat", 3]], "anvil"),
     R("minerCharm", 1, [["ironBar", 6], ["lens", 2], ["torch", 5]], "anvil"),
     R("shieldCharm", 1, [["ironBar", 10], ["bone", 8]], "anvil"),
+    R("mandibleBlade", 1, [["antlionMandible", 4], ["ancientCloth", 2], ["copperBar", 6]], "anvil"),
+    R("iceBlade", 1, [["frostCore", 2], ["fur", 4], ["silverBar", 8], ["ice", 10]], "anvil"),
+    R("jungleSpear", 1, [["stinger", 6], ["vine", 6], ["mahoganyWood", 10], ["ironBar", 4]], "anvil"),
 
     // ---- hellforge ----
     R("hellstoneBar", 1, [["hellstone", 3], ["obsidian", 1]], "hellforge"),
@@ -105,6 +127,10 @@
 
   const ACCESSORIES = ["swiftBoots", "cloudCharm", "springBoots", "regenBand", "minerCharm", "shieldCharm"];
 
+  // ingredient groups: a recipe asking for "wood" takes any of these (first ones used first)
+  const GROUPS = { wood: ["wood", "borealWood", "mahoganyWood"] };
+  const ingredientIds = (id) => GROUPS[id] || [id];
+
   // pools: [item, min, max]
   const POOLS = {
     surface: [["copperBar", 3, 8], ["ironBar", 2, 5], ["healPotion", 1, 2], ["woodArrow", 20, 40], ["rope", 10, 20],
@@ -115,13 +141,16 @@
     deep:    [["goldBar", 4, 8], ["mythrilOre", 6, 12], ["mythrilBar", 2, 5], ["healPotion", 2, 4], ["manaPotion", 1, 3],
               ["bomb", 4, 8], ["chain", 15, 30], ["flamingArrow", 25, 50], ["crystalShard", 3, 8], ["obsidian", 5, 10]],
     shadow:  [["hellstoneBar", 5, 10], ["obsidian", 10, 20], ["healPotion", 2, 4], ["manaPotion", 2, 3], ["flamingArrow", 40, 80],
-              ["bomb", 5, 10], ["mythrilBar", 4, 8], ["hellbrick", 20, 40], ["brazier", 1, 2]]
+              ["bomb", 5, 10], ["mythrilBar", 4, 8], ["hellbrick", 20, 40], ["brazier", 1, 2]],
+    pyramid: [["goldBar", 4, 9], ["silverBar", 4, 8], ["healPotion", 2, 3], ["manaPotion", 1, 2], ["antlionMandible", 2, 4],
+              ["ancientCloth", 2, 4], ["sandstoneBrick", 20, 40], ["flamingArrow", 20, 40], ["bomb", 3, 6]]
   };
   const RARES = {
     surface: [["woodBoomerang", 0.2], ["woodBow", 0.2]],
     under:   [["ironSpear", 0.1], ["silverBow", 0.08], ["ironPick", 0.08], ["sparkWand", 0.08]],
     deep:    [["mythrilChakram", 0.08], ["mythrilSpear", 0.06], ["sparkWand", 0.1], ["goldPick", 0.06]],
-    shadow:  [["infernoStaff", 0.22], ["hellBow", 0.15], ["flamarang", 0.12], ["fierySword", 0.08], ["obsidianSkull", 0.25], ["lavaCharm", 0.1]]
+    shadow:  [["infernoStaff", 0.22], ["hellBow", 0.15], ["flamarang", 0.12], ["fierySword", 0.08], ["obsidianSkull", 0.25], ["lavaCharm", 0.1]],
+    pyramid: [["mandibleBlade", 0.3], ["cloudCharm", 0.2], ["swiftBoots", 0.2], ["goldPick", 0.12]]
   };
 
   // Loot is rolled from the world seed + chest position, so everyone gets the same chest.
@@ -129,16 +158,16 @@
     kind = POOLS[kind] ? kind : "under";
     const out = [["torch", 5 + Math.floor(rng() * 8)]];
     const pool = POOLS[kind];
-    const picks = 2 + Math.floor(rng() * 2) + (kind === "shadow" ? 1 : 0);
+    const picks = 2 + Math.floor(rng() * 2) + (kind === "shadow" || kind === "pyramid" ? 1 : 0);
     for (let i = 0; i < picks; i++) {
       const [id, a, b] = pool[Math.floor(rng() * pool.length)];
       out.push([id, a + Math.floor(rng() * (b - a + 1))]);
     }
-    const accChance = { surface: 0.25, under: 0.45, deep: 0.55, shadow: 0.3 }[kind];
+    const accChance = { surface: 0.25, under: 0.45, deep: 0.55, shadow: 0.3, pyramid: 0.5 }[kind];
     if (rng() < accChance) out.push([ACCESSORIES[Math.floor(rng() * ACCESSORIES.length)], 1]);
     for (const [id, chance] of RARES[kind]) if (rng() < chance) { out.push([id, 1]); break; }
     return out;
   }
 
-  window.Crafting = { RECIPES, ACCESSORIES, POOLS, RARES, chestLoot };
+  window.Crafting = { RECIPES, ACCESSORIES, POOLS, RARES, GROUPS, ingredientIds, chestLoot };
 })();

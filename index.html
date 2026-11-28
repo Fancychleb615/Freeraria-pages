@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Freeraria – test build</title>
-  <link rel="stylesheet" href="./style.css?v=7">
+  <link rel="stylesheet" href="./style.css?v=8">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -16,6 +16,7 @@
       <div id="hotbar"></div>
     </div>
     <div id="topRight">
+      <canvas id="minimap" width="240" height="150" title="Minimap · press M for the full world map"></canvas>
       <div id="roomChip" title="Click to copy the room code">
         Room <span id="roomName"></span> <span class="copy">⧉ copy</span>
         <div class="players">Players <span id="roomPlayers"></span></div>
@@ -26,6 +27,7 @@
       <div id="statusLine"></div>
       <div class="hudButtons">
         <button id="btnInventory" title="Inventory & crafting (E)">Inventory [E]</button>
+        <button id="btnMap" title="World map (M)">Map [M]</button>
         <button id="btnSettings" title="Settings (Esc)">⚙ Settings</button>
       </div>
     </div>
@@ -52,6 +54,7 @@
     <p class="small muted">PvP only hurts players who also have it on. Your name shows red while it's on.</p>
     <label>Zoom <input type="range" id="zoomRange" min="1" max="6" step="1"></label>
     <label class="small"><input type="checkbox" id="showHelp"> show controls at the bottom</label>
+    <label class="small"><input type="checkbox" id="mapReveal"> reveal the whole map (no fog of war)</label>
     <h3>Testing</h3>
     <button id="btnTestCabin">Build a test cabin next to me</button>
     <button id="btnTestKit">Give test materials (ores, bars, wood, stone, mob drops)</button>
@@ -78,7 +81,7 @@
         <button id="btnSolo" class="solo">Solo Offline Test</button>
       </div>
       <p id="status"></p>
-      <p class="hint">A/D move · W/Space jump · S drop through platforms · W/S climb rope &amp; chains · 1–0 or wheel pick · left-click use · right-click place · E inventory &amp; crafting · H heal · M mana · Esc settings</p>
+      <p class="hint">A/D move · W/Space jump · S drop through platforms · W/S climb rope &amp; chains · 1–0 or wheel pick · left-click use · right-click place · E inventory &amp; crafting · M world map · H heal · N mana · Esc settings</p>
     </div>
   </div>
 
@@ -101,19 +104,23 @@
   </script>
 
   <!-- bump ?v= on every update so browsers fetch the new files -->
-  <script src="./config.js?v=7"></script>
-  <script src="./accessories.js?v=7"></script>
-  <script src="./items.js?v=7"></script>
-  <script src="./crafting.js?v=7"></script>
-  <script src="./sprites.js?v=7"></script>
-  <script src="./assets.js?v=7"></script>
-  <script src="./structures.js?v=7"></script>
-  <script src="./worldGen.js?v=7"></script>
-  <script src="./liquids.js?v=7"></script>
-  <script src="./lighting.js?v=7"></script>
-  <script src="./mobs.js?v=7"></script>
-  <script src="./network.js?v=7"></script>
-  <script src="./ui.js?v=7"></script>
-  <script src="./main.js?v=7"></script>
+  <script src="./config.js?v=8"></script>
+  <script src="./accessories.js?v=8"></script>
+  <script src="./items.js?v=8"></script>
+  <script src="./crafting.js?v=8"></script>
+  <script src="./sprites.js?v=8"></script>
+  <script src="./assets.js?v=8"></script>
+  <script src="./structures.js?v=8"></script>
+  <script src="./biomes.js?v=8"></script>
+  <script src="./worldGen.js?v=8"></script>
+  <script src="./liquids.js?v=8"></script>
+  <script src="./lighting.js?v=8"></script>
+  <script src="./chunks.js?v=8"></script>
+  <script src="./backdrop.js?v=8"></script>
+  <script src="./mapUI.js?v=8"></script>
+  <script src="./mobs.js?v=8"></script>
+  <script src="./network.js?v=8"></script>
+  <script src="./ui.js?v=8"></script>
+  <script src="./main.js?v=8"></script>
 </body>
 </html>
