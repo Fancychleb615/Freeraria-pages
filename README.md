@@ -39,6 +39,11 @@ of its own.
 | Esc | settings: PvP toggle, zoom, *reveal the whole map*, and testing tools (test cabin, test materials, skip day/night, teleport to the Underworld) |
 | + / - | zoom · R = unstuck (back to spawn) |
 
+On Android and iOS, touch controls appear in-game: hold the left pad to move and climb, use the right
+buttons to jump or toggle inventory, and tap the hotbar to select an item. Touching the world aims and uses
+the selected item; a long press keeps using it. Double-tap an interactive block to open or interact with it.
+For desktop testing, append `?mobile=1` to the game URL to show the same controls and use them with a mouse.
+
 ## The world
 The map is 2400 tiles wide and 300 tall. The size is set in `config.js` (`WORLD_CONFIG`, width 1000–4000, height
 260–400). The host's size is sent to everyone who joins.

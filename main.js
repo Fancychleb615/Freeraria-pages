@@ -53,6 +53,19 @@
 
   const keys = {}, pressed = {};
   const mouse = { x: 0, y: 0, left: false, right: false, leftPressed: false, rightPressed: false };
+  const mobileInput = { up: false, down: false, left: false, right: false, jump: false };
+  const mobileControls = document.getElementById("mobileControls");
+  const mobilePointers = new Map();
+  const MOBILE_TAP_MS = 280, MOBILE_HOLD_MS = 180;
+  let touchPress = null, pendingTouchTap = null;
+  const isTouchMobile = (() => {
+    const ua = navigator.userAgent || "";
+    const iosTablet = navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
+    const mobileOS = /Android|iPhone|iPad|iPod/i.test(ua) || iosTablet;
+    return mobileOS && navigator.maxTouchPoints > 0;
+  })();
+  const mobileControlsEnabled = isTouchMobile || new URLSearchParams(location.search).get("mobile") === "1";
+  if (mobileControlsEnabled) document.body.classList.add("mobile-device");
 
   const player = {
     x: 0, y: 0, w: 12, h: 28, vx: 0, vy: 0, onGround: false, facing: 1, swing: null,
@@ -1095,8 +1108,10 @@
     const typing = UI.isSettingsOpen() && document.activeElement && document.activeElement.tagName === "INPUT";
     const k = typing ? {} : keys;
     const arrows = !(mapui && mapui.isOpen());          // arrow keys pan the big map while it's open
-    const left = k.KeyA || (arrows && k.ArrowLeft), right = k.KeyD || (arrows && k.ArrowRight);
-    const up = k.KeyW || (arrows && k.ArrowUp), down = k.KeyS || (arrows && k.ArrowDown);
+    const left = k.KeyA || mobileInput.left || (arrows && k.ArrowLeft);
+    const right = k.KeyD || mobileInput.right || (arrows && k.ArrowRight);
+    const keyboardUp = k.KeyW || (arrows && k.ArrowUp);
+    const up = keyboardUp || mobileInput.up, down = k.KeyS || mobileInput.down || (arrows && k.ArrowDown);
     const dir = (right ? 1 : 0) - (left ? 1 : 0);
     const climbCol = climbAtPlayer(), onRope = climbCol >= 0;
     if (onRope && (up || down)) player.climbing = true;
@@ -1107,7 +1122,7 @@
     player.headUnder = player.inWater && waterAtRect(player.x + 2, player.y + 2, player.w - 4, 4);
     const swim = player.inWater;
     const jumpEdge = pressed.Space || (!player.climbing && (pressed.KeyW || (arrows && pressed.ArrowUp)));
-    const jumpHeld = k.Space || (!player.climbing && up);
+    const jumpHeld = k.Space || mobileInput.jump || (!player.climbing && keyboardUp);
 
     const speed = 125 * speedMult() * (lava ? 0.5 : (swim ? 0.7 : 1));
     const onIce = player.onGround && iceUnderPlayer();
@@ -1636,6 +1651,59 @@
     }
   }
 
+  function touchTarget(x, y) {
+    mouse.x = x; mouse.y = y;
+    const m = mouseWorld(), tx = Math.floor(m.x / TS), ty = Math.floor(m.y / TS);
+    const tile = def(getTile(tx, ty));
+    const interactive = !!(tile.chest || tile.storage || tile.pedestal);
+    const stack = inv[sel], item = stack && ITEMS[stack.id];
+    const attackItem = item && ["pickaxe", "hammer", "sword", "spear", "bow", "staff", "boomerang"].includes(item.kind);
+    return { tx, ty, interactive, attackItem };
+  }
+
+  function useTouchTarget(x, y, forceInteract, held) {
+    const target = touchTarget(x, y);
+    if (forceInteract || (target.interactive && !target.attackItem)) {
+      mouse.left = false;
+      mouse.rightPressed = true;
+      return;
+    }
+    mouse.left = true;
+    mouse.leftPressed = true;
+    if (!held) setTimeout(() => { mouse.left = false; }, 60);
+  }
+
+  function finishPendingTouchTap() {
+    const pending = pendingTouchTap;
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    pendingTouchTap = null;
+    useTouchTarget(pending.x, pending.y, false, false);
+  }
+
+  function updateMobileKeys() {
+    const actions = [...mobilePointers.values()];
+    mobileInput.up = actions.includes("up");
+    mobileInput.left = actions.includes("left");
+    mobileInput.right = actions.includes("right");
+    mobileInput.down = actions.includes("down");
+    const jump = actions.includes("jump");
+    if (jump && !mobileInput.jump) pressed.Space = true;
+    mobileInput.jump = jump;
+  }
+
+  function clearMobileInput() {
+    mobilePointers.clear();
+    updateMobileKeys();
+    if (touchPress && touchPress.holdTimer) clearTimeout(touchPress.holdTimer);
+    touchPress = null;
+    if (pendingTouchTap) {
+      clearTimeout(pendingTouchTap.timer);
+      pendingTouchTap = null;
+    }
+    mouse.left = false;
+  }
+
   function quickEquip(slot) {
     const s = inv[slot], it = ITEMS[s.id];
     let target = it.slot;
@@ -2139,7 +2207,7 @@
     ctx.fillText(pos, 12, canvas.height - 18);
     drawBossBar();
     if (flashT > 0) { ctx.fillStyle = "rgba(255,255,255," + Math.min(0.85, flashT * 2.6).toFixed(3) + ")"; ctx.fillRect(0, 0, canvas.width, canvas.height); }
-    if (settings.help) ctx.fillText("A/D move  W/Space jump  S drop  W/S climb  1-0/wheel pick  LMB use  RMB place/open chest  Q throw item  F hook  E inventory  M map  H heal  N mana  Esc settings", 12, canvas.height - 32);
+    if (settings.help && !mobileControlsEnabled) ctx.fillText("A/D move  W/Space jump  S drop  W/S climb  1-0/wheel pick  LMB use  RMB place/open chest  Q throw item  F hook  E inventory  M map  H heal  N mana  Esc settings", 12, canvas.height - 32);
   }
 
   // ---------------------------------------------------------------- loop
@@ -2167,6 +2235,7 @@
     mobs = Mobs.create(mobApi, world.seed);
     spawnPlayer();
     running = true;
+    if (mobileControls) mobileControls.classList.remove("hidden");
     UI.init(G);
     changed();
   }
@@ -2332,10 +2401,11 @@
     if (e.code === "KeyR" && !e.repeat && !player.dead) spawnPlayer();
   });
   window.addEventListener("keyup", (e) => { keys[e.code] = false; });
-  window.addEventListener("blur", () => { for (const k in keys) keys[k] = false; mouse.left = mouse.right = false; });
+  window.addEventListener("blur", () => { for (const k in keys) keys[k] = false; mouse.left = mouse.right = false; clearMobileInput(); });
 
   canvas.addEventListener("mousemove", (e) => { mouse.x = e.clientX; mouse.y = e.clientY; if (mapui) mapui.onMouseMove(e, canvas); });
   canvas.addEventListener("mousedown", (e) => {
+    if (mobileControlsEnabled || document.body.classList.contains("mobile-device")) return;
     mouse.x = e.clientX; mouse.y = e.clientY;
     if (mapui && e.button === 0 && mapui.onMouseDown(e, canvas)) return;   // dragging the big map
     if (UI.isInvOpen() && UI.heldStack()) {                                // throw the carried stack toward the click
@@ -2354,6 +2424,114 @@
     if (mapui && mapui.onWheel(e, canvas)) return;                          // zoom the big map
     if (running) { sel = (sel + (e.deltaY > 0 ? 1 : -1) + HOTBAR) % HOTBAR; changed(); }
   }, { passive: false });
+
+  if (mobileControls) {
+    mobileControls.querySelectorAll("[data-control]").forEach((button) => {
+      button.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        mobilePointers.set(e.pointerId, button.dataset.control);
+        updateMobileKeys();
+        button.setPointerCapture(e.pointerId);
+      });
+      const release = (e) => {
+        if (!mobilePointers.delete(e.pointerId)) return;
+        updateMobileKeys();
+      };
+      button.addEventListener("pointerup", release);
+      button.addEventListener("pointercancel", release);
+      button.addEventListener("lostpointercapture", release);
+    });
+
+    const jumpButton = document.getElementById("mobileJump");
+    jumpButton.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      mobilePointers.set(e.pointerId, "jump");
+      updateMobileKeys();
+      jumpButton.setPointerCapture(e.pointerId);
+    });
+    const releaseJump = (e) => {
+      if (!mobilePointers.delete(e.pointerId)) return;
+      updateMobileKeys();
+    };
+    jumpButton.addEventListener("pointerup", releaseJump);
+    jumpButton.addEventListener("pointercancel", releaseJump);
+    jumpButton.addEventListener("lostpointercapture", releaseJump);
+
+    document.getElementById("mobileInventory").addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      if (running) UI.toggleInventory();
+    });
+
+    canvas.addEventListener("pointerdown", (e) => {
+      if (e.pointerType !== "touch" && !(e.pointerType === "mouse" && document.body.classList.contains("mobile-device"))) return;
+      e.preventDefault();
+      if (touchPress) return;
+      canvas.setPointerCapture(e.pointerId);
+      if (mapui && mapui.isOpen()) {
+        mapui.onMouseDown(e, canvas);
+        touchPress = { id: e.pointerId, mode: "map" };
+        return;
+      }
+      if (!running || UI.isInvOpen() || UI.isSettingsOpen()) return;
+
+      const target = touchTarget(e.clientX, e.clientY);
+      if (pendingTouchTap) {
+        const sameInteractive = Date.now() - pendingTouchTap.time <= MOBILE_TAP_MS &&
+          target.interactive && pendingTouchTap.interactive &&
+          target.tx === pendingTouchTap.tx && target.ty === pendingTouchTap.ty;
+        if (sameInteractive) {
+          clearTimeout(pendingTouchTap.timer);
+          pendingTouchTap = null;
+          useTouchTarget(e.clientX, e.clientY, true, false);
+          touchPress = { id: e.pointerId, mode: "double" };
+          return;
+        }
+        finishPendingTouchTap();
+      }
+
+      touchPress = { id: e.pointerId, mode: "world", x: e.clientX, y: e.clientY, activated: false };
+      touchPress.holdTimer = setTimeout(() => {
+        if (!touchPress || touchPress.id !== e.pointerId) return;
+        touchPress.activated = true;
+        useTouchTarget(touchPress.x, touchPress.y, false, true);
+      }, MOBILE_HOLD_MS);
+    });
+    canvas.addEventListener("pointermove", (e) => {
+      if (!touchPress || touchPress.id !== e.pointerId) return;
+      if (touchPress.mode === "map") { if (mapui) mapui.onMouseMove(e, canvas); return; }
+      if (touchPress.mode !== "world") return;
+      touchPress.x = e.clientX; touchPress.y = e.clientY;
+      mouse.x = e.clientX; mouse.y = e.clientY;
+    });
+    const endTouch = (e) => {
+      if (!touchPress || touchPress.id !== e.pointerId) return;
+      e.preventDefault();
+      const press = touchPress;
+      touchPress = null;
+      if (press.holdTimer) clearTimeout(press.holdTimer);
+      if (press.mode === "map") { if (mapui) mapui.onMouseUp(); return; }
+      if (press.mode === "double") return;
+      if (press.activated) { mouse.left = false; return; }
+
+      const target = touchTarget(e.clientX, e.clientY);
+      const pending = {
+        x: e.clientX, y: e.clientY, tx: target.tx, ty: target.ty,
+        interactive: target.interactive, time: Date.now(), timer: null
+      };
+      pending.timer = setTimeout(() => {
+        if (pendingTouchTap === pending) finishPendingTouchTap();
+      }, MOBILE_TAP_MS);
+      pendingTouchTap = pending;
+    };
+    canvas.addEventListener("pointerup", endTouch);
+    canvas.addEventListener("pointercancel", (e) => {
+      if (!touchPress || touchPress.id !== e.pointerId) return;
+      if (touchPress.holdTimer) clearTimeout(touchPress.holdTimer);
+      if (touchPress.mode === "map" && mapui) mapui.onMouseUp();
+      touchPress = null;
+      mouse.left = false;
+    });
+  }
 
   ui.create.addEventListener("click", () => connect("create"));
   ui.join.addEventListener("click", () => connect("join"));

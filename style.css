@@ -247,3 +247,78 @@ input[type=checkbox] { display: inline; width: auto; margin: 0 4px 0 0; }
 #btnMusic { min-width: 34px; }
 #btnMusic.off { opacity: 0.5; text-decoration: line-through; }
 #musicVol { vertical-align: middle; width: 140px; }
+
+/* ---------- mobile touch controls ---------- */
+#mobileControls { display: none; }
+body.mobile-device #mobileControls {
+  --mobile-button-size: clamp(54px, 18vw, 72px);
+  position: fixed; z-index: 40; inset: auto 0 0;
+  display: flex; align-items: flex-end; justify-content: space-between;
+  box-sizing: border-box; padding: 12px max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  pointer-events: none; touch-action: none; user-select: none;
+}
+body.mobile-device #game { touch-action: none; }
+body.mobile-device #mobileControls.hidden,
+body.mobile-device #invPanel:not(.hidden) ~ #mobileControls,
+body.mobile-device #settingsPanel:not(.hidden) ~ #mobileControls,
+body.mobile-device #charPanel:not(.hidden) ~ #mobileControls,
+body.mobile-device #overlay:not(.hidden) ~ #mobileControls { display: none !important; }
+#mobileDpad {
+  display: grid; grid-template: repeat(3, var(--mobile-button-size)) / repeat(3, var(--mobile-button-size));
+  gap: 3px; pointer-events: auto;
+}
+#mobileDpad [data-control="up"] { grid-area: 1 / 2; }
+#mobileDpad [data-control="left"] { grid-area: 2 / 1; }
+#mobileDpad [data-control="down"] { grid-area: 3 / 2; }
+#mobileDpad [data-control="right"] { grid-area: 2 / 3; }
+#mobileControls button {
+  box-sizing: border-box; width: var(--mobile-button-size); height: var(--mobile-button-size);
+  padding: 0; border: 2px solid rgba(210, 224, 255, 0.65); border-radius: 18px;
+  background: rgba(25, 34, 64, 0.56); color: #fff; font-size: 24px;
+  text-shadow: 1px 2px #111; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  -webkit-tap-highlight-color: transparent; touch-action: none;
+}
+#mobileControls button:active { background: rgba(85, 111, 178, 0.82); filter: none; }
+#mobileActions { display: flex; align-items: center; gap: 10px; pointer-events: auto; }
+#mobileActions #mobileJump { border-radius: 50%; font-size: 13px; }
+#mobileActions #mobileInventory {
+  width: calc(var(--mobile-button-size) * 0.72); height: calc(var(--mobile-button-size) * 0.72);
+  border-radius: 50%; font-size: 12px; background: rgba(25, 34, 64, 0.72);
+}
+
+@media (max-width: 700px), (pointer: coarse) {
+  body.mobile-device #hotbarWrap {
+    left: 8px; right: 8px; top: max(8px, env(safe-area-inset-top));
+    max-width: calc(100vw - 16px); overflow: hidden;
+    padding: 2px 4px; background: rgba(10, 13, 26, 0.55);
+  }
+  body.mobile-device #hotbar { overflow-x: auto; scrollbar-width: none; }
+  body.mobile-device #hotbar::-webkit-scrollbar { display: none; }
+  body.mobile-device #hotbar .slot { flex: 0 0 auto; }
+  body.mobile-device #topRight {
+    top: 62px; right: 8px; width: min(168px, 44vw); gap: 4px;
+  }
+  body.mobile-device #minimap { width: 100%; height: auto; aspect-ratio: 8 / 5; box-sizing: border-box; }
+  body.mobile-device #roomChip { font-size: 11px; }
+  body.mobile-device #topRight .hudButtons { flex-wrap: wrap; }
+  body.mobile-device #topRight .hudButtons button { font-size: 10px; }
+  body.mobile-device #invPanel {
+    top: max(54px, env(safe-area-inset-top)); left: 8px; right: 8px;
+    bottom: max(8px, env(safe-area-inset-bottom)); max-width: none;
+    flex-direction: column; gap: 8px; padding: 8px; overflow-y: auto;
+  }
+  body.mobile-device .invLeft {
+    flex: 0 0 auto; width: auto; overflow: visible; padding-right: 0;
+  }
+  body.mobile-device #invGrid,
+  body.mobile-device #chestGrid { grid-template-columns: repeat(5, 40px); gap: 3px; }
+  body.mobile-device .slot { width: 40px; height: 40px; }
+  body.mobile-device .slot img { width: 30px; height: 30px; }
+  body.mobile-device #equip { gap: 5px; }
+  body.mobile-device .invRight { flex: 1 0 180px; min-width: 0; min-height: 180px; }
+  body.mobile-device #recipes { min-height: 100px; }
+  body.mobile-device #settingsPanel {
+    top: max(8px, env(safe-area-inset-top)); right: 8px; bottom: 8px; left: 8px;
+    width: auto; overflow-y: auto;
+  }
+}
