@@ -795,7 +795,11 @@
     if (player.hp <= 0) die(by);
   }
   function die(by) {
-    player.dead = true; player.hp = 0; player.respawn = 5; player.swing = null; player.burn = 0; player.hook = null;
+    player.dead = true; player.hp = 0; player.respawn = 5;
+    player.swing = null; player.hook = null; player.anim = null; player.climbing = false;
+    player.vx = player.vy = 0; player.hurt = 0; player.iframes = 0;
+    player.burn = player.burnTick = 0; player.inLava = player.inWater = player.headUnder = false;
+    for (let i = particles.length - 1; i >= 0; i--) if (particles[i].sourcePlayer === player) particles.splice(i, 1);
     syncSpectatorPanel(true);
     for (let i = 0; i < 20; i++) particles.push({ x: player.x + 6, y: player.y + 14, vx: (Math.random() - 0.5) * 220, vy: -Math.random() * 220, life: 1, color: "#c2232f" });
     const msg = by ? player.name + " was slain by " + by : player.name + " was blown up";
@@ -1189,7 +1193,7 @@
       if (jumpHeld && player.onGround) { player.vy = hasEffect("jump") ? -450 : -370; player.onGround = false; }
       else if (jumpEdge && !player.onGround && player.canDouble && hasEffect("doubleJump")) {
         player.vy = -340; player.canDouble = false;
-        for (let i = 0; i < 10; i++) particles.push({ x: player.x + 6, y: player.y + 28, vx: (Math.random() - 0.5) * 120, vy: Math.random() * 40, life: 0.5, color: "#eaf4ff" });
+        for (let i = 0; i < 10; i++) particles.push({ x: player.x + 6, y: player.y + 28, vx: (Math.random() - 0.5) * 120, vy: Math.random() * 40, life: 0.5, color: "#eaf4ff", sourcePlayer: player });
       }
       if (!jumpHeld && player.vy < -160) player.vy = -160;
       player.vy = Math.min(player.vy + 1400 * dt, 700);
@@ -1440,7 +1444,8 @@
     if (player.inLava) {
       if (charm && player.lavaImmune > 0) player.lavaImmune -= dt;
       else applyDamage(hasEffect("fireproof") ? 20 : 40, 0, -300, "lava", true);
-      if (Math.random() < dt * 20) particles.push({ x: player.x + Math.random() * 12, y: player.y + 20 + Math.random() * 8, vx: (Math.random() - 0.5) * 40, vy: -60, life: 0.4, color: "#ffb02e", noGrav: true });
+      if (player.dead) return;
+      if (Math.random() < dt * 20) particles.push({ x: player.x + Math.random() * 12, y: player.y + 20 + Math.random() * 8, vx: (Math.random() - 0.5) * 40, vy: -60, life: 0.4, color: "#ffb02e", noGrav: true, sourcePlayer: player });
     } else if (player.lavaImmune < LAVA_CHARM_TIME) player.lavaImmune = Math.min(LAVA_CHARM_TIME, player.lavaImmune + dt * 2);
     // water: puts out fire; with your head under you slowly run out of breath, then drown
     if (player.inWater) player.burn = 0;
@@ -1454,11 +1459,13 @@
       player.burn -= dt;
       player.burnTick += dt;
       if (player.burnTick >= 0.5) { player.burnTick = 0; player.hp -= 2.5; player.lastHurt = time; if (player.hp <= 0) die("flames"); }
-      if (Math.random() < dt * 25) particles.push({ x: player.x + Math.random() * 12, y: player.y + Math.random() * 26, vx: (Math.random() - 0.5) * 20, vy: -50, life: 0.35, color: Math.random() < 0.5 ? "#ff6a1e" : "#ffd04a", noGrav: true });
+      if (player.dead) return;
+      if (Math.random() < dt * 25) particles.push({ x: player.x + Math.random() * 12, y: player.y + Math.random() * 26, vx: (Math.random() - 0.5) * 20, vy: -50, life: 0.35, color: Math.random() < 0.5 ? "#ff6a1e" : "#ffd04a", noGrav: true, sourcePlayer: player });
     }
   }
   function statusText() {
     const out = [];
+    if (player.dead) return "";
     if (player.burn > 0) out.push("On fire!");
     if (hasEffect("lavaWalk") && player.lavaImmune < LAVA_CHARM_TIME) out.push("Lava charm " + player.lavaImmune.toFixed(1) + "s");
     if (player.climbing) out.push("Climbing (Space to jump off)");
@@ -1471,7 +1478,7 @@
   function fireTrail(p, sw) {
     if (Math.random() > 0.8) return;
     const a = swingAngle(sw, Math.min(1, sw.t / sw.dur)), r = 10 + Math.random() * 16 * (sw.size || 1);
-    particles.push({ x: p.x + 6 + Math.cos(a) * r, y: p.y + 11 + Math.sin(a) * r, vx: (Math.random() - 0.5) * 30, vy: -40, life: 0.35, color: Math.random() < 0.5 ? "#ff6a1e" : "#ffd04a", noGrav: true });
+    particles.push({ x: p.x + 6 + Math.cos(a) * r, y: p.y + 11 + Math.sin(a) * r, vx: (Math.random() - 0.5) * 30, vy: -40, life: 0.35, color: Math.random() < 0.5 ? "#ff6a1e" : "#ffd04a", noGrav: true, sourcePlayer: p === player ? player : null });
   }
 
   // ---------------------------------------------------------------- update
@@ -1492,7 +1499,7 @@
       if (time - player.lastHurt > 6 && player.hp < player.maxHp) player.hp = Math.min(player.maxHp, player.hp + 2 * dt);
       if (hasEffect("regen") && player.hp < player.maxHp) {
         player.hp = Math.min(player.maxHp, player.hp + 1.5 * dt);
-        if (Math.random() < dt * 3) particles.push({ x: player.x + Math.random() * 12, y: player.y + 20, vx: 0, vy: -30, life: 0.6, color: "#6aff7a", noGrav: true });
+        if (Math.random() < dt * 3) particles.push({ x: player.x + Math.random() * 12, y: player.y + 20, vx: 0, vy: -30, life: 0.6, color: "#6aff7a", noGrav: true, sourcePlayer: player });
       }
     }
     tod += dt / DAY_SECONDS;
@@ -1506,11 +1513,13 @@
     updateTraps(dt);
     updateEmerge(dt);
     if (music) music.update(dt, isDay(), musicMode());
-    Character.animate(player, dt, player.hook && player.hook.state === "latched"
-      ? { state: "jump", vx: player.vx, vy: player.vy }
-      : { onGround: player.onGround, vx: player.vx, vy: player.vy, climbing: player.climbing });
+    if (!player.dead) {
+      Character.animate(player, dt, player.hook && player.hook.state === "latched"
+        ? { state: "jump", vx: player.vx, vy: player.vy }
+        : { onGround: player.onGround, vx: player.vx, vy: player.vy, climbing: player.climbing });
+    }
 
-    if (player.swing) {
+    if (!player.dead && player.swing) {
       const sw = player.swing;
       sw.t += dt;
       if (!sw.hit && sw.t / sw.dur >= (sw.kind === "spear" ? 0.4 : 0.55)) { sw.hit = true; swingImpact(sw); }
@@ -1591,7 +1600,7 @@
     }
     if (!player.dead && fireLight() > 0 && Math.random() < dt * 6) {
       particles.push({ x: player.x + 6 + (Math.random() - 0.5) * 12, y: player.y + 6 + Math.random() * 18, vx: (Math.random() - 0.5) * 12,
-                       vy: -18 - Math.random() * 18, life: 0.6, color: Math.random() < 0.5 ? "#ffb04a" : "#ff6a1e", noGrav: true });
+                       vy: -18 - Math.random() * 18, life: 0.6, color: Math.random() < 0.5 ? "#ffb04a" : "#ff6a1e", noGrav: true, sourcePlayer: player });
     }
     for (const list of [flashes, toasts, lights]) for (let i = list.length - 1; i >= 0; i--) { list[i].t -= dt; if (list[i].t <= 0) list.splice(i, 1); }
 
@@ -1820,7 +1829,7 @@
       ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.arc(sx, sy, reach, a0 + da * 0.55, armAngle, da < 0); ctx.stroke();
       ctx.restore();
-      const sc = (reach - 6) / (56 - 0.5);                 // tip of the sprite lands exactly at the hit range
+      const sc = (reach - 6) / (56 - 0.5) * 0.75;          // keep giant swords at 75% of their previous visual size
       ctx.save();
       ctx.translate(sx + Math.cos(armAngle) * 6, sy + Math.sin(armAngle) * 6);
       if (sw.facing > 0) ctx.rotate(armAngle + Math.PI / 2);
@@ -1851,7 +1860,7 @@
       else ctx.drawImage(img, -3 * sz, -13 * sz, 16 * sz, 16 * sz);
       ctx.restore();
     } else if (sw.kind !== "throw") {
-      const sz = sw.size || 1;
+      const sz = (sw.size || 1) * (sw.kind === "sword" ? 0.75 : 1);
       ctx.save();
       ctx.translate(sx + Math.cos(armAngle) * 6, sy + Math.sin(armAngle) * 6);
       if (sw.facing > 0) ctx.rotate(armAngle + Math.PI / 4);
