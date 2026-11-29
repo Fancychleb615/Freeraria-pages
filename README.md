@@ -113,8 +113,10 @@ kept well apart: at least 70 tiles between surface builds, 45 in the desert, 26 
 - **Cracked bricks:** give way about half a second after you stand on them.
 
 ### Sword Shrines and the Bone Colossus (mini boss)
-Right-click the sword in the stone to pull it out. You get the sword (a Greatblade, Mandible Blade or Ice Blade;
-deeper shrines can hold a Titan Claymore), and the **Bone Colossus** wakes: a giant skeleton rising out of the floor
+Right-click the sword in the stone to pull it out. You get the **Ancient Blade**, a unique sword
+found nowhere else: a long glowing teal blade with runes and a gold vine guard, 52 damage at 0.32 s with long reach,
+and every swing also fires a **spectral blade beam** (70% damage, pierces 4 enemies). It glows while held. Then the
+ground shakes, rubble flies, and over about 3 seconds the **Bone Colossus** wakes: a giant skeleton rising out of the floor
 (skull with a moving jaw and glowing eyes, spine, ribcage and long two-bone arms; its legs stay buried). About
 **2500 HP** over three phases; the health bar at the bottom shows the phase:
 1. **Smash its hands** (500 HP each; the skull is immune). The skull directs them:
@@ -130,7 +132,7 @@ deeper shrines can hold a Titan Claymore), and the **Bone Colossus** wakes: a gi
 
 It drops nothing yet. Online, the host decides who pulls the sword (so only one player can get it) and runs the
 boss like any other mob; the phase comes from what's left of it, so it needs no extra network data.
-**Testing:** Settings → *Gear up* (Molten armor, Doombringer, Titan Claymore, Hell Bow, potions, grappling hook) and
+**Testing:** Settings → *Gear up* (Molten armor, Doombringer, Ancient Blade, Hell Bow, potions, grappling hook) and
 *Go to the boss room* (teleports you next to the nearest Sword Shrine and puts a fresh sword back in the stone).
 
 ## Dropped items, trash and storage chests
@@ -349,7 +351,7 @@ below to `assets/` and push; it's picked up automatically.
 | **Doors** | `DoorClosed.png` (16×32), `DoorOpen.png` (16×32: the open door seen edge-on at the right side; mirrored for the other side). Generated ones take their colour from your `Wood Door open.png`, which stays the Wooden Door item icon |
 | **Storage chest** | `StorageChest.png` (16×16) |
 | **Underground (v1.9)** | `Spikes.png`, `Cobweb.png`, `CrackedBrick.png`, `GlowingMushroom.png`, `MushroomGrass.png`, `MushroomCap.png`, `MushroomStem.png`, `Bookshelf.png`, `SwordPedestal.png`, `Pedestal.png`, `Icicle.png`, `Bucket.png`, `WaterBucket.png`, `LavaBucket.png`, `ColossusSkull.png` (48×40), `ColossusJaw.png` (34×13), `ColossusRibs.png` (48×42), `ColossusRibsOpen.png` (60×42), `ColossusVertebra.png` (14×9), `ColossusBone.png` (40×10, lying flat), `ColossusHand.png` (32×30), `ColossusFist.png` (30×26), `BoneShard.png` (8×8), `Shockwave.png` (20×14), `FallingBone.png` (10×22), `BoneMark.png` (16×6) |
-| **Special loot** | `Greatblade.png`, `TitanClaymore.png`, `Doombringer.png` (16×16 icons), `GreatbladeLong.png`, `TitanClaymoreLong.png`, `DoombringerLong.png` (17×64 swing sprites, tip up, grip at y=56), `GrapplingHook.png` (item), `HookHead.png` (8×8 flying hook, pointing right), `SpelunkerCharm.png` |
+| **Special loot** | `Greatblade.png`, `TitanClaymore.png`, `Doombringer.png` (16×16 icons), `GreatbladeLong.png`, `TitanClaymoreLong.png`, `DoombringerLong.png`, `AncientBladeLong.png` (17×64 swing sprites, tip up, grip at y=56), `GrapplingHook.png` (item), `HookHead.png` (8×8 flying hook, pointing right), `SpelunkerCharm.png` |
 | **Backgrounds** (optional, any size; sky-blue pixels become transparent) | `Background-desert.png`, `Background-snow.png`, `Background-jungle.png` (each biome's main layer, like `Background-plains.png`), `Background-hell.png` (the Underworld's far layer) |
 | Pickaxes | `CopperPicaxe.png`, `GoldPicaxe.png`, `SilverPicaxe.png`, `MythrilPicaxe.png`, `MoltenPicaxe.png` (iron = your `Picaxe.png`) |
 | Swords | `wood sword.png` (or `WoodSword.png`), `CopperSword.png`, `IronSword.png`, `SilverSword.png`, `GoldSword.png`, `MythrilBroadsword.png`, `FieryGreatsword.png` |

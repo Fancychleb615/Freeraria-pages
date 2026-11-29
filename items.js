@@ -189,6 +189,8 @@
     greatblade:   { name: "Greatblade",           icon: "greatblade",   kind: "sword", dmg: 27, speed: 0.5,  size: 2.2, kb: 2.0, giant: 1, glow: "#e8f4ff" },
     titanClaymore:{ name: "Titan Claymore",       icon: "titanClaymore",kind: "sword", dmg: 44, speed: 0.55, size: 2.4, kb: 2.4, giant: 1, glow: "#fff1a6" },
     doombringer:  { name: "Doombringer",          icon: "doombringer",  kind: "sword", dmg: 64, speed: 0.6,  size: 2.6, kb: 2.8, giant: 1, fire: 1, glow: "#ffb04a" },
+    // the unique reward of a Sword Shrine: pulled from the stone (wakes the Bone Colossus)
+    ancientBlade: { name: "Ancient Blade",        icon: "ancientBlade", kind: "sword", dmg: 52, speed: 0.32, size: 2.0, kb: 1.6, giant: 1, beam: 1, ancient: 1, glow: "#aaffe8" },
     grapplingHook:{ name: "Grappling Hook",       icon: "grapplingHook",kind: "hook", range: 340, vel: 980, pull: 440 },
 
     // blocks
@@ -316,7 +318,8 @@
     if (k === "pickaxe") lines.push("Mines blocks · power " + it.power + " · tier " + it.tier);
     if (k === "hammer") lines.push("Breaks background walls · power " + it.power);
     if (k === "sword") lines.push(it.dmg + " melee damage" + (it.fire ? " · fiery" : ""));
-    if (it.giant) lines.push("Giant sword: slow, long sweeping reach (" + (38 * it.size / 16).toFixed(1) + " tiles), heavy knockback");
+    if (it.ancient) lines.push("Ancient: unique blade sealed in a Sword Shrine's stone", "Every swing fires a spectral blade beam that pierces enemies", "Glows with a pale ancient light");
+    else if (it.giant) lines.push("Giant sword: slow, long sweeping reach (" + (38 * it.size / 16).toFixed(1) + " tiles), heavy knockback");
     if (it.fire || it.mat === "molten") lines.push("Glows with warm firelight in the dark");
     if (k === "bucket") lines.push(it.liquid ? "Left-click an empty spot to pour out the " + it.liquid : "Left-click a full tile of water or lava to scoop it up");
     if (k === "hook") lines.push("Press F to fire it at the cursor (just keep it in your inventory)", "Latches onto blocks and reels you in · Space or F lets go");
