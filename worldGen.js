@@ -1,6 +1,6 @@
 // Deterministic world generation: same seed (and size) => same world on every machine.
 // Integer hashing only (Math.imul), so every browser builds identical worlds.
-// Layers: tiles (foreground), walls (background) and liquid (lava, 0-8 per tile).
+// Layers: tiles (foreground), walls (background) and liquid (0 empty, 1-8 lava, 17-24 water = 16 + level).
 //
 // Overworld biomes (biomes.js) run left to right; spawn is always in the Forest.
 // Depth layout (scaled to the world height, numbers for H = 300):
@@ -364,7 +364,7 @@
       }],
       ["Abandoned library", 0.8, (x0) => { const fy = deepY(x0, x0 + 18, 45, 140); return fy && [x0 - 5, x0 + 23, fy - 10, fy + 1, () => S.buildLibrary(api, rng, x0, fy, chests)]; }],
       ["Spider nest", 1, (x0) => { const rx = 8 + Math.floor(rng() * 4), ry = 4 + Math.floor(rng() * 2); const cy = deepY(x0, x0 + rx * 2, 40, 150); return cy && [x0 - 5, x0 + rx * 2 + 5, cy - ry - 1, cy + ry + 2, () => S.buildSpiderNest(api, rng, x0 + rx, cy, rx, ry, chests, spawners)]; }],
-      ["Mud-flooded ruin", 1, (x0) => { const fy = deepY(x0, x0 + 15, 40, 140); return fy && [x0 - 5, x0 + 20, fy - 10, fy + 1, () => S.buildFloodedRuin(api, rng, x0, fy, chests)]; }]
+      ["Flooded ruin", 1, (x0) => { const fy = deepY(x0, x0 + 15, 40, 140); return fy && [x0 - 5, x0 + 20, fy - 10, fy + 1, () => S.buildFloodedRuin(api, rng, x0, fy, chests)]; }]
     ];
     for (const [name, count, plan] of UNDER) {
       let made = 0;
@@ -376,6 +376,32 @@
         mark(p[5] || name, p[0], p[1], p[2], p[3]);
         made++;
       }
+    }
+
+    // still water pools on cave floors: a bounded dip gets filled 1-3 rows deep (skips structures)
+    let pools = 0;
+    for (let tries = 0; pools < scaleN(14) && tries < scaleN(400); tries++) {
+      const x = 20 + Math.floor(rng() * (W - 40));
+      let y = surface[x] + 18 + Math.floor(rng() * Math.max(1, ashTop[x] - surface[x] - 50));
+      while (y < ashTop[x] - 20 && !(tiles[idx(x, y)] === T.AIR && Items.TILES[tiles[idx(x, y + 1)]] && Items.TILES[tiles[idx(x, y + 1)]].solid)) y++;
+      if (y >= ashTop[x] - 20 || used.some((r) => x >= r[0] - 2 && x <= r[1] + 2 && y >= r[2] - 2 && y <= r[3] + 2)) continue;
+      const fill = [];
+      const solidAt = (xx, yy) => !!(Items.TILES[tiles[idx(xx, yy)]] && Items.TILES[tiles[idx(xx, yy)]].solid);
+      let ok = true;
+      for (let row = 0; row < 3 && ok; row++) {
+        const yy = y - row;
+        let a = x, b = x;
+        while (a > x - 22 && !solidAt(a - 1, yy)) a--;
+        while (b < x + 22 && !solidAt(b + 1, yy)) b++;
+        if (!solidAt(a - 1, yy) || !solidAt(b + 1, yy)) { if (row === 0) ok = false; break; }   // not a closed dip
+        let floor = true;
+        for (let xx = a; xx <= b; xx++) if (!solidAt(xx, yy + 1) && !fill.some((f) => f[0] === xx && f[1] === yy + 1)) { floor = false; break; }
+        if (!floor) break;
+        for (let xx = a; xx <= b; xx++) if (tiles[idx(xx, yy)] === T.AIR) fill.push([xx, yy]);
+      }
+      if (!ok || fill.length < 3) continue;
+      for (const [xx, yy] of fill) liquid[idx(xx, yy)] = 24;
+      pools++;
     }
 
     // Underworld: bridges over lava, towers and fortresses on the ash floor

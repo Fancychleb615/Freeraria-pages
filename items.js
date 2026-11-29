@@ -212,6 +212,10 @@
     spikes:     { name: "Spikes",       icon: "spikes",     kind: "tile", tile: T.SPIKES },
     glowMushroom:{ name: "Glowing Mushroom", icon: "glowMushroom", kind: "tile", tile: T.GLOW_MUSHROOM },
     bookshelf:  { name: "Bookshelf",    icon: "bookshelf",  kind: "tile", tile: T.BOOKSHELF },
+    // buckets: left-click a full liquid tile to scoop it, left-click an empty spot to pour
+    bucket:     { name: "Empty Bucket", icon: "bucket",      kind: "bucket" },
+    waterBucket:{ name: "Water Bucket", icon: "waterBucket", kind: "bucket", liquid: "water" },
+    lavaBucket: { name: "Lava Bucket",  icon: "lavaBucket",  kind: "bucket", liquid: "lava" },
     copperOre:  { name: "Copper Ore",   icon: "copperOre",  kind: "tile", tile: T.COPPER_ORE },
     ironOre:    { name: "Iron Ore",     icon: "ironOre",    kind: "tile", tile: T.IRON_ORE },
     silverOre:  { name: "Silver Ore",   icon: "silverOre",  kind: "tile", tile: T.SILVER_ORE },
@@ -300,7 +304,7 @@
   // accessories come from accessories.js (loaded before this file)
   for (const [id, a] of Object.entries(Accessories.LIST)) ITEMS[id] = { name: a.name, icon: id, kind: "accessory", effect: a.effect };
 
-  const SINGLE = ["pickaxe", "hammer", "sword", "spear", "bow", "staff", "boomerang", "armor", "accessory", "light", "hook"];
+  const SINGLE = ["pickaxe", "hammer", "sword", "spear", "bow", "staff", "boomerang", "armor", "accessory", "light", "hook", "bucket"];
   for (const [id, it] of Object.entries(ITEMS)) {
     it.id = id;
     it.max = SINGLE.includes(it.kind) ? 1 : 999;
@@ -314,6 +318,7 @@
     if (k === "sword") lines.push(it.dmg + " melee damage" + (it.fire ? " · fiery" : ""));
     if (it.giant) lines.push("Giant sword: slow, long sweeping reach (" + (38 * it.size / 16).toFixed(1) + " tiles), heavy knockback");
     if (it.fire || it.mat === "molten") lines.push("Glows with warm firelight in the dark");
+    if (k === "bucket") lines.push(it.liquid ? "Left-click an empty spot to pour out the " + it.liquid : "Left-click a full tile of water or lava to scoop it up");
     if (k === "hook") lines.push("Press F to fire it at the cursor (just keep it in your inventory)", "Latches onto blocks and reels you in · Space or F lets go");
     if (k === "spear") lines.push(it.dmg + " damage · long thrust (" + Math.round(it.reach / 16 * 10) / 10 + " tiles)");
     if (k === "bow") lines.push("+" + it.dmg + " arrow damage · uses arrows" + (it.fire ? " · turns arrows into fire arrows" : ""));

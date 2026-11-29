@@ -37,6 +37,7 @@
       if (t.solid || t.tree || t.platform || t.chest || t.station || t.climb || t.light || t.door) { tileOn[id] = 1; tileCol[id] = hexToABGR(t.color); }
     }
     for (const [id, w] of Object.entries(WALLS)) wallCol[id] = hexToABGR(darkenHex(w.color, 0.85));
+    const WATER = hexToABGR("#2f6fd8");
     const LAVA = hexToABGR("#ff7a24"), CAVE = hexToABGR("#1a1410"), HELL = hexToABGR("#4a1408");
     const skyCols = []; for (let y = 0; y < H; y++) { const t = Math.min(1, y / 110); skyCols.push(hexToABGR("#" + [0x5a + t * 0x50, 0x8a + t * 0x48, 0xe8 + t * 0x17].map((v) => Math.round(Math.min(255, v)).toString(16).padStart(2, "0")).join(""))); }
 
@@ -48,7 +49,7 @@
     function colorAt(x, y) {
       const i = y * W + x, t = world.tiles[i];
       if (tileOn[t]) return tileCol[t];
-      if (world.liquid[i]) return LAVA;
+      if (world.liquid[i]) return world.liquid[i] >= 16 ? WATER : LAVA;
       const w = world.walls[i];
       if (w) return wallCol[w];
       if (y <= world.surface[x]) return skyCols[y];
@@ -94,7 +95,7 @@
         for (let i = 0; i < n; i++) if (s.charCodeAt(i >> 3) & (1 << (i & 7))) setCell(i);
       } catch (e) { console.warn("[Freeraria] couldn't read saved map", e); }
     }
-    const storeKey = "freeraria-map-" + world.seed + "-" + W + "x" + H;
+    const storeKey = "freeraria-map2-" + world.seed + "-" + W + "x" + H;   // map2: line-of-sight exploring (v1.10)
     try { importExplored(localStorage.getItem(storeKey)); } catch (e) { /* storage blocked */ }
     function save() {
       if (!exploredChanged) return;
@@ -276,7 +277,7 @@
         lx += 22 + ctx.measureText(label).width + 10;
       };
       for (const b of Biomes.LIST) sw2(b.map, b.name);
-      sw2("#7d7d86", "Stone"); sw2("#ff7a24", "Lava"); sw2("#4a1408", "Underworld"); sw2("#0b0d18", "Unexplored");
+      sw2("#7d7d86", "Stone"); sw2("#ff7a24", "Lava"); sw2("#2f6fd8", "Water"); sw2("#4a1408", "Underworld"); sw2("#0b0d18", "Unexplored");
       ctx.fillStyle = "#fff36a"; ctx.fillText("★ spawn", lx, ly); lx += 80;
       ctx.fillStyle = "#ffd27a"; ctx.fillText("⌂ ▲ ♜ structures", lx, ly); lx += 170;
       if (view.hover) {
@@ -316,7 +317,9 @@
       canvas: map, fog, explored,
       markTile(x, y) { if (x >= 0 && y >= 0 && x < W && y < H) { px[y * W + x] = colorAt(x, y); grow(x, y); } },
       markIndex(i) { this.markTile(i % W, (i / W) | 0); },
-      reveal, flush, save, exportExplored, importExplored, drawMinimap, drawFull,
+      reveal, flush, save, exportExplored, importExplored, drawMinimap, drawFull, isExplored,
+      // reveal the fog cell holding tile (tx, ty)
+      see(tx, ty) { if (tx >= 0 && ty >= 0 && tx < W && ty < H) setCell(Math.floor(ty / CELL) * cwid + Math.floor(tx / CELL)); },
       isOpen: () => view.open,
       open: (me, cv) => openFull(me, cv), close: () => { view.open = false; view.drag = null; },
       toggle(me, cv) { if (view.open) this.close(); else openFull(me, cv); return view.open; },

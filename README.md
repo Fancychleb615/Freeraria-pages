@@ -101,8 +101,8 @@ kept well apart: at least 70 tiles between surface builds, 45 in the desert, 26 
   - about 7 **grottos**, themed by the biome above and depth: **mushroom** (glowing blue grass, giant glowing
     mushrooms), **crystal**, **sandstone** (desert), **ice** (glowing icicles, snow), **jungle** (vines, ferns) and
     **ember** (obsidian, hellstone and a small lava pool, just above the Underworld)
-  - about 2 **spider nests** (thick cobwebs, a web-wrapped chest), 2 **mud-flooded ruins** (dig down through the mud
-    to the chest) and 2 **abandoned libraries** (bookshelves, a reading desk, a gallery and a chest of magic loot)
+  - about 2 **spider nests** (thick cobwebs, a web-wrapped chest), 2 **flooded ruins** (a brick hall half full of
+    water; swim down to the chests, mind your breath) and 2 **abandoned libraries** (bookshelves, a reading desk, a gallery and a chest of magic loot)
   - Every underground build carves 3-tile-tall entrance tunnels with solid floor on both sides, and everything
     is placed from the world seed, so all players get the same layout. Changes during play (opened chests,
     broken bricks, the pulled sword) travel through the normal tile sync.
@@ -233,20 +233,33 @@ shine extra bright down there. Shadows are tinted crimson instead of pitch black
   - labels the biome or depth you're in, with your coordinates
 - **World map (M):** a large, see-through overlay showing biomes, caves, lava, structures (with names when zoomed
   in), spawn, and every player's position and name. It has a legend and shows the tile under the mouse.
-- **Fog of war:** areas are revealed around every player in the room, so teammates explore for each other. Your
+- **Fog of war:** you only explore what you can actually **see**: lit tiles that open space connects to you, out to
+  about 30 tiles (plus a small circle right around every player in the room, so teammates still explore for each
+  other). A torch-lit room behind solid rock stays hidden until you reach it. Underground, places you haven't
+  explored are also **pitch black in the world view**, not just on the map. Your
   explored map is saved in the browser for each world, and the host sends theirs to people who join. Settings →
   *reveal the whole map* turns fog off for you.
 - The map is a 1-pixel-per-tile picture kept in memory. It's updated tile by tile when blocks or lava change, so
   opening it never lags.
 
-## Lava (flowing liquid)
+## Liquids: lava and water
+- Lava and water share one liquid layer (stored as 1–8 for lava, 16 + 1–8 for water, so the network format didn't
+  change). Water flows about twice as fast as lava.
+- **Water:** you swim in it (hold jump to swim up, jump again once your head is above the surface to climb out).
+  With your head under water you have **12 seconds of breath** (bubbles above your head), then you start drowning.
+  Water puts out fire.
+- **Water + lava = obsidian:** wherever water touches lava, the lava hardens into obsidian (for everyone).
+- **Buckets:** craft an Empty Bucket at an anvil (3 Iron Bars). Left-click a full tile of water or lava to scoop it,
+  left-click an empty spot to pour it out. Online, the host applies bucket changes and shares the result.
+- **Where water is:** about 14 still pools on cave floors, the flooded ruins, and pools in some jungle, mushroom and
+  ice grottos.
 - Each tile holds 0–8 units of lava. Lava falls, spreads sideways and evens out, so digging next to a lake makes it pour into your tunnel.
 - **Touching it:** 40 damage every half second (minus defense), upward knockback, and you **catch fire** (5 HP/s for
   4 s). You sink slowly and can swim up by holding jump. Lava also burns mobs that aren't from the Underworld.
 - **Obsidian Skull:** never catch fire, lava damage halved.
 - **Lava Charm:** 7 seconds of full lava immunity, refilling when you're out of lava (shown in the status line).
 - **Molten armor set:** never catch fire.
-- Multiplayer: the host simulates lava and sends only the tiles that changed, about 5 times a second.
+- Multiplayer: the host simulates both liquids and sends only the tiles that changed, about 5 times a second.
 
 ## Combat and gear
 **Weapons**
@@ -335,7 +348,7 @@ below to `assets/` and push; it's picked up automatically.
 | **Biome mobs** | `Scorpion.png` (16×10), `Vulture.png` (18×12), `Antlion.png` (16×12), `SandBall.png` (8×8), `Mummy.png` (14×28), `ArcticFox.png` (16×10), `Penguin.png` (10×13), `IceSlime.png` (16×16), `Wolf.png` (20×13), `Frog.png` (10×8), `Parrot.png` (12×10), `JungleSlime.png` (16×16), `Hornet.png` (14×12), `StingerShot.png` (8×8, flying right) |
 | **Doors** | `DoorClosed.png` (16×32), `DoorOpen.png` (16×32: the open door seen edge-on at the right side; mirrored for the other side). Generated ones take their colour from your `Wood Door open.png`, which stays the Wooden Door item icon |
 | **Storage chest** | `StorageChest.png` (16×16) |
-| **Underground (v1.9)** | `Spikes.png`, `Cobweb.png`, `CrackedBrick.png`, `GlowingMushroom.png`, `MushroomGrass.png`, `MushroomCap.png`, `MushroomStem.png`, `Bookshelf.png`, `SwordPedestal.png`, `Pedestal.png`, `Icicle.png`, `ColossusSkull.png` (40×36), `ColossusHand.png` / `ColossusFist.png` (24×22), `BoneShard.png` (8×8) |
+| **Underground (v1.9)** | `Spikes.png`, `Cobweb.png`, `CrackedBrick.png`, `GlowingMushroom.png`, `MushroomGrass.png`, `MushroomCap.png`, `MushroomStem.png`, `Bookshelf.png`, `SwordPedestal.png`, `Pedestal.png`, `Icicle.png`, `Bucket.png`, `WaterBucket.png`, `LavaBucket.png`, `ColossusSkull.png` (40×36), `ColossusHand.png` / `ColossusFist.png` (24×22), `BoneShard.png` (8×8) |
 | **Special loot** | `Greatblade.png`, `TitanClaymore.png`, `Doombringer.png` (16×16 icons), `GreatbladeLong.png`, `TitanClaymoreLong.png`, `DoombringerLong.png` (17×64 swing sprites, tip up, grip at y=56), `GrapplingHook.png` (item), `HookHead.png` (8×8 flying hook, pointing right), `SpelunkerCharm.png` |
 | **Backgrounds** (optional, any size; sky-blue pixels become transparent) | `Background-desert.png`, `Background-snow.png`, `Background-jungle.png` (each biome's main layer, like `Background-plains.png`), `Background-hell.png` (the Underworld's far layer) |
 | Pickaxes | `CopperPicaxe.png`, `GoldPicaxe.png`, `SilverPicaxe.png`, `MythrilPicaxe.png`, `MoltenPicaxe.png` (iron = your `Picaxe.png`) |
@@ -384,7 +397,7 @@ the game checks for each optional file and uses the drawn sprite when it isn't t
 - `storage.js`: storage chest contents and the one-player-at-a-time lock.
 - `mobs.js`: mob types and AI (walkers, slimes, flyers, turrets, shots), biome spawning, snapshots, drawing.
 - `network.js`: Photon rooms and events (edits incl. doors, swings, damage, projectiles, mobs, time, lava, world sync,
-  `LOOK` appearance, `CHEST` / `CHEST_LOCK` storage chests, `DROP` / `DROP_REQ` / `DROP_TAKE` dropped items, `SHRINE_PULL` / `SHRINE_GIVE` the sword in the stone). `STATE` also carries the animation state and the grappling hook position..
+  `LOOK` appearance, `CHEST` / `CHEST_LOCK` storage chests, `DROP` / `DROP_REQ` / `DROP_TAKE` dropped items, `SHRINE_PULL` / `SHRINE_GIVE` the sword in the stone, `LIQUID_EDIT` bucket changes). `STATE` also carries the animation state and the grappling hook position..
 - `ui.js`: hotbar, inventory, equipment, crafting, settings, room code, HP/mana/status.
 - `main.js`: player, physics (climbing, lava, ice, grappling hook), doors, items, weapons (incl. giant swords),
   day/night, chests, rendering order, trees and props, input, network glue.

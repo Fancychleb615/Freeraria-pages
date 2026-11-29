@@ -103,7 +103,7 @@
       for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (api.isSolid(tx, ty)) return true;
       return false;
     };
-    const inLava = (m) => api.liquidAt(Math.floor((m.x + m.w / 2) / TS), Math.floor((m.y + m.h - 2) / TS)) > 0;
+    const inLava = (m) => (api.lavaAt || api.liquidAt)(Math.floor((m.x + m.w / 2) / TS), Math.floor((m.y + m.h - 2) / TS)) > 0;
 
     function moveBody(m, dt) {
       const t = TYPES[m.type];

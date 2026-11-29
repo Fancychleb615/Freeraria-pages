@@ -85,7 +85,9 @@
     if (chunks) chunks.mark(x, y);
     if (mapui) mapui.markTile(x, y);
   }
-  const liquidAt = (x, y) => (inb(x, y) ? world.liquid[y * world.W + x] : 0);
+  const liquidAt = (x, y) => (inb(x, y) ? world.liquid[y * world.W + x] : 0);   // raw: 0, 1-8 lava, 17-24 water
+  const lavaAt = (x, y) => { const v = liquidAt(x, y); return v && v < 16 ? v : 0; };
+  const waterAt = (x, y) => { const v = liquidAt(x, y); return v >= 16 ? v & 15 : 0; };
   function setWall(x, y, id) {
     if (!inb(x, y)) return;
     const i = y * world.W + x; world.walls[i] = id; wmods.set(i, id);
@@ -147,6 +149,7 @@
   const mobAuthority = () => !net || !net.connected() || net.isMaster();
   const mobApi = {
     world: () => world, isSolid: (x, y) => isSolid(x, y), getTile: (x, y) => getTile(x, y), getWall: (x, y) => getWall(x, y),
+    lavaAt: (x, y) => lavaAt(x, y),
     players: () => {
       const out = [];
       if (!player.dead) out.push(player);
@@ -399,7 +402,13 @@
     mods.clear(); wmods.clear();
     liquids = Liquids.create(world, {
       isSolid: (x, y) => isSolid(x, y), isAuthority: mobAuthority,
-      players: () => mobApi.players()
+      players: () => mobApi.players(),
+      solidify: (x, y) => {                     // water met lava (authority only): obsidian for everyone
+        if (isSolid(x, y)) return;
+        setTile(x, y, T.OBSIDIAN); burst(x, y, "#5a4a7a", 6);
+        for (let i = 0; i < 6; i++) particles.push({ x: x * TS + 8, y: y * TS + 4, vx: (Math.random() - 0.5) * 40, vy: -40 - Math.random() * 40, life: 0.8, color: "rgba(230,230,240,0.7)", noGrav: true });
+        if (net && net.connected()) net.sendTiles([[x, y, T.OBSIDIAN, 0]]);
+      }
     });
     (modList || []).forEach(([x, y, id]) => setTile(x, y, id));
     (wallList || []).forEach(([x, y, id]) => setWall(x, y, id));
@@ -578,7 +587,7 @@
       if (it.tile === T.ROPE && !(isSolid(tx, ty - 1) || climbable(up) || up === T.PLATFORM || climbable(getTile(tx, ty + 1)))) return false;
       // chains hang from blocks, platforms or other chains, or can be fixed to a background wall
       if (it.tile === T.CHAIN && !(isSolid(tx, ty - 1) || climbable(up) || up === T.PLATFORM || getWall(tx, ty) || climbable(getTile(tx, ty + 1)))) return false;
-      if (!d.solid && liquidAt(tx, ty)) { toast("Can't place that in lava", "inlava"); return false; }
+      if (!d.solid && liquidAt(tx, ty)) { toast("Can't place that in " + (waterAt(tx, ty) ? "water" : "lava"), "inlava"); return false; }
       const touching = getWall(tx, ty) || getTile(tx - 1, ty) || getTile(tx + 1, ty) || getTile(tx, ty - 1) || getTile(tx, ty + 1);
       if (!touching) return false;
       if (d.solid && playersOverlap(tx * TS, ty * TS, TS, TS)) return false;
@@ -1040,15 +1049,17 @@
     return -1;
   }
   // is any part of this rect inside lava? (a tile with level L is filled from the bottom)
-  function lavaAtRect(x, y, w, h) {
+  function liquidInRect(x, y, w, h, at) {
     const x0 = Math.floor(x / TS), x1 = Math.floor((x + w - 0.001) / TS);
     const y0 = Math.floor(y / TS), y1 = Math.floor((y + h - 0.001) / TS);
     for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
-      const l = liquidAt(tx, ty);
+      const l = at(tx, ty);
       if (l && y + h > (ty + 1) * TS - l * 2 + 1) return true;
     }
     return false;
   }
+  const lavaAtRect = (x, y, w, h) => liquidInRect(x, y, w, h, lavaAt);
+  const waterAtRect = (x, y, w, h) => liquidInRect(x, y, w, h, waterAt);
   function platformBetween(oldBottom, newBottom) {
     const row = Math.floor((newBottom - 0.001) / TS);
     if (row * TS < oldBottom - 0.01 || row * TS >= newBottom) return false;
@@ -1083,10 +1094,13 @@
     if (!onRope) player.climbing = false;
     player.inLava = lavaAtRect(player.x, player.y, player.w, player.h);
     const lava = player.inLava;
+    player.inWater = !lava && waterAtRect(player.x + 2, player.y + 12, player.w - 4, 2);          // water up to your waist
+    player.headUnder = player.inWater && waterAtRect(player.x + 2, player.y + 2, player.w - 4, 4);
+    const swim = player.inWater;
     const jumpEdge = pressed.Space || (!player.climbing && (pressed.KeyW || (arrows && pressed.ArrowUp)));
     const jumpHeld = k.Space || (!player.climbing && up);
 
-    const speed = 125 * speedMult() * (lava ? 0.5 : 1);
+    const speed = 125 * speedMult() * (lava ? 0.5 : (swim ? 0.7 : 1));
     const onIce = player.onGround && iceUnderPlayer();
     const accel = (player.onGround || player.climbing ? 1300 : 750) * (onIce ? 0.3 : 1);
     if (dir !== 0) {
@@ -1112,6 +1126,12 @@
       // slide onto the rope/chain so climbing looks smooth
       if (!dir) player.x += ((climbCol * TS + (TS - player.w) / 2) - player.x) * Math.min(1, dt * 12);
       if (pressed.Space) { player.climbing = false; player.vy = -330; if (dir) player.vx = dir * speed; }
+    } else if (swim) {
+      // water: float down slowly, hold jump to swim up; jump out when your head is above the surface
+      if (jumpEdge && !player.headUnder) player.vy = -340;
+      else if (jumpHeld) player.vy = Math.max(player.vy - 1500 * dt, -175);
+      player.vy = Math.min(player.vy + 480 * dt, 115);
+      player.canDouble = true;
     } else if (lava) {
       // thick lava: slow sinking, hold jump to swim up
       if (jumpHeld) player.vy = Math.max(player.vy - 1600 * dt, -190);
@@ -1161,6 +1181,49 @@
     }
     if (!player.onGround && player.vy >= 0 && (rectHitsSolid(player.x, player.y + 1, player.w, player.h) || (!down && standingOnPlatform()))) player.onGround = true;
     if (player.onGround || player.climbing || hooked) player.canDouble = true;
+  }
+
+  // ---------------------------------------------------------------- fog of war
+  // You only explore what you can see: lit tiles that open space connects to you (out to ~30 tiles).
+  // A torch-lit room behind solid rock stays hidden until you dig or walk to it.
+  const SIGHT = 30;
+  function revealSight() {
+    if (!mapui || player.dead || !world) return;
+    const sx = Math.floor((player.x + 6) / TS), sy = Math.floor((player.y + 14) / TS);
+    const seen = new Set([sy * world.W + sx]), queue = [sx, sy];
+    for (let q = 0; q < queue.length; q += 2) {
+      const x = queue[q], y = queue[q + 1];
+      if (Lighting.lightAt(lightRes, x, y) > 0.08) { mapui.see(x, y); mapui.see(x - 1, y); mapui.see(x + 1, y); mapui.see(x, y - 1); mapui.see(x, y + 1); }
+      if (def(getTile(x, y)).opaque && !(x === sx && y === sy)) continue;     // sight stops at solid blocks
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, ny = y + dy;
+        if (!inb(nx, ny) || (nx - sx) ** 2 + (ny - sy) ** 2 > SIGHT * SIGHT) continue;
+        const k = ny * world.W + nx;
+        if (seen.has(k)) continue;
+        seen.add(k); queue.push(nx, ny);
+      }
+    }
+  }
+  // underground places you haven't explored are pitch black in the world too (not just on the map)
+  const fogC = document.createElement("canvas"), fogG = fogC.getContext("2d");
+  function drawWorldFog(vx0, vy0, vx1, vy1) {
+    if (!mapui || settings.mapReveal) return;
+    const x0 = Math.max(0, vx0 - 2), y0 = Math.max(0, vy0 - 2), x1 = Math.min(world.W - 1, vx1 + 2), y1 = Math.min(world.H - 1, vy1 + 2);
+    const w = x1 - x0 + 1, h = y1 - y0 + 1;
+    if (w <= 0 || h <= 0) return;
+    if (fogC.width !== w || fogC.height !== h) { fogC.width = w; fogC.height = h; }
+    const img = fogG.createImageData(w, h), d = img.data;
+    let any = false;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      if (y <= world.surface[x] + 3 || mapui.isExplored(x, y)) continue;
+      const i = ((y - y0) * w + (x - x0)) * 4;
+      d[i] = 4; d[i + 1] = 5; d[i + 2] = 10; d[i + 3] = 255; any = true;
+    }
+    if (!any) return;
+    fogG.putImageData(img, 0, 0);
+    ctx.save(); ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(fogC, x0 * TS, y0 * TS, w * TS, h * TS);
+    ctx.restore();
   }
 
   // ---------------------------------------------------------------- traps: spikes, cobwebs, crumbling floors
@@ -1240,6 +1303,7 @@
   }
 
   // ---------------------------------------------------------------- hazards: lava, burning, mana
+  const BREATH = 12;                        // seconds of air under water
   function updateHazards(dt) {
     if (player.dead) return;
     // mana refills after a short pause
@@ -1252,6 +1316,12 @@
       else applyDamage(hasEffect("fireproof") ? 20 : 40, 0, -300, "lava", true);
       if (Math.random() < dt * 20) particles.push({ x: player.x + Math.random() * 12, y: player.y + 20 + Math.random() * 8, vx: (Math.random() - 0.5) * 40, vy: -60, life: 0.4, color: "#ffb02e", noGrav: true });
     } else if (player.lavaImmune < LAVA_CHARM_TIME) player.lavaImmune = Math.min(LAVA_CHARM_TIME, player.lavaImmune + dt * 2);
+    // water: puts out fire; with your head under you slowly run out of breath, then drown
+    if (player.inWater) player.burn = 0;
+    if (player.headUnder) {
+      player.breath = Math.max(0, (player.breath === undefined ? BREATH : player.breath) - dt);
+      if (player.breath <= 0) { player.drownT = (player.drownT || 0) + dt; if (player.drownT > 0.6) { player.drownT = 0; player.iframes = 0; applyDamage(12, 0, 0, "drowning"); } }
+    } else player.breath = Math.min(BREATH, (player.breath === undefined ? BREATH : player.breath) + dt * 4);
     // burning: 5 HP per second, ignores defense
     if (fireproof()) player.burn = 0;
     if (player.burn > 0) {
@@ -1372,7 +1442,8 @@
       revealTimer -= dt;
       if (revealTimer <= 0) {
         revealTimer = 0.2;
-        for (const p of mapPlayers()) mapui.reveal(p.x / TS, p.y / TS, 26);
+        for (const p of mapPlayers()) mapui.reveal(p.x / TS, p.y / TS, 6);   // just your immediate surroundings...
+        revealSight();                                                        // ...plus what you can actually see
       }
       mapui.update(dt, keys, canvas);
       minimapTimer -= dt;
@@ -1435,6 +1506,28 @@
     mouse.leftPressed = false; mouse.rightPressed = false;
   }
 
+  // buckets: scoop a full tile of water or lava, or pour one out
+  function liquidEdit(x, y, v) {
+    if (!net || !net.connected() || net.isMaster()) liquids.set(x, y, v);
+    else { world.liquid[y * world.W + x] = v; net.sendLiquidEdit({ x, y, v }); }   // the host simulates and broadcasts it
+  }
+  function useBucket(slot, tx, ty) {
+    const it = ITEMS[inv[slot].id];
+    if (!inReach(tx, ty) || !liquids) return;
+    const v = liquidAt(tx, ty);
+    if (!it.liquid) {
+      if ((v & 15) < 6) { toast("Find a deeper spot of water or lava to fill the bucket", "bucket"); return; }
+      liquidEdit(tx, ty, 0);
+      inv[slot] = { id: v >= 16 ? "waterBucket" : "lavaBucket", n: 1 };
+    } else {
+      if (isSolid(tx, ty) || v) return;
+      liquidEdit(tx, ty, it.liquid === "water" ? Liquids.WATER | 8 : 8);
+      inv[slot] = { id: "bucket", n: 1 };
+    }
+    useCd = 0.25;
+    changed();
+  }
+
   function handleUse(dt) {
     useCd -= dt;
     if (UI.isInvOpen() || (mapui && mapui.isOpen())) return;
@@ -1449,6 +1542,7 @@
       else if (it.kind === "tile" && useCd <= 0) { if (tryPlaceTile(sel, tx, ty)) { useCd = 0.12; lastPlaceSlot = sel; } }
       else if (it.kind === "wall" && useCd <= 0) { if (tryPlaceWall(sel, tx, ty)) { useCd = 0.05; lastPlaceSlot = sel; } }
       else if (it.kind === "throw" && useCd <= 0) throwItem(sel);
+      else if (it.kind === "bucket" && mouse.leftPressed) useBucket(sel, tx, ty);
       else if (it.kind === "potion" && mouse.leftPressed) drinkPotion(sel);
       else if (it.kind === "food" && mouse.leftPressed) eat(sel);
       else if ((it.kind === "armor" || it.kind === "accessory") && mouse.leftPressed) quickEquip(sel);
@@ -1615,8 +1709,8 @@
     const liq = world.liquid, lavaImg = images.lava;
     for (let y = vy0; y <= vy1; y++) for (let x = vx0; x <= vx1; x++) {
       const l = liq[y * Wd + x];
-      if (!l || def(tiles[y * Wd + x]).solid) continue;
-      const full = y > 0 && liq[(y - 1) * Wd + x] > 0;
+      if (!l || l >= 16 || def(tiles[y * Wd + x]).solid) continue;
+      const above = y > 0 ? liq[(y - 1) * Wd + x] : 0, full = above > 0 && above < 16;
       const h = full ? TS : Math.max(2, l * 2);
       const top = y * TS + TS - h;
       ctx.drawImage(lavaImg, 0, TS - h, TS, h, x * TS, top, TS, h);
@@ -1654,6 +1748,9 @@
     }
     ctx.globalAlpha = 1;
 
+    drawWater(vx0, vy0, vx1, vy1);
+    if (!player.dead && player.breath !== undefined && player.breath < BREATH) drawBreath();
+
     // lighting
     const sources = [];
     // every player has a faint glow so they never vanish in the dark; held torches/lanterns add more
@@ -1671,6 +1768,7 @@
     if (mobs) for (const m of mobs.all()) { const L = Mobs.TYPES[m.type].light; if (L) sources.push({ x: (m.x + m.w / 2) / TS, y: (m.y + m.h / 2) / TS, s: L }); }
     lightRes = Lighting.compute(world, vx0, vy0, vx1, vy1, sources, 0.45 + 0.55 * daylight());
     Lighting.draw(ctx, lightRes, TS, world);
+    drawWorldFog(vx0, vy0, vx1, vy1);
     drawFireGlows();
     if (hasEffect("spelunker") && !player.dead) drawSpelunker(vx0, vy0, vx1, vy1);
     // warm volcanic colour grade over the Underworld
@@ -1697,6 +1795,29 @@
     }
     drawOverlayText();
     if (mapui && mapui.isOpen()) { mapui.flush(); mapui.drawFull(ctx); }
+  }
+
+  // water: a translucent blue layer (drawn over players so they look submerged), shimmering surface line
+  function drawWater(vx0, vy0, vx1, vy1) {
+    const liq = world.liquid, tiles = world.tiles, Wd = world.W;
+    for (let y = Math.max(0, vy0); y <= Math.min(world.H - 1, vy1); y++) for (let x = Math.max(0, vx0); x <= Math.min(Wd - 1, vx1); x++) {
+      const v = liq[y * Wd + x];
+      if (v < 16 || def(tiles[y * Wd + x]).solid) continue;
+      const l = v & 15, full = y > 0 && liq[(y - 1) * Wd + x] >= 16;
+      const h = full ? TS : Math.max(2, l * 2), top = y * TS + TS - h;
+      ctx.fillStyle = "rgba(38,104,214,0.55)"; ctx.fillRect(x * TS, top, TS, h);
+      if (!full) { ctx.fillStyle = "rgba(170,220,255," + (0.45 + 0.25 * Math.sin(time * 2.5 + x * 0.9)).toFixed(2) + ")"; ctx.fillRect(x * TS, top, TS, 1); }
+    }
+  }
+  // breath bubbles above your head while under water
+  function drawBreath() {
+    const n = Math.ceil(player.breath / BREATH * 8);
+    for (let i = 0; i < 8; i++) {
+      const bx = Math.round(player.x + 6 - 16 + i * 4), by = Math.round(player.y - 10);
+      ctx.fillStyle = i < n ? "#bfe6ff" : "rgba(80,90,110,0.6)";
+      ctx.fillRect(bx, by, 3, 3);
+      if (i < n) { ctx.fillStyle = "#ffffff"; ctx.fillRect(bx, by, 1, 1); }
+    }
   }
 
   // warm orange halo around players carrying firelight, strongest at night and underground
@@ -1890,7 +2011,7 @@
     for (const k in equip) equip[k] = null;
     Items.START_INVENTORY.forEach(([id, n]) => addItem(id, n));
     G.inv = inv;
-    sel = 0; player.hp = player.maxHp; player.dead = false; player.iframes = 0;
+    sel = 0; player.hp = player.maxHp; player.dead = false; player.iframes = 0; player.breath = BREATH;
     mobs = Mobs.create(mobApi, world.seed);
     spawnPlayer();
     running = true;
@@ -2010,6 +2131,11 @@
       onDropReq: (id, actor) => { if (drops && net.isMaster()) takeDrop(id, actor); },
       onShrinePull: (p, actor) => { if (world && net.isMaster()) shrinePull(p.x | 0, p.y | 0, actor); },
       onShrineGive: (g) => { if (world) onShrineGive(g); },
+      onLiquidEdit: (e) => {
+        if (!liquids || !net.isMaster() || !inb(e.x | 0, e.y | 0)) return;
+        const v = e.v | 0;
+        if (v === 0 || (v >= 1 && v <= 8) || (v >= 17 && v <= 24)) liquids.set(e.x | 0, e.y | 0, v);
+      },
       onDropTake: (t) => {
         if (!drops) return;
         drops.remove(t.id);
