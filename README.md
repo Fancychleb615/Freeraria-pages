@@ -130,6 +130,12 @@ ground shakes, rubble flies, and over about 3 seconds the **Bone Colossus** wake
 3. **Enraged** (under half): the ribcage bursts open around a glowing core and fires bone shards in every direction,
    with more bone rain and faster attacks.
 
+**Arena:** when it wakes it measures its room (walls at mid height so the doorways don't count, ceiling and floor)
+and every part of it is clamped inside that box in every phase, so it can't drift, dive or slam out of the shrine.
+**Death:** at 0 HP it doesn't just vanish: a white flash and a split-second hit-stop, then the screen shakes while
+bones rain off it, its jaw drops, its eyes go dark and it sinks into the floor, and finally the skull shatters into
+a burst of bone (about 3.6 s, seen by everyone). The boss bar has a gold-trimmed frame with a nameplate, a
+trailing damage fill that catches up a moment after each hit, 10% ticks, gold phase markers and an HP readout.
 It drops nothing yet. Online, the host decides who pulls the sword (so only one player can get it) and runs the
 boss like any other mob; the phase comes from what's left of it, so it needs no extra network data.
 **Testing:** Settings → *Gear up* (Molten armor, Doombringer, Ancient Blade, Hell Bow, potions, grappling hook) and
@@ -244,12 +250,22 @@ shine extra bright down there. Shadows are tinted crimson instead of pitch black
 - The map is a 1-pixel-per-tile picture kept in memory. It's updated tile by tile when blocks or lava change, so
   opening it never lags.
 
+## Music
+- A looping **Day theme** and **Night theme** (`./audio/day.mp3`, `./audio/night.mp3`; paths at the top of
+  `audio.js`) crossfade over 4 seconds as day turns to night and back.
+- Browsers only allow sound after you interact, so the music starts on your first click or key press.
+- **Volume:** Settings → *Music volume* slider and *mute music*, or the ♪ button next to Settings. Saved in your browser.
+
 ## Liquids: lava and water
 - Lava and water share one liquid layer (stored as 1–8 for lava, 16 + 1–8 for water, so the network format didn't
   change). Water flows about twice as fast as lava.
 - **Water:** you swim in it (hold jump to swim up, jump again once your head is above the surface to climb out).
   With your head under water you have **12 seconds of breath** (bubbles above your head), then you start drowning.
   Water puts out fire.
+- **Slime lava is temporary:** the lava a Lava Slime leaves when it dies is its own kind of lava (stored as
+  32 + level). It flows like lava, shrinks away over its last 5 seconds and evaporates in a puff of steam
+  60 seconds after it appeared (flowing lava keeps the oldest time). The host times it and syncs the cleanup like
+  any other lava change, so the Underworld no longer floods with slime lava. Lakes and lava falls are permanent.
 - **Water + lava = obsidian:** wherever water touches lava, the lava hardens into obsidian (for everyone).
 - **Buckets:** craft an Empty Bucket at an anvil (3 Iron Bars). Left-click a full tile of water or lava to scoop it,
   left-click an empty spot to pour it out. Online, the host applies bucket changes and shares the result.
@@ -389,6 +405,7 @@ the game checks for each optional file and uses the drawn sprite when it isn't t
 - `biomes.js`: biome definitions (blocks, trees, mobs, colors), biome strips from the seed, blend weights.
 - `worldGen.js`: seeded terrain per biome, layers, caves, cave entrances, ores, lava lakes, structures, trees, ground props.
 - `liquids.js`: flowing lava (active-cell simulation, host-authoritative, delta sync).
+- `audio.js`: day/night background music, crossfade, autoplay unlock, volume and mute.
 - `lighting.js`: sunlight, light sources, lava glow, the bright crimson-lit Underworld, the darkness overlay.
 - `chunks.js`: chunked tile rendering (16×16-tile chunks cached as images, rebuilt only when something in them changes).
 - `backdrop.js`: sky gradient, stars, moon phases, sun, clouds, aurora, biome parallax layers, the Underworld backdrop.
