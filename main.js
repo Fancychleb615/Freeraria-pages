@@ -1829,7 +1829,7 @@
       ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.arc(sx, sy, reach, a0 + da * 0.55, armAngle, da < 0); ctx.stroke();
       ctx.restore();
-      const sc = (reach - 6) / (56 - 0.5) * 0.75;          // keep giant swords at 75% of their previous visual size
+      const sc = (reach - 6) / (56 - 0.5) * 0.75;          // keep only giant swords at 75% of their previous visual size
       ctx.save();
       ctx.translate(sx + Math.cos(armAngle) * 6, sy + Math.sin(armAngle) * 6);
       if (sw.facing > 0) ctx.rotate(armAngle + Math.PI / 2);
@@ -1860,7 +1860,7 @@
       else ctx.drawImage(img, -3 * sz, -13 * sz, 16 * sz, 16 * sz);
       ctx.restore();
     } else if (sw.kind !== "throw") {
-      const sz = (sw.size || 1) * (sw.kind === "sword" ? 0.75 : 1);
+      const sz = sw.size || 1;
       ctx.save();
       ctx.translate(sx + Math.cos(armAngle) * 6, sy + Math.sin(armAngle) * 6);
       if (sw.facing > 0) ctx.rotate(armAngle + Math.PI / 4);
