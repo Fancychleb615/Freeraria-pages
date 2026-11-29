@@ -347,6 +347,7 @@
     $("onlyCraftable").onchange = renderCrafting;
     $("btnSettings").onclick = () => setSettings(!setOpen);
     $("btnInventory").onclick = () => toggleInventory();
+    $("mobileSettings").onclick = () => setSettings(!setOpen);
     $("closeSettings").onclick = () => setSettings(false);
     $("pvpToggle").onclick = () => { G.setSetting("pvp", !G.settings.pvp); setSettings(true); };
     $("zoomRange").oninput = (e) => G.setSetting("zoom", +e.target.value);
@@ -365,6 +366,8 @@
     $("mapReveal").onchange = (e) => G.setSetting("mapReveal", e.target.checked);
     $("btnMap").onclick = () => G.toggleMap();
     $("btnCustomize2").onclick = () => { setSettings(false); G.customize(); };
+    $("btnDownloadWorld").onclick = () => G.downloadWorld();
+    $("btnDownloadPlayer").onclick = () => G.downloadPlayer();
     $("minimap").onclick = () => G.toggleMap();
     $("chestLootAll").onclick = lootAll;
     $("chestDeposit").onclick = depositAll;
