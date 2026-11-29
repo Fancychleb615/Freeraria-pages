@@ -1451,7 +1451,7 @@
     updateHazards(dt);
     updateTraps(dt);
     updateEmerge(dt);
-    if (music) music.update(dt, isDay());
+    if (music) music.update(dt, isDay(), musicMode());
     Character.animate(player, dt, player.hook && player.hook.state === "latched"
       ? { state: "jump", vx: player.vx, vy: player.vy }
       : { onGround: player.onGround, vx: player.vx, vy: player.vy, climbing: player.climbing });
@@ -1772,6 +1772,30 @@
       for (let k = 0; k < 20 && !(isSolid(tx, fy) && !isSolid(tx, fy - 1)); k++) fy++;
       if (Math.random() < dt * 40) particles.push({ x: cx + (Math.random() - 0.5) * 70, y: fy * TS - 2, vx: (Math.random() - 0.5) * 140, vy: -80 - Math.random() * 200, life: 0.9, color: Math.random() < 0.5 ? "#6a6a74" : "#8d8d96" });
     }
+  }
+
+  // Which music: the boss theme while you're near a Bone Colossus (from the pull, through its rise, the fight
+  // and its death animation), silence inside a Sword Shrine whose sword is still in the stone, else day / night.
+  // Everyone decides for themselves from what they see, so no extra network messages are needed.
+  const shrinePedestal = new WeakMap();      // shrine structure -> [x, y] of its pedestal
+  function musicMode() {
+    if (!world || !mobs || player.dead) return "";
+    for (const m of mobs.all()) if (m.type === "boneColossus" && Math.hypot(m.x - player.x, m.y - player.y) < 70 * TS) return "boss";
+    const px = (player.x + 6) / TS, py = (player.y + 14) / TS;
+    for (const st of world.structures) {
+      if (st.name !== "Sword shrine" || Math.abs(px - st.x) > 15 || Math.abs(py - st.y) > 8) continue;
+      let p = shrinePedestal.get(st);
+      if (p === undefined) {
+        p = null;
+        for (let y = st.y - 9; y <= st.y + 9 && !p; y++) for (let x = st.x - 3; x <= st.x + 3; x++) {
+          const t = getTile(x, y);
+          if (t === T.SWORD_PEDESTAL || t === T.PEDESTAL) { p = [x, y]; break; }
+        }
+        shrinePedestal.set(st, p);
+      }
+      if (p && getTile(p[0], p[1]) === T.SWORD_PEDESTAL) return "silent";
+    }
+    return "";
   }
 
   // Bone Colossus death: hit-stop + white flash, then bones rain off it as it sinks, then the skull shatters
