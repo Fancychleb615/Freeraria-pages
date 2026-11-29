@@ -30,7 +30,7 @@ of its own.
 | W / S on a rope or chain | climb (Space jumps off, A/D + Space jumps sideways). You can swing and shoot while hanging |
 | 1–0 / mouse wheel | pick hotbar slot |
 | Left click | use the held item: swing/thrust, shoot a bow (needs arrows), cast a staff (uses mana), throw a boomerang, place a block or wall, throw, drink/eat, equip |
-| Right click | open a chest · **open / close a door** · place a block/wall (uses your last placeable when holding a tool) |
+| Right click | open a chest · place a block/wall (uses your last placeable when holding a tool) |
 | **F** | **grappling hook** (if you have one anywhere in your inventory): fires toward the mouse, latches onto blocks and reels you in. Space or F lets go |
 | E | inventory, equipment and crafting |
 | **M** | **world map** (or click the minimap). Drag or arrow keys pan, mouse wheel or + / - zoom, M / Esc close |
@@ -105,15 +105,16 @@ chest, and whoever opens it first gets the loot. The loot tables are:
 - *Shadow Chest*: hellstone bars, obsidian, and Underworld weapons and charms
 
 ## Doors
-- Doors are **1×3 tiles**. Place one on the bottom tile; it needs 3 free tiles, ground under it, and nobody in the way.
-- **Right-click** any part to open or close it.
-  - **Closed** doors block movement (mobs too).
-  - **Open** doors let you through. They swing away from whoever opens them and are drawn swung open on that side.
-- A door won't close while a player or mob is standing in the doorway, so it can't trap anyone inside it.
-- Breaking any part removes the whole door and gives back one Wooden Door.
+- Doors are **1×2 tiles**, about the same height as your character. Place one on its bottom tile; it needs 2 free
+  tiles, ground under it, and nobody in the way.
+- **They open by themselves** when you walk up to them, swinging away from you, and **close again** half a second
+  after nobody is near.
+  - Closed doors block movement, mobs included.
+  - A door never closes while a player or mob is in the doorway, so it can't trap anyone.
+- Breaking either part removes the whole door and gives back one Wooden Door.
 - Opening and closing travel as ordinary block edits, so everyone in the room, including people who join later,
-  sees the same door state.
-- The starter house and the cabins have 3-tall doorways with closed doors.
+  sees the same door state. Each player's own game opens the doors they walk into; the player nearest to an open
+  door closes it.
 
 ## Special chest loot
 Every chest still rolls its loot from the world seed plus its position, so everyone sees the same contents. Each
@@ -133,8 +134,8 @@ Biome specials: Snow chests can hold the Ice Blade and Jungle chests the Jungle 
 ## Character animation
 The animation state machine runs on delta time and your speed:
 - **idle:** a slow breathing bob and gentle arm sway.
-- **walk:** alternating stride, arm swing and a bounce that scale with speed, easing in and out when you start or
-  stop.
+- **walk:** an 8-frame pixel cycle (contact, down, passing, up for each foot) with arms swinging opposite to the legs
+  and a 1-pixel bounce. It plays faster the faster you move. Limbs are crisp pixel blocks; only a swung weapon arm rotates.
 - **jump** (rising) and **fall:** distinct poses.
 - **climb:** for ropes and chains.
 - **hooked:** arms up while hanging from the grappling hook.
@@ -271,7 +272,7 @@ below to `assets/` and push; it's picked up automatically.
 | **Biome walls** (drawn darker automatically) | `SandstoneWall.png`, `SnowWall.png`, `IceWall.png`, `MudWall.png`, `BorealWall.png`, `MahoganyWall.png`, `SandstoneBrickWall.png` |
 | **Biome items** | `BorealWood.png`, `RichMahogany.png`, `CactusItem.png`, `VineItem.png`, `Stinger.png`, `AntlionMandible.png`, `AncientCloth.png`, `Fur.png`, `FrostCore.png`, `CactusPickaxe.png`, `CactusSword.png`, `MandibleBlade.png`, `IceBlade.png`, `JungleSpear.png`, `CactusHelmet.png`, `CactusChestplate.png`, `CactusLeggings.png` |
 | **Biome mobs** | `Scorpion.png` (16×10), `Vulture.png` (18×12), `Antlion.png` (16×12), `SandBall.png` (8×8), `Mummy.png` (14×28), `ArcticFox.png` (16×10), `Penguin.png` (10×13), `IceSlime.png` (16×16), `Wolf.png` (20×13), `Frog.png` (10×8), `Parrot.png` (12×10), `JungleSlime.png` (16×16), `Hornet.png` (14×12), `StingerShot.png` (8×8, flying right) |
-| **Doors** | `DoorClosed.png` (16×48), `DoorOpen.png` (24×48: frame on the left, panel swung to the right; mirrored for the other side). Generated ones take their colour from your `Wood Door open.png`, which stays the Wooden Door item icon |
+| **Doors** | `DoorClosed.png` (16×32), `DoorOpen.png` (16×32: the open door seen edge-on at the right side; mirrored for the other side). Generated ones take their colour from your `Wood Door open.png`, which stays the Wooden Door item icon |
 | **Special loot** | `Greatblade.png`, `TitanClaymore.png`, `Doombringer.png`, `GrapplingHook.png` (item), `HookHead.png` (8×8 flying hook, pointing right), `SpelunkerCharm.png` |
 | **Backgrounds** (optional, any size; sky-blue pixels become transparent) | `Background-desert.png`, `Background-snow.png`, `Background-jungle.png` (each biome's main layer, like `Background-plains.png`), `Background-hell.png` (the Underworld's far layer) |
 | Pickaxes | `CopperPicaxe.png`, `GoldPicaxe.png`, `SilverPicaxe.png`, `MythrilPicaxe.png`, `MoltenPicaxe.png` (iron = your `Picaxe.png`) |
@@ -344,6 +345,6 @@ Open http://localhost:8000. For multiplayer, open it in two tabs: create a room 
 Settings → *Give test materials* and *Teleport to the Underworld* help you try content quickly.
 
 ## Deploy to GitHub Pages
-1. Bump the `?v=` numbers in `index.html` (now `?v=9`) so players get the new files.
-2. If you changed what goes over the network or the world generation, bump `APP_VERSION` in `config.js` (now `1.5`).
+1. Bump the `?v=` numbers in `index.html` (now `?v=10`) so players get the new files.
+2. If you changed what goes over the network or the world generation, bump `APP_VERSION` in `config.js` (now `1.6`).
 3. Commit and push to `main`. Pages serves the repo root at https://fancychleb615.github.io/Freeraria-pages/ within a few minutes.

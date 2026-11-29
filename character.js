@@ -3,10 +3,10 @@
 // Look: skin tone, eye colour, hair style + colour, shirt, pants and shoe colours (+ name).
 //   Saved under a versioned key; anything missing or invalid falls back to safe defaults.
 //   Sent to the room as a compact array (see toNet/fromNet) so everyone sees your look.
-// Animation: idle (breathing bob, gentle arm sway), walk (stride, arm swing, bounce scaled to
-//   speed), jump (rising) and fall (falling) poses, climb. Everything is driven by dt and the
-//   velocity; stride blends in/out smoothly. Weapon swings are drawn on top by main.js and mix
-//   with any of these poses.
+// Animation: idle (breathing bob), walk (an 8-frame pixel cycle: stride, opposite arm swing and a
+//   1-pixel bounce, faster when you run faster), jump (rising) and fall (falling) poses, climb.
+//   Driven by dt and the velocity. Limbs are drawn as crisp pixel rectangles (no blurry rotation);
+//   only a swung weapon arm is rotated. Weapon swings are drawn on top by main.js and mix with any pose.
 // Draw layers, back to front: back hair -> back arm -> legs (+leg armor, shoes) -> torso (+chest
 //   armor) -> head and face -> front hair or helmet -> held item -> front arm.
 (function () {
@@ -79,35 +79,31 @@
     a.amp += (target - a.amp) * Math.min(1, dt * 12);       // stride eases in and out
     return a;
   }
-  // Pose numbers for the drawer. Arm angles are radians from hanging straight down (+ = forward).
+  // Walk cycle, 8 frames: [front leg x, front leg lift, back leg x, back leg lift, body bob]
+  // contact -> down -> passing (body up) -> up -> contact on the other foot -> ...
+  const WALK = [[2, 0, -2, 0, 0], [1, 0, -1, 1, 0], [0, 0, 0, 2, -1], [-1, 0, 1, 1, 0],
+                [-2, 0, 2, 0, 0], [-1, 1, 1, 0, 0], [0, 2, 0, 0, -1], [1, 1, -1, 0, 0]];
+  // Pose for the drawer, in whole pixels. Arms: { m: "down" | "up" | "out", d: hand offset, y: lift }
   function pose(a) {
-    const P = { bob: 0, legF: 0, legB: 0, liftF: 0, liftB: 0, armF: 0.12, armB: -0.12 };
+    const P = { bob: 0, fx: 0, fl: 0, bx: 0, bl: 0, armF: { m: "down", d: 0, y: 0 }, armB: { m: "down", d: 0, y: 0 } };
     if (!a) return P;
     const t = a.t, st = a.state;
-    if (st === "idle") {
-      P.bob = Math.sin(t * 2.3) > 0.45 ? 1 : 0;                // slow breathing
-      P.armF = 0.12 + Math.sin(t * 1.5) * 0.07;
-      P.armB = -0.12 + Math.sin(t * 1.5 + 1.2) * 0.07;
-    }
-    if (a.amp > 0.01) {                                          // walking stride (also fades out after stopping)
-      const s = Math.sin(a.walk), amp = a.amp;
-      P.legF = s * 2.4 * amp; P.legB = -s * 2.4 * amp;
-      P.liftF = Math.max(0, Math.cos(a.walk)) * 1.6 * amp;
-      P.liftB = Math.max(0, -Math.cos(a.walk)) * 1.6 * amp;
-      P.armF = -s * 0.85 * amp + 0.05; P.armB = s * 0.85 * amp - 0.05;
-      P.bob = -Math.round(Math.abs(Math.cos(a.walk)) * 1.2 * amp);
-    }
-    if (st === "jump") {
-      P.legF = 2; P.liftF = 3; P.legB = -1.5; P.liftB = 0;
-      P.armF = 2.5; P.armB = -2.2; P.bob = 0;
+    if (st === "idle") P.bob = Math.sin(t * 2.3) > 0.45 ? 1 : 0;              // slow breathing
+    if (st === "walk" || (st === "idle" && a.amp > 0.5)) {
+      const fr = WALK[((Math.floor(a.walk / (Math.PI * 2) * 8) % 8) + 8) % 8];
+      [P.fx, P.fl, P.bx, P.bl, P.bob] = fr;
+      P.armF.d = Math.max(-2, Math.min(2, -fr[0]));                              // arms swing opposite to the legs
+      P.armB.d = Math.max(-2, Math.min(2, -fr[2]));
+    } else if (st === "jump") {
+      P.fx = 2; P.fl = 3; P.bx = -1;
+      P.armF = { m: "up", d: 1, y: 0 }; P.armB = { m: "up", d: -1, y: 0 };
     } else if (st === "fall") {
-      const flap = Math.sin(t * 14) * 0.15;
-      P.legF = 1.2; P.liftF = 1; P.legB = -1.2; P.liftB = 0;
-      P.armF = 1.9 + flap; P.armB = -1.9 - flap; P.bob = 0;
+      P.fx = 1; P.fl = 1; P.bx = -1;
+      P.armF = { m: "out", d: 0, y: Math.sin(t * 14) > 0 ? -1 : 0 }; P.armB = { m: "out", d: 0, y: Math.sin(t * 14) > 0 ? 0 : -1 };
     } else if (st === "climb") {
-      const c = Math.sin(a.walk);
-      P.armF = 2.75 + c * 0.35; P.armB = -2.75 + c * 0.35;
-      P.liftF = Math.max(0, c) * 2.5; P.liftB = Math.max(0, -c) * 2.5; P.bob = 0;
+      const up = Math.sin(a.walk) > 0;
+      P.fl = up ? 2 : 0; P.bl = up ? 0 : 2;
+      P.armF = { m: "up", d: 0, y: up ? 0 : 2 }; P.armB = { m: "up", d: 0, y: up ? 2 : 0 };
     }
     return P;
   }
@@ -136,8 +132,18 @@
       if (hs === 1) R(0, 2 + b, 3, 12, shade(hair, 0.85));
       if (hs === 3) { R(-1, 3 + b, 3, 2, shade(hair, 0.85)); R(-2, 4 + b, 2, 7, shade(hair, 0.85)); }
     }
+    // pixel arm: "down" hangs (hand shifted d px forward/back), "up" is raised, "out" points sideways
+    // (forward for the front arm, backward for the back arm)
+    const armPx = (A, ax, back, sl, sk) => {
+      const yy = 11 + b + (A.y || 0);
+      if (A.m === "up") { R(ax + Math.sign(A.d), yy - 4, 3, 4, sl); R(ax + A.d, yy - 7, 3, 3, sk); }
+      else if (A.m === "out") {
+        if (back) { R(ax - 3, yy, 4, 3, sl); R(ax - 5, yy, 2, 3, sk); }
+        else { R(ax + 2, yy, 4, 3, sl); R(ax + 6, yy, 2, 3, sk); }
+      } else { R(ax + (Math.abs(A.d) > 1 ? Math.sign(A.d) : 0), yy, 3, 4, sl); R(ax + A.d, yy + 4, 3, 3, sk); }
+    };
     // 2) back arm (behind the body, a little darker)
-    arm(ctx, x + 6 - f, y + 11 + b, angleFromDown(P.armB, f), shade(sleeve, 0.75), shade(L.skin, 0.8));
+    armPx(P.armB, 4, true, shade(sleeve, 0.75), shade(L.skin, 0.8));
 
     // 3) legs + shoes
     const boots = accs.includes("swiftBoots") ? "#d0402a" : accs.includes("springBoots") ? "#3fbf4a" : L.shoes;
@@ -148,8 +154,8 @@
       if (legsA) R(lx + ox, 20, 3, 1, legsA[2]);
       R(lx + ox, 27 - lf, 4, 1, front ? boots : shade(boots, 0.8));
     };
-    leg(2, P.legB, P.liftB, false);
-    leg(7, P.legF, P.liftF, true);
+    leg(2, P.bx, P.bl, false);
+    leg(7, P.fx, P.fl, true);
 
     // 4) torso
     R(2, 10 + b, 8, 11, L.shirt);
@@ -164,7 +170,6 @@
 
     // 5) head and face
     R(2, 1 + b, 8, 9, L.skin);
-    R(4, 5 + b, 1, 2, shade(L.skin, 0.82));                     // ear
     R(7, 5 + b, 2, 2, "#ffffff");                                // eye white
     R(8, 5 + b, 1, 2, L.eyes);                                   // pupil, looking forward
     R(8, 8 + b, 1, 1, shade(L.skin, 0.72));                      // mouth
@@ -193,7 +198,7 @@
       const a = angleFromDown(0.95, f);
       arm(ctx, sx, sy, a, sleeve, L.skin);
       ctx.drawImage(o.holdLight, Math.round(sx + Math.cos(a) * 7 - 4), Math.round(sy + Math.sin(a) * 7 - 6), 8, 8);
-    } else arm(ctx, sx, sy, angleFromDown(P.armF, f), sleeve, L.skin);
+    } else armPx(P.armF, 5, false, sleeve, L.skin);
   }
   // arm angle "from straight down, + forward" -> canvas angle, for the facing direction
   function angleFromDown(a, f) { return Math.atan2(Math.cos(a), Math.sin(a) * f); }

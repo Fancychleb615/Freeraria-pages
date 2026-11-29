@@ -1344,38 +1344,27 @@
     return shape((x, y) => { const s = seg(x, y, 1, 4, 7.5, 4); return s.d < 1.5 * (1 - s.t) + 0.2 ? (s.t > 0.6 ? "#1a1a1a" : "#c8a020") : null; }, "#2a1a06", 8, 8);
   }
   // ================================================================ v1.5: doors, giant swords, hook, spelunker
-  // 1x3 wooden door, closed (16x48): frame, two panels, iron bands and a handle
+  // simple wooden door, closed (16x32): outline, planks with one seam, a cross bar and a knob
   function doorClosed(doorImg) {
     const base = avgColor(doorImg, [168, 116, 63]);
-    const m = rgb(base), d = rgb(mul(base, 0.62)), l = rgb(mix(base, [255, 230, 180], 0.22)), frame = rgb(mul(base, 0.45));
+    const m = rgb(base), d = rgb(mul(base, 0.68)), l = rgb(mix(base, [255, 235, 190], 0.2));
     return shape((x, y, ix, iy) => {
-      if (ix <= 1 || ix >= 14 || iy <= 1) return frame;                               // frame
-      if (iy === 12 || iy === 34) return "#5a5f6a";                                    // iron bands
-      if (iy === 13 || iy === 35) return "#8a909b";
-      if (ix === 11 && (iy === 23 || iy === 24)) return "#f0c84a";                     // handle
-      if (ix === 12 && iy === 23) return "#a07a1a";
-      if (ix === 7 || ix === 8) return d;                                              // panel seam
-      if ((iy % 11) === 5 && ix > 2 && ix < 13) return d;
-      return ix === 2 || ix === 9 ? l : (hp(ix, iy >> 2, 120) > 0.85 ? d : m);
-    }, "#24160c", 16, 48);
+      if (ix < 3 || ix > 12) return null;
+      if (ix === 7) return d;                                       // seam between the two planks
+      if (iy === 9 || iy === 22) return d;                          // cross bars
+      if (ix === 11 && iy === 16) return "#f0c84a";                 // knob
+      return ix === 3 || ix === 8 ? l : m;
+    }, "#3a2412", 16, 32);
   }
-  // open (24x48): frame on the hinge side (left), panel swung out to the right, seen at an angle
+  // open (16x32): the door seen edge-on, pushed against the right side (mirrored for the left)
   function doorOpen(doorImg) {
     const base = avgColor(doorImg, [168, 116, 63]);
-    const m = rgb(base), d = rgb(mul(base, 0.62)), l = rgb(mix(base, [255, 230, 180], 0.22)), frame = rgb(mul(base, 0.45));
+    const m = rgb(base), d = rgb(mul(base, 0.68)), l = rgb(mix(base, [255, 235, 190], 0.2));
     return shape((x, y, ix, iy) => {
-      if (ix <= 1) return frame;                                                      // hinge-side post
-      if (iy <= 1 && ix <= 15) return frame;                                          // lintel
-      if (ix >= 14 && ix <= 15) return frame;                                         // far post
-      const px = ix - 2;                                                              // swung panel, skewed
-      const top = 2 + Math.round(px * 0.35), bot = 47 - Math.round(px * 0.35);
-      if (ix >= 2 && ix <= 11 && iy >= top && iy <= bot) {
-        if (iy === top + 10 || iy === bot - 12) return "#5a5f6a";
-        if (ix === 10 && iy === 24) return "#f0c84a";
-        return ix <= 3 ? l : (ix >= 9 ? d : (hp(ix, iy >> 2, 121) > 0.85 ? d : m));
-      }
-      return null;
-    }, "#24160c", 24, 48);
+      if (ix < 11 || ix > 13) return null;
+      if (iy === 9 || iy === 22) return d;
+      return ix === 11 ? l : (ix === 13 ? d : m);
+    }, "#3a2412", 16, 32);
   }
   // giant swords: very broad blade with a fuller, big cross-guard, gem in the hilt
   function giantBlade(p, guard, gem, fire) {

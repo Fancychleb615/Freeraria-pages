@@ -401,35 +401,66 @@
     return false;
   }
 
-  // ---------------------------------------------------------------- doors (1x3)
+  // ---------------------------------------------------------------- doors (1x2, automatic)
   // The bottom tile holds the state: DOOR (closed, solid), DOOR_OL / DOOR_OR (open, swung left/right).
-  // The two tiles above are DOOR_PART (closed, solid) or DOOR_PART_O (open). Changes go out as normal
-  // tile edits, so every player (and anyone who joins later) sees the same door state.
-  const DOOR_H = 3;
+  // The tile above is DOOR_PART (closed, solid) or DOOR_PART_O (open).
+  // Doors open by themselves when a player walks up to them and close again once nobody is near and
+  // the doorway is empty. The change goes out as normal tile edits, so everyone sees the same state.
+  const DOOR_H = 2;
+  const DOOR_NEAR = 22;                 // px between a player's middle and the door's middle that opens it
+  const DOOR_CLOSE_DELAY = 0.5;         // seconds with nobody near before it closes
+  const doorIdle = new Map();           // base tile index -> seconds nobody has been near
   function doorBase(x, y) {
     for (let k = 0; k < DOOR_H; k++) { const d = def(getTile(x, y + k)); if (d.door === "base") return y + k; if (d.door !== "part") return -1; }
     return -1;
   }
-  const doorClosed = (x, by) => getTile(x, by) === T.DOOR;
-  function toggleDoor(x, y) {
-    const by = doorBase(x, y);
-    if (by < 0) return false;
+  // open: false = close, 1 / -1 = swing open to the right / left
+  function setDoor(x, by, open) {
     const changes = [];
     const set = (yy, id) => { if (getTile(x, yy) !== id) { setTile(x, yy, id); changes.push([x, yy, id, 0]); } };
-    if (doorClosed(x, by)) {
-      // swing open away from whoever opens it
-      const dir = player.x + player.w / 2 < x * TS + TS / 2 ? 1 : -1;
-      set(by, dir > 0 ? T.DOOR_OR : T.DOOR_OL);
-      for (let k = 1; k < DOOR_H; k++) if (def(getTile(x, by - k)).door === "part") set(by - k, T.DOOR_PART_O);
-    } else {
-      // never close a door on someone (it would trap them inside a solid tile)
-      const rx = x * TS, ry = (by - DOOR_H + 1) * TS;
-      if (playersOverlap(rx, ry, TS, TS * DOOR_H) || mobsOverlap(rx, ry, TS, TS * DOOR_H)) { toast("Something is in the doorway", "doorblocked"); return false; }
-      set(by, T.DOOR);
-      for (let k = 1; k < DOOR_H; k++) if (def(getTile(x, by - k)).door === "part") set(by - k, T.DOOR_PART);
-    }
+    set(by, !open ? T.DOOR : open > 0 ? T.DOOR_OR : T.DOOR_OL);
+    for (let k = 1; k < DOOR_H; k++) if (def(getTile(x, by - k)).door === "part") set(by - k, open ? T.DOOR_PART_O : T.DOOR_PART);
     if (net && changes.length) net.sendTiles(changes);
-    return true;
+  }
+  function doorPeople() {
+    const out = [];
+    if (!player.dead) out.push({ x: player.x, y: player.y, w: player.w, h: player.h, me: true });
+    for (const r of remotes.values()) if (!r.dead) out.push({ x: r.x, y: r.y, w: 12, h: 28, me: false });
+    return out;
+  }
+  function updateDoors(dt) {
+    if (!world || player.dead) return;
+    const people = doorPeople();
+    const pcx = Math.floor((player.x + 6) / TS), pcy = Math.floor((player.y + 14) / TS);
+    for (let y = Math.max(1, pcy - 12); y <= Math.min(world.H - 1, pcy + 12); y++) {
+      for (let x = Math.max(0, pcx - 16); x <= Math.min(world.W - 1, pcx + 16); x++) {
+        const d = def(getTile(x, y));
+        if (d.door !== "base") continue;
+        const cx = x * TS + TS / 2, top = (y - DOOR_H + 1) * TS, bottom = (y + 1) * TS;
+        const near = (p) => Math.abs(p.x + p.w / 2 - cx) < DOOR_NEAR && p.y < bottom && p.y + p.h > top;
+        const key = y * world.W + x;
+        let meNear = false, anyNear = false;
+        for (const p of people) if (near(p)) { anyNear = true; if (p.me) meNear = true; }
+        if (!d.open) {
+          // swing away from me as I walk up
+          if (meNear) setDoor(x, y, player.x + player.w / 2 < cx ? 1 : -1);
+          doorIdle.delete(key);
+        } else if (anyNear) doorIdle.delete(key);
+        else {
+          const t = (doorIdle.get(key) || 0) + dt;
+          doorIdle.set(key, t);
+          if (t < DOOR_CLOSE_DELAY) continue;
+          // only the player nearest to the door closes it (so it isn't closed twice by everyone)
+          const dist = (p) => Math.hypot(p.x + p.w / 2 - cx, p.y + p.h / 2 - (top + bottom) / 2);
+          const mine = dist(people[0]);
+          if (people.some((p) => !p.me && dist(p) < mine)) continue;
+          // never close on someone or something (it would trap them inside a solid tile)
+          if (playersOverlap(x * TS, top, TS, bottom - top) || mobsOverlap(x * TS, top, TS, bottom - top)) continue;
+          setDoor(x, y, false);
+          doorIdle.delete(key);
+        }
+      }
+    }
   }
 
   // empty, or only a ground prop (grass, flower, pebble...) that building replaces
@@ -1088,6 +1119,7 @@
     } else {
       updateHook(dt);
       movePlayer(dt);
+      updateDoors(dt);
       handleUse(dt);
       if (time - player.lastHurt > 6 && player.hp < player.maxHp) player.hp = Math.min(player.maxHp, player.hp + 2 * dt);
       if (hasEffect("regen") && player.hp < player.maxHp) {
@@ -1241,7 +1273,6 @@
       else if ((it.kind === "armor" || it.kind === "accessory") && mouse.leftPressed) quickEquip(sel);
     }
     if (mouse.rightPressed && def(getTile(tx, ty)).chest && inReach(tx, ty)) { openChest(tx, ty); useCd = 0.2; }
-    else if (mouse.rightPressed && def(getTile(tx, ty)).door && inReach(tx, ty)) { toggleDoor(tx, ty); useCd = 0.25; return; }
     if (mouse.right && useCd <= 0) {
       let slot = it && (it.kind === "tile" || it.kind === "wall") ? sel : lastPlaceSlot;
       const ps = slot >= 0 ? inv[slot] : null;
@@ -1597,7 +1628,7 @@
     ctx.fillStyle = "rgba(255,255,255,0.75)";
     const pos = "X " + Math.floor((player.x + 6) / TS) + " Y " + Math.floor((player.y + 28) / TS) + "  " + fps + " fps  seed " + world.seed + (settings.pvp ? "  PvP ON" : "");
     ctx.fillText(pos, 12, canvas.height - 18);
-    if (settings.help) ctx.fillText("A/D move  W/Space jump  S drop  W/S climb  1-0/wheel pick  LMB use  RMB place/open door  F grappling hook  E inventory+crafting  M map  H heal  N mana  Esc settings", 12, canvas.height - 32);
+    if (settings.help) ctx.fillText("A/D move  W/Space jump  S drop  W/S climb  1-0/wheel pick  LMB use  RMB place  F grappling hook  E inventory+crafting  M map  H heal  N mana  Esc settings", 12, canvas.height - 32);
   }
 
   // ---------------------------------------------------------------- loop
@@ -1822,7 +1853,7 @@
     get mobs() { return mobs; }, get tod() { return tod; }, set tod(v) { tod = v; }, isDay: () => isDay(), openChest: (x, y) => openChest(x, y),
     get liquids() { return liquids; }, toHell, PROJ, setBonus, dmgMult,
     get map() { return mapui; }, get chunks() { return chunks; }, get days() { return days; }, set days(v) { days = v; },
-    biomeAt: (tx) => Biomes.at(world, tx), ingCount, breakTile, tryPlaceTile, setTile, getTile, toggleDoor, doorBase,
+    biomeAt: (tx) => Biomes.at(world, tx), ingCount, breakTile, tryPlaceTile, setTile, getTile, setDoor, doorBase, updateDoors,
     fireHook, get profile() { return profile; },
     spawnMob(type, dx, dy) { return mobs.spawn(type, player.x + (dx || 0) * TS, player.y + (dy || 0) * TS); },
     step(frames) { for (let i = 0; i < (frames || 1); i++) update(1 / 60); render(); }
