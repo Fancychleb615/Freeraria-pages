@@ -253,6 +253,11 @@ shine extra bright down there. Shadows are tinted crimson instead of pitch black
 ## Music
 - A looping **Day theme** and **Night theme** (`./audio/day.mp3`, `./audio/night.mp3`; paths at the top of
   `audio.js`) crossfade over 4 seconds as day turns to night and back.
+- **Boss theme** (`./audio/boss.mp3`): starts from the top the moment the sword is pulled and plays while you're near
+  the Bone Colossus (its rise, the fight and its death animation), then fades back to day or night once it's gone.
+- **Sword Shrines are silent:** walk into a shrine whose sword is still in the stone and the music fades out.
+- **Seamless loops:** tracks are decoded once with the Web Audio API and looped by the audio engine itself (no gap or
+  click at the loop point). Near-silent padding at the start and end of each file is detected and skipped.
 - Browsers only allow sound after you interact, so the music starts on your first click or key press.
 - **Volume:** Settings → *Music volume* slider and *mute music*, or the ♪ button next to Settings. Saved in your browser.
 
