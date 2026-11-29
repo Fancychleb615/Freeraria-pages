@@ -160,6 +160,10 @@
     liquidAt: (x, y) => liquidAt(x, y), killed: (res) => mobDied(res, 0)
   };
   function hitMob(m, dmg, kx, ky) {
+    if (m.type === "boneColossus" && [...mobs.all()].some((h) => h.type === "colossusHand")) {   // skull is shielded by its hands
+      if (!m.immuneT || time - m.immuneT > 0.4) { floatText(m.x + m.w / 2, m.y - 2, "immune", "#a8a8b8"); m.immuneT = time; }
+      return;
+    }
     m.hurt = 0.2;
     floatText(m.x + m.w / 2, m.y - 2, "-" + dmg, "#ffd060");
     if (mobAuthority()) { const res = mobs.hit(m.id, dmg, kx, ky); if (res) mobDied(res, myActor()); }
@@ -181,9 +185,9 @@
                   scorpion: "#b8783a", vulture: "#5a3e2a", antlion: "#d8b46a", sandball: "#e0c078", mummy: "#d8c8a0",
                   arcticFox: "#f6f8fb", penguin: "#1e2230", iceSlime: "#a8e0f8", wolf: "#8a8e98", frog: "#4aa83a",
                   parrot: "#e0302a", jungleSlime: "#5ab040", hornet: "#e8b020", stingerShot: "#c8a020",
-                  boneColossus: "#ece6d4", colossusHand: "#ece6d4", boneShard: "#ece6d4" }[msg.t] || "#ccc";
+                  boneColossus: "#ece6d4", colossusHand: "#ece6d4", boneShard: "#ece6d4", shockwave: "#c8b48a", fallingBone: "#ece6d4", boneMark: "#a02a1a" }[msg.t] || "#ccc";
     if (msg.t === "boneColossus") { toast("The Bone Colossus crumbles to dust!"); for (let i = 0; i < 40; i++) particles.push({ x: msg.x, y: msg.y, vx: (Math.random() - 0.5) * 320, vy: -Math.random() * 260, life: 1.2, color: i % 3 ? "#ece6d4" : "#a8a08a" }); }
-    if (msg.t === "colossusHand") toast("A Colossus hand shatters!", "handdown");
+    if (msg.t === "colossusHand") toast([...mobs.all()].some((h) => h.type === "colossusHand") ? "A Colossus hand shatters!" : "Both hands are gone: the skull is exposed!", "handdown");
     for (let i = 0; i < 14; i++) particles.push({ x: msg.x, y: msg.y, vx: (Math.random() - 0.5) * 180, vy: -Math.random() * 180, life: 0.7, color: col });
     if (msg.k === myActor() && msg.d && msg.d.length) {
       msg.d.forEach(([id, n]) => give(id, n));
@@ -1273,7 +1277,7 @@
     const g = { a: actor, i: pedestalSword(x, y), x, y };
     if (net && net.connected()) { net.sendTiles([[x, y, T.PEDESTAL, 0]]); net.sendShrineGive(g); }
     onShrineGive(g);
-    if (mobs) mobs.summonColossus((x + 0.5) * TS, (y - 7) * TS);
+    if (mobs) mobs.summonColossus((x + 0.5) * TS, (y - 9) * TS);
   }
   function onShrineGive(g) {
     if (!ITEMS[g.i]) return;
@@ -1283,26 +1287,56 @@
     lights.push({ x: g.x + 0.5, y: g.y, s: 2.2, t: 1.2 });
     for (let i = 0; i < 24; i++) particles.push({ x: (g.x + 0.5) * TS, y: g.y * TS + 4, vx: (Math.random() - 0.5) * 160, vy: -Math.random() * 200, life: 0.9, color: i % 2 ? "#eef4ff" : "#ffd04a" });
   }
-  // boss health bar (both hands together) while a Colossus is near you
+  // boss health bar while a Colossus is near you: hands + skull together, with the current phase
   function drawBossBar() {
     if (!mobs || player.dead) return;
-    let body = null, hp = 0, max = 0;
+    let body = null, hands = 0, handHp = 0;
     for (const m of mobs.all()) {
       if (m.type === "boneColossus" && Math.hypot(m.x - player.x, m.y - player.y) < 70 * TS) body = m;
-      else if (m.type === "colossusHand") { hp += Math.max(0, m.hp); max += Mobs.TYPES.colossusHand.hp; }
+      else if (m.type === "colossusHand") { hands++; handHp += Math.max(0, m.hp); }
     }
     if (!body) return;
-    max = Math.max(max, 2 * Mobs.TYPES.colossusHand.hp);
-    const w = Math.min(360, canvas.width - 40), x = Math.round((canvas.width - w) / 2), y = canvas.height - 92;
-    ctx.fillStyle = "rgba(10,8,14,0.75)"; ctx.fillRect(x - 3, y - 3, w + 6, 16);
+    const HT = Mobs.TYPES.colossusHand.hp, ST = Mobs.TYPES.boneColossus.hp, max = 2 * HT + ST;
+    const hp = handHp + Math.max(0, body.hp);
+    const phase = hands ? 1 : (body.hp > ST / 2 ? 2 : 3);
+    const w = Math.min(420, canvas.width - 40), x = Math.round((canvas.width - w) / 2), y = canvas.height - 92;
+    ctx.fillStyle = "rgba(10,8,14,0.8)"; ctx.fillRect(x - 3, y - 3, w + 6, 16);
     ctx.fillStyle = "#3a1014"; ctx.fillRect(x, y, w, 10);
-    ctx.fillStyle = "#d8303a"; ctx.fillRect(x, y, Math.round(w * hp / max), 10);
+    ctx.fillStyle = phase === 3 ? "#ff5a2a" : "#d8303a"; ctx.fillRect(x, y, Math.round(w * hp / max), 10);
+    ctx.fillStyle = "rgba(255,255,255,0.5)";                      // phase markers
+    ctx.fillRect(x + Math.round(w * ST / max), y, 1, 10); ctx.fillRect(x + Math.round(w * ST / 2 / max), y, 1, 10);
     ctx.fillStyle = "#fff"; ctx.font = "12px monospace"; ctx.textAlign = "center";
-    ctx.fillText("Bone Colossus: strike its hands!", canvas.width / 2, y + 26);
+    ctx.fillText("Bone Colossus · " + ["", "smash its hands!", "the skull is exposed!", "ENRAGED!"][phase], canvas.width / 2, y + 26);
     ctx.textAlign = "left";
   }
 
-  // ---------------------------------------------------------------- hazards: lava, burning, mana
+  // ---------------------------------------------------------------- test buttons: gear up, boss room
+  function testGear() {
+    for (const [slot, id] of [["head", "moltenHelmet"], ["chest", "moltenChest"], ["legs", "moltenLegs"]]) equip[slot] = { id, n: 1 };
+    for (const [id, n] of [["doombringer", 1], ["titanClaymore", 1], ["moltenPick", 1], ["hellBow", 1], ["flamingArrow", 200], ["healPotion", 10], ["manaPotion", 5], ["grapplingHook", 1]]) {
+      if (ITEMS[id] && !inv.some((s) => s && s.id === id && ITEMS[id].max === 1)) give(id, n);
+    }
+    player.hp = player.maxHp = Math.max(player.maxHp, 100);
+    changed();
+    toast("Geared up: Molten armor, Doombringer, Titan Claymore, Hell Bow, potions and a grappling hook");
+  }
+  // teleport next to the nearest Sword Shrine and put a fresh sword back in its stone
+  function testBossRoom() {
+    if (!world) return;
+    const px = (player.x + 6) / TS;
+    const shrines = world.structures.filter((s) => s.name === "Sword shrine").sort((a, b) => Math.abs(a.x - px) - Math.abs(b.x - px));
+    if (!shrines.length) { toast("This world has no Sword Shrine"); return; }
+    const s = shrines[0];
+    for (let y = s.y - 10; y <= s.y + 10; y++) for (let x = s.x - 4; x <= s.x + 4; x++) {
+      const t = getTile(x, y);
+      if (t !== T.SWORD_PEDESTAL && t !== T.PEDESTAL) continue;
+      if (t === T.PEDESTAL) { setTile(x, y, T.SWORD_PEDESTAL); if (net && net.connected()) net.sendTiles([[x, y, T.SWORD_PEDESTAL, 0]]); }
+      player.x = (x - 4) * TS + 2; player.y = (y + 3) * TS - player.h - 0.01; player.vx = player.vy = 0; player.hook = null;
+      toast("Boss room: right-click the sword in the stone to wake the Bone Colossus");
+      return;
+    }
+    toast("Couldn't find the pedestal in that shrine");
+  }  // ---------------------------------------------------------------- hazards: lava, burning, mana
   const BREATH = 12;                        // seconds of air under water
   function updateHazards(dt) {
     if (player.dead) return;
@@ -2032,7 +2066,7 @@
       localStorage.setItem("freeraria-settings", JSON.stringify({ zoom: settings.zoom, help: settings.help, mapReveal: settings.mapReveal }));
       if (k === "pvp") { toast(v ? "PvP is ON. You can hurt (and be hurt by) other PvP players." : "PvP is OFF"); if (net) net.sendMsg(player.name + (v ? " turned PvP on" : " turned PvP off")); }
     },
-    testCabin, testKit, skipTime, toHell, customize: () => Character.openEditor(),
+    testCabin, testKit, skipTime, toHell, testGear, testBossRoom, customize: () => Character.openEditor(),
     toggleMap: () => { if (mapui && running) mapui.toggle(playerCenter(), canvas); }
   };
 

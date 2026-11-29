@@ -1510,46 +1510,131 @@
       return null;
     }, "#2a5a7a");
   }
-  // Bone Colossus: a big floating skull (40x36) and its two hands (24x22, open and clenched)
+  // Bone Colossus art. Light comes from the top left; bone runs highlight -> base -> mid -> shadow -> deep.
+  const BONE = ["#fffaf0", "#ece4cf", "#d6cdb4", "#b3a88e", "#8f846c"];
+  const boneShade = (v) => BONE[Math.max(0, Math.min(4, Math.round(v)))];
+  // skull: domed cranium, heavy brow, deep angry eye sockets with ember pupils, cheekbones, nose, upper teeth
   function colossusSkull() {
-    return shape((x, y) => {
-      const cr = ((x - 20) / 17.5) ** 2 + ((y - 15) / 13.5) ** 2;
-      const jaw = y >= 24 && y <= 34 && x >= 9 && x <= 31 && !(y > 31 && (x < 12 || x > 28));
-      if (cr > 1 && !jaw) return null;
-      for (const ex of [13, 27]) {
-        const e = Math.hypot((x - ex) / 1.15, y - 16.5);
-        if (e < 4.3) return e < 1.3 ? "#ffd0a0" : (e < 2.3 ? "#ff3a2a" : (e < 3.1 ? "#6a0e0e" : "#1a1018"));
-      }
-      if (y >= 19 && y <= 24 && Math.abs(x - 20) <= (y - 18.5) * 0.55) return "#1a1018";           // nose
-      if (jaw) {
-        if (y >= 27 && y < 29) return Math.floor(x) % 3 === 0 ? "#1a1018" : "#f4eedc";             // teeth
-        if (y >= 29) return y > 32 ? "#a8a08a" : "#cfc6ae";
-      }
-      if (y < 9 && Math.abs(x - 23 - (y % 3)) < 0.6 && y > 3) return "#8a8270";                    // a crack
-      if (hp(Math.floor(x), Math.floor(y), 71) > 0.94) return "#a8a08a";
-      return x + y < 24 ? "#fbf6e8" : (x - y > 16 ? "#bdb49c" : "#e6dec8");
-    }, "#2a2420", 40, 36);
-  }
-  function colossusHand(fist) {
-    const bone = "#ece6d4", dk = "#b8b09a", sh = "#d2cab4";
+    const cx = 24;
     return shape((x, y, ix, iy) => {
-      if (!fist) {
-        for (let f = 0; f < 4; f++) {
-          const fx = 7 + f * 4, top = f === 0 || f === 3 ? 4 : 1;
-          if (ix >= fx && ix < fx + 3 && iy >= top && iy < 11) return iy === top + 3 || iy === top + 6 ? dk : (ix === fx + 2 ? sh : bone);
+      const nx = (x - cx) / 21, ny = (y - 16) / 15;
+      const cran = nx * nx + ny * ny <= 1 && y < 29;
+      const maxilla = y >= 24 && y <= 37 && Math.abs(x - cx) <= 14 - (y - 24) * 0.35;
+      if (!cran && !maxilla) return null;
+      if (y >= 33 && Math.abs(x - cx) <= 10.5) return (ix - 14) % 3 === 2 ? "#2a1c18" : (y > 36 ? "#d8cfb6" : "#f6f0dc");   // teeth
+      for (const side of [-1, 1]) {
+        const ex = cx + side * 9, ey = 20, tilt = (y - ey) + (x - ex) * side * -0.3;   // inner corners lower: angry
+        const e = ((x - ex) / 6) ** 2 + (tilt / 4.6) ** 2;
+        if (e <= 1) {
+          const p = Math.hypot(x - (ex - side * 0.5), y - (ey + 0.8));
+          if (p < 1.1) return "#ffe0b0";
+          if (p < 2.2) return "#ff4a26";
+          if (p < 3.0) return "#7a1410";
+          return "#140c10";
         }
-        if (ix >= 1 && ix < 5 && iy >= 9 && iy < 15) return iy === 11 ? dk : bone;                  // thumb
-        if (ix >= 5 && ix < 22 && iy >= 10 && iy < 20) return ix === 5 || iy === 19 ? dk : (hp(ix, iy, 81) > 0.9 ? sh : bone);
-        return null;
+        if (e <= 1.6 && y < ey) return BONE[3];                               // heavy brow over the socket
+        if (e <= 1.45) return BONE[4];                                        // socket rim
       }
-      if (ix >= 4 && ix < 22 && iy >= 5 && iy < 20) {
-        if (iy === 9 && ix > 5) return dk;
-        if ((ix - 5) % 4 === 0 && iy < 9) return dk;
-        return iy > 16 ? sh : bone;
+      if (y >= 25 && y <= 31 && Math.abs(x - cx) <= (y - 24) * 0.55 && !(Math.abs(x - cx) < 0.6 && y < 29)) return "#140c10";   // nose
+      if (Math.abs(x - cx - 7) < 0.7 && y > 2 && y < 9) return BONE[4];      // a crack in the dome
+      if (Math.abs(x - cx - 8 - (y - 8) * 0.5) < 0.6 && y >= 8 && y < 12) return BONE[4];
+      if (y >= 25 && y <= 29 && Math.abs(Math.abs(x - cx) - 15) < 2.2) return BONE[3];   // cheekbones
+      const n = hp(ix, iy, 91) > 0.92 ? 0.7 : 0;
+      return boneShade(1.4 + nx * 1.3 + ny * 1.6 + n);
+    }, "#1e1814", 48, 40);
+  }
+  // lower jaw (opens and closes), with its own row of teeth
+  function colossusJaw() {
+    const cx = 17;
+    return shape((x, y, ix, iy) => {
+      const half = 14 - Math.max(0, y - 4) * 1.1;
+      if (Math.abs(x - cx) > half || y > 12) return null;
+      if (y < 3 && Math.abs(x - cx) <= 9.5) return (ix - 8) % 3 === 2 ? null : "#f0e8d2";
+      if (y < 3) return null;
+      if (Math.abs(x - cx) < half - 3 && y < 6) return "#2a1c18";             // inside of the mouth
+      return boneShade(1.6 + (y - 6) / 4 + (x - cx) / 14);
+    }, "#1e1814", 34, 13);
+  }
+  // ribcage: spine, collarbones, sternum and six curved ribs; open = spread wide for the enraged phase
+  function colossusRibs(open) {
+    const W = open ? 60 : 48, cx = W / 2;
+    return shape((x, y, ix, iy) => {
+      if (Math.abs(x - cx) < 2.6) return (iy % 6 === 5) ? BONE[4] : boneShade(2 + (x - cx) / 3);     // spine
+      if (y < 5 && Math.abs(y - 3 - Math.abs(x - cx) * 0.06) < 1.3 && Math.abs(x - cx) < cx - 3) return boneShade(1 + (y - 2));  // collarbones
+      if (!open && Math.abs(x - cx) < 3.2 && y > 5 && y < 25) return boneShade(1 + (x - cx) / 4);    // sternum
+      for (let i = 0; i < 6; i++) {
+        const cy = 12 + i * 5.5, rx = (open ? 27 : 21) - i * 1.4, ry = open ? 4 : 6.5;
+        const ax = Math.abs(x - cx);
+        if (open && ax < 6) continue;
+        const d = (ax / rx) ** 2 + ((y - cy) / ry) ** 2;
+        if (y <= cy + 1.5 && Math.abs(d - 1) < 0.26 / (1 + i * 0.05)) return boneShade(1.2 + (y - cy + ry) / ry * 1.4 + (x - cx) / W);
       }
-      if (ix >= 1 && ix < 5 && iy >= 10 && iy < 16) return iy === 12 ? dk : bone;
       return null;
-    }, "#2a2420", 24, 22);
+    }, "#1e1814", W, 42);
+  }
+  function colossusVert() {
+    return shape((x, y) => {
+      if (Math.abs(x - 7) <= 4.5 && y >= 1 && y <= 7) return boneShade(1 + (y - 1) / 3 + (x - 7) / 6);
+      if (Math.abs(x - 7) <= 6.5 && y >= 3 && y <= 5) return BONE[3];
+      return null;
+    }, "#1e1814", 14, 9);
+  }
+  // a long limb bone, lying horizontally (drawn rotated and stretched between joints)
+  function colossusBone() {
+    return shape((x, y) => {
+      for (const [kx, ky] of [[4, 3], [4, 7], [36, 3], [36, 7]]) if (Math.hypot(x - kx, y - ky) < 3.2) return boneShade(1 + (y - 2) / 3);
+      if (x >= 4 && x <= 36 && y >= 3 && y <= 7) return boneShade(0.8 + (y - 3) * 0.6);
+      return null;
+    }, "#1e1814", 40, 10);
+  }
+  // open hand (palm toward you, fingers up, thumb on the left) and a clenched fist
+  function colossusHand() {
+    return shape((x, y, ix, iy) => {
+      const fingers = [[7, 3, 4], [12, 1, 4], [17, 1, 4], [22, 4, 4]];
+      for (const [fx, top, w] of fingers) {
+        if (x >= fx && x < fx + w && y >= top && y < 15) {
+          if (y < top + 2) return x < fx + 1.5 || x >= fx + w - 1.5 ? null : BONE[3];   // pointed claw tip
+          if (iy === top + 5 || iy === top + 9) return BONE[4];                          // knuckle joints
+          return boneShade(0.8 + (x - fx) / w * 1.6);
+        }
+      }
+      if (seg(x, y, 7, 19, 2.5, 10).d < 2.2) return boneShade(1 + (x - 2) / 6 + (seg(x, y, 7, 19, 2.5, 10).t > 0.5 ? 0.6 : 0));   // thumb
+      if (x >= 6 && x < 27 && y >= 13 && y < 27 && !(y > 24 && (x < 9 || x > 24))) {
+        if (y >= 23) return boneShade(2.6 + (iy % 2));                                    // wrist bones
+        return boneShade(1.2 + (x - 6) / 21 * 1.6 + (y - 13) / 14);
+      }
+      return null;
+    }, "#1e1814", 32, 30);
+  }
+  function colossusFist() {
+    return shape((x, y, ix, iy) => {
+      const inBox = x >= 3 && x < 28 && y >= 5 && y < 24 && !((x < 5 || x > 26) && (y < 7 || y > 22));
+      for (let k = 0; k < 4; k++) if (Math.hypot(x - (7 + k * 6), y - 6) < 3) return BONE[1 + (k % 2)];   // knuckles
+      if (seg(x, y, 4, 17, 15, 14).d < 2.2) return boneShade(1.2 + (y - 13) / 4);         // thumb across the front
+      if (!inBox) return null;
+      if (iy === 11 && ix > 4) return BONE[4];
+      if ((ix - 4) % 6 === 0 && iy < 11) return BONE[4];
+      return boneShade(1.3 + (x - 3) / 25 + (y - 5) / 10);
+    }, "#1e1814", 30, 26);
+  }
+  function boneShard() { return shape((x, y) => (seg(x, y, 1.5, 4, 6.5, 4).d < 1.05 ? (x < 3 ? "#fff8e8" : "#ece6d4") : null), "#2a2420", 8, 8); }
+  // a rolling ground shockwave (moving right; flipped when it rolls left)
+  function shockwave() {
+    return shape((x, y) => {
+      const e = ((x - 9) / 9) ** 2 + ((y - 13) / (12 - Math.max(0, x - 12) * 0.9)) ** 2;
+      if (y > 13 || e > 1) return null;
+      return e > 0.7 ? "#f4ead0" : (e > 0.4 ? "#c8b48a" : "#8a7458");
+    }, "#2a2014", 20, 14);
+  }
+  function fallingBone() {
+    return shape((x, y) => {
+      for (const [kx, ky] of [[3, 3], [7, 3], [3, 19], [7, 19]]) if (Math.hypot(x - kx, y - ky) < 2.6) return BONE[1];
+      if (x >= 3 && x <= 7 && y >= 3 && y <= 19) return x < 5 ? BONE[0] : BONE[2];
+      return null;
+    }, "#1e1814", 10, 22);
+  }
+  function boneMark() {
+    return shape((x, y, ix) => (y >= 3 && (Math.abs(x - 8) < 7 - (5 - y) * 1.5) && (ix + y) % 3 !== 0 ? (y > 4 ? "#a02a1a" : "#ff6a3a") : null), false, 16, 6);
   }
   // buckets: iron pail with a handle, optionally full of water or lava
   function bucketIcon(fill, shine) {
@@ -1564,8 +1649,6 @@
       return null;
     }, "#2a2e36");
   }
-  function boneShard() { return shape((x, y) => (seg(x, y, 1.5, 4, 6.5, 4).d < 1.05 ? (x < 3 ? "#fff8e8" : "#ece6d4") : null), "#2a2420", 8, 8); }
-
   const GIANTS = {
     greatblade:    { d: "#5a6270", m: "#b4bac4", l: "#eef1f6", tip: "#ffffff", fuller: "#3e4654", guard: "#3a2a1e", leaf: "#4a9a34", leafL: "#9ad860", gem: "#3a8ae8", grip: "#4a3424" },
     titanClaymore: { d: "#4a5878", m: "#9aa8c8", l: "#e8f0ff", tip: "#ffffff", fuller: "#34405e", guard: "#8a6a18", leaf: "#d8a830", leafL: "#fff1a6", gem: "#e03a3a", grip: "#3a2a4a" },
@@ -1750,7 +1833,10 @@
     mushroomGrass: ["MushroomGrass.png"], mushroomCap: ["MushroomCap.png"], mushroomStem: ["MushroomStem.png"],
     bookshelf: ["Bookshelf.png"], swordPedestal: ["SwordPedestal.png"], pedestal: ["Pedestal.png"], icicle: ["Icicle.png"],
     bucket: ["Bucket.png"], waterBucket: ["WaterBucket.png"], lavaBucket: ["LavaBucket.png"],
-    colossusSkull: ["ColossusSkull.png"], colossusHand: ["ColossusHand.png"], colossusFist: ["ColossusFist.png"], boneShard: ["BoneShard.png"]
+    colossusSkull: ["ColossusSkull.png"], colossusHand: ["ColossusHand.png"], colossusFist: ["ColossusFist.png"], boneShard: ["BoneShard.png"],
+    colossusJaw: ["ColossusJaw.png"], colossusRibs: ["ColossusRibs.png"], colossusRibsOpen: ["ColossusRibsOpen.png"],
+    colossusVert: ["ColossusVertebra.png"], colossusBone: ["ColossusBone.png"], shockwave: ["Shockwave.png"],
+    fallingBone: ["FallingBone.png"], boneMark: ["BoneMark.png"]
   };
   for (const [mat, label] of [["cactus", "Cactus"], ["copper", "Copper"], ["iron", "Iron"], ["silver", "Silver"], ["gold", "Gold"], ["mythril", "Mythril"], ["molten", "Molten"]]) {
     OVERRIDES[mat + "Helmet"] = [label + "Helmet.png"];
@@ -1825,7 +1911,8 @@
       // v1.9
       spikes, cobweb, crumbleBrick, glowMushroom, mushroomGrass, mushroomCap, mushroomStem, bookshelf, swordPedestal, pedestal, icicle,
       bucket: () => bucketIcon(null), waterBucket: () => bucketIcon("#2f6fd8", "#8ac4ff"), lavaBucket: () => bucketIcon("#ff6a1e", "#ffd04a"),
-      colossusSkull, colossusHand: () => colossusHand(false), colossusFist: () => colossusHand(true), boneShard
+      colossusSkull, colossusHand, colossusFist, boneShard, colossusJaw, colossusRibs: () => colossusRibs(false),
+      colossusRibsOpen: () => colossusRibs(true), colossusVert, colossusBone, shockwave, fallingBone, boneMark
     };
     for (const mat of ["cactus", "copper", "iron", "silver", "gold", "mythril", "molten"]) {
       gen[mat + "Helmet"] = () => helmet(PAL[mat]);
