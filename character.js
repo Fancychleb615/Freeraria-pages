@@ -81,8 +81,9 @@
   }
   // Walk cycle, 8 frames: [front leg x, front leg lift, back leg x, back leg lift, body bob]
   // contact -> down -> passing (body up) -> up -> contact on the other foot -> ...
-  const WALK = [[2, 0, -2, 0, 0], [1, 0, -1, 1, 0], [0, 0, 0, 2, -1], [-1, 0, 1, 1, 0],
-                [-2, 0, 2, 0, 0], [-1, 1, 1, 0, 0], [0, 2, 0, 0, -1], [1, 1, -1, 0, 0]];
+  // (small steps: each leg moves at most 1 px from under the body, so the legs never spread apart)
+  const WALK = [[1, 0, -1, 0, 0], [1, 0, 0, 1, 0], [0, 0, 0, 1, -1], [0, 0, 1, 1, 0],
+                [-1, 0, 1, 0, 0], [0, 1, 1, 0, 0], [0, 1, 0, 0, -1], [1, 1, 0, 0, 0]];
   // Pose for the drawer, in whole pixels. Arms: { m: "down" | "up" | "out", d: hand offset, y: lift }
   function pose(a) {
     const P = { bob: 0, fx: 0, fl: 0, bx: 0, bl: 0, armF: { m: "down", d: 0, y: 0 }, armB: { m: "down", d: 0, y: 0 } };
@@ -95,10 +96,10 @@
       P.armF.d = Math.max(-2, Math.min(2, -fr[0]));                              // arms swing opposite to the legs
       P.armB.d = Math.max(-2, Math.min(2, -fr[2]));
     } else if (st === "jump") {
-      P.fx = 2; P.fl = 3; P.bx = -1;
+      P.fx = 1; P.fl = 2; P.bx = 0;
       P.armF = { m: "up", d: 1, y: 0 }; P.armB = { m: "up", d: -1, y: 0 };
     } else if (st === "fall") {
-      P.fx = 1; P.fl = 1; P.bx = -1;
+      P.fx = 1; P.fl = 1; P.bx = 0;
       P.armF = { m: "out", d: 0, y: Math.sin(t * 14) > 0 ? -1 : 0 }; P.armB = { m: "out", d: 0, y: Math.sin(t * 14) > 0 ? 0 : -1 };
     } else if (st === "climb") {
       const up = Math.sin(a.walk) > 0;
