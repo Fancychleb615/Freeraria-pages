@@ -286,7 +286,15 @@
   const hasEffect = (e) => ACC.some((k) => equip[k] && ITEMS[equip[k].id].effect === e);
   const myAccs = () => ACC.map((k) => equip[k] && equip[k].id).filter(Boolean);
   function heldItem() { const s = inv[sel]; return s ? ITEMS[s.id] : null; }
-  function heldLight() { const it = heldItem(); return Math.max(it && it.light ? it.light : 0, hasEffect("miner") ? 0.75 : 0); }
+  // firelight: a held fire tool/weapon (or the Molten Pickaxe) and each Molten armor piece glow warm
+  function fireLight() {
+    const it = heldItem();
+    const held = it && (it.fire || it.mat === "molten") && it.kind !== "ammo" ? 0.95 : 0;
+    const pieces = armorMats().filter((m) => m === "molten").length;
+    const armor = pieces ? 0.45 + 0.15 * pieces : 0;
+    return held && armor ? Math.min(1.3, Math.max(held, armor) + 0.15) : Math.max(held, armor);
+  }
+  function heldLight() { const it = heldItem(); return Math.max(it && it.light ? it.light : 0, hasEffect("miner") ? 0.75 : 0, fireLight()); }
 
   function nearStations() {
     const out = {};
@@ -1293,6 +1301,10 @@
       p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
       if (p.life <= 0) particles.splice(i, 1);
     }
+    if (!player.dead && fireLight() > 0 && Math.random() < dt * 6) {
+      particles.push({ x: player.x + 6 + (Math.random() - 0.5) * 12, y: player.y + 6 + Math.random() * 18, vx: (Math.random() - 0.5) * 12,
+                       vy: -18 - Math.random() * 18, life: 0.6, color: Math.random() < 0.5 ? "#ffb04a" : "#ff6a1e", noGrav: true });
+    }
     for (const list of [flashes, toasts, lights]) for (let i = list.length - 1; i >= 0; i--) { list[i].t -= dt; if (list[i].t <= 0) list.splice(i, 1); }
 
     if (net && net.connected()) {
@@ -1303,7 +1315,7 @@
         net.sendState({
           x: Math.round(player.x * 10) / 10, y: Math.round(player.y * 10) / 10,
           vx: Math.round(player.vx), vy: Math.round(player.vy), f: player.facing,
-          h: h ? h.icon : "", lt: heldLight(), n: player.name, pvp: settings.pvp ? 1 : 0,
+          h: h ? h.icon : "", lt: heldLight(), fl: fireLight() > 0 ? 1 : 0, n: player.name, pvp: settings.pvp ? 1 : 0,
           ar: armorMats(), hp: Math.ceil(player.hp), dead: player.dead ? 1 : 0, ac: myAccs(), bn: player.burn > 0 ? 1 : 0,
           as: Math.max(0, Character.STATES.indexOf(player.anim ? player.anim.state : "idle")),
           hk: player.hook ? [Math.round(player.hook.x), Math.round(player.hook.y), player.hook.state === "latched" ? 1 : 0] : 0,
@@ -1383,6 +1395,35 @@
   function drawSwingItem(sw, x, y, w, armAngle, p01) {
     const img = images[sw.icon] || images.woodPick;
     const sx = x + w / 2, sy = y + 11;
+    const longImg = images[sw.icon + "Long"];
+    if (sw.kind === "sword" && longImg) {                // giant sword: long slender blade
+      const reach = 38 * (sw.size || 1), a0 = swingAngle(sw, 0), glow = (ITEMS[sw.icon] || {}).glow || "#f4f0d8";
+      // sweeping slash: a thin crescent that follows the blade tip
+      ctx.save();
+      const da = armAngle - a0, steps = 10;
+      for (let k = 0; k < steps; k++) {
+        const t0 = k / steps, t1 = (k + 1) / steps;
+        ctx.globalAlpha = 0.42 * (1 - p01 * 0.7) * (0.25 + 0.75 * t1);          // fades toward the start of the swing
+        ctx.beginPath();
+        ctx.fillStyle = glow;
+        const r0 = reach * (0.72 + 0.16 * t1);
+        ctx.arc(sx, sy, reach + 1, a0 + da * t0, a0 + da * t1, da < 0);
+        ctx.arc(sx, sy, r0, a0 + da * t1, a0 + da * t0, da > 0);
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.globalAlpha = 0.8 * (1 - p01 * 0.6);
+      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(sx, sy, reach, a0 + da * 0.55, armAngle, da < 0); ctx.stroke();
+      ctx.restore();
+      const sc = (reach - 6) / (56 - 0.5);                 // tip of the sprite lands exactly at the hit range
+      ctx.save();
+      ctx.translate(sx + Math.cos(armAngle) * 6, sy + Math.sin(armAngle) * 6);
+      if (sw.facing > 0) ctx.rotate(armAngle + Math.PI / 2);
+      else { ctx.scale(-1, 1); ctx.rotate(Math.PI - armAngle + Math.PI / 2); }
+      ctx.drawImage(longImg, -8.5 * sc, -56 * sc, longImg.width * sc, longImg.height * sc);
+      ctx.restore();
+      return;
+    }
     if (sw.kind === "sword") {
       const a0 = swingAngle(sw, 0), giant = (sw.size || 1) >= 1.8;
       ctx.save();
@@ -1544,6 +1585,7 @@
     if (mobs) for (const m of mobs.all()) { const L = Mobs.TYPES[m.type].light; if (L) sources.push({ x: (m.x + m.w / 2) / TS, y: (m.y + m.h / 2) / TS, s: L }); }
     lightRes = Lighting.compute(world, vx0, vy0, vx1, vy1, sources, 0.45 + 0.55 * daylight());
     Lighting.draw(ctx, lightRes, TS, world);
+    drawFireGlows();
     if (hasEffect("spelunker") && !player.dead) drawSpelunker(vx0, vy0, vx1, vy1);
     // warm volcanic colour grade over the Underworld
     if (vy1 >= world.hellTop - 6) {
@@ -1569,6 +1611,32 @@
     }
     drawOverlayText();
     if (mapui && mapui.isOpen()) { mapui.flush(); mapui.drawFull(ctx); }
+  }
+
+  // warm orange halo around players carrying firelight, strongest at night and underground
+  // (one radial gradient per glowing player, so it costs almost nothing)
+  function drawFireGlows() {
+    const list = [];
+    if (!player.dead && fireLight() > 0) list.push([player.x + 6, player.y + 14, heldLight()]);
+    for (const r of remotes.values()) if (!r.dead && r.fl) list.push([r.x + 6, r.y + 14, r.lt || 0.6]);
+    if (!list.length) return;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (const [x, y, s] of list) {
+      if (!isFinite(x) || !isFinite(y)) continue;
+      const tx = Math.floor(x / TS), ty = Math.floor(y / TS);
+      const under = ty > world.surface[Math.max(0, Math.min(world.W - 1, tx))] + 4;
+      const dark = under ? 1 : 1 - daylight();
+      if (dark < 0.05) continue;
+      const rad = TS * (3 + 3.5 * s) * (1 + 0.04 * Math.sin(time * 11 + x));     // a gentle flicker
+      const g = ctx.createRadialGradient(x, y, 2, x, y, rad);
+      g.addColorStop(0, "rgba(255,150,50," + (0.30 * dark).toFixed(3) + ")");
+      g.addColorStop(0.45, "rgba(255,110,30," + (0.12 * dark).toFixed(3) + ")");
+      g.addColorStop(1, "rgba(255,90,20,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    }
+    ctx.restore();
   }
 
   // Spelunker Charm: ores, crystals and chests within ~30 tiles shimmer through the dark
@@ -1802,7 +1870,7 @@
         if (!running) return;
         const r = remoteFor(actor);
         r.tx = d.x; r.ty = d.y; r.snapT = 0; r.vx = d.vx || 0; r.vy = d.vy || 0; r.facing = d.f || 1;
-        r.held = d.h || ""; r.lt = d.lt || 0; r.pvp = !!d.pvp; r.ar = Array.isArray(d.ar) ? d.ar : ["", "", ""];
+        r.held = d.h || ""; r.lt = d.lt || 0; r.fl = d.fl ? 1 : 0; r.pvp = !!d.pvp; r.ar = Array.isArray(d.ar) ? d.ar : ["", "", ""];
         r.hp = d.hp === undefined ? 100 : d.hp; r.dead = !!d.dead; r.ac = d.ac || []; r.bn = d.bn || 0;
         r.as = d.as | 0; r.hk = Array.isArray(d.hk) && d.hk.length === 3 ? d.hk : 0;
         if (d.tod !== undefined && actor === net.masterActor()) setClock(d.tod);

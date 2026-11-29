@@ -118,8 +118,8 @@ chest, and whoever opens it first gets the loot. The loot tables are:
   - Everyone sees dropped items, and players who join get them with the world.
   - Picking up goes through the room's host, so two players can never both get the same stack.
 - **Trash slot** (next to your equipment):
-  - Drop a stack on it, or **Shift-click** a stack, to throw it away.
-  - Putting something new in deletes what was there before.
+  - Drop a stack on it, or **Shift-click** a stack, to throw the **whole stack** away in one click.
+  - Putting something new in deletes what was there before for good (a message tells you).
   - Clicking the trash with an empty hand takes the last trashed item back, in case you made a mistake.
 - **Wooden Chest:** craft it at a workbench from 8 any Wood + 2 Iron Bars and place it like a block.
   - **Using it:** right-click to open its 20 slots above your inventory. **Shift-click** moves stacks between the
@@ -148,10 +148,10 @@ chest can add one rare extra for its type, plus one roll on its biome's special 
 
 | Item | What it does | Where |
 | --- | --- | --- |
-| **Greatblade** (giant sword) | 27 damage, slow (0.5 s) wide sweep that also hits a bit behind you, 2× knockback | surface/underground chests, Forest & Desert chests |
-| **Titan Claymore** (giant sword) | 44 damage, 0.55 s, 2.4× knockback | deep chests, pyramids |
-| **Doombringer** (giant sword) | 64 damage, 0.6 s, 2.8× knockback, fiery | Underworld Shadow Chests |
-| **Grappling Hook** | F fires it (range ~21 tiles). It checks every tile it passes, latches onto solid blocks, and reels you in with gravity off until you jump off (Space) or press F again. A miss comes back. Other players see the chain | most chests, especially Forest and Jungle |
+| **Greatblade** (giant sword) | long, slender blade: 27 damage, slow (0.5 s) sweeping slash with ~5.2 tiles of reach that also hits a bit behind you, 2× knockback | surface/underground chests, Forest & Desert chests |
+| **Titan Claymore** (giant sword) | 44 damage, 0.55 s, ~5.7 tiles of reach, 2.4× knockback | deep chests, pyramids |
+| **Doombringer** (giant sword) | 64 damage, 0.6 s, ~6.2 tiles of reach, 2.8× knockback, fiery (glows) | Underworld Shadow Chests |
+| **Grappling Hook** | F fires it (range ~21 tiles). It checks every tile it passes, latches onto solid blocks, and reels you in with gravity off until you jump off (Space) or press F again. A miss comes back. Other players see the chain | most chests, especially Forest and Jungle, or **craft it at an anvil: 3 Iron Bars + 20 Chain** |
 | **Spelunker Charm** (accessory) | ores, crystals and chests within ~30 tiles glow and sparkle through the dark | underground and deep chests, Snow and Jungle chests |
 | **Cloud Charm** (accessory) | mid-air double jump | Desert and Forest chests (and the anvil recipe) |
 
@@ -166,7 +166,15 @@ The animation state machine runs on delta time and your speed:
 - **climb:** for ropes and chains.
 - **hooked:** arms up while hanging from the grappling hook.
 - **Swings:** weapon and tool swings are drawn on top of any pose, so you can swing while walking, jumping or
-  falling. Giant swords get a bigger arc and lunge.
+  falling. Giant swords use a separate tall sprite (long thin blade, vine guard, gem hilt) scaled so the tip
+  reaches exactly as far as they hit, with a thin crescent slash that follows the tip.
+
+### Firelight
+
+Fire weapons and tools (Fiery Greatsword, Doombringer, Hell Bow, Flamarang, Molten Pickaxe) glow while you hold
+them, and each Molten armor piece adds light (the more pieces, the brighter; held + armor stack). You get a light
+radius in the lighting pass plus a warm orange halo that only shows at night or underground, and a few embers.
+Online, the light and whether it is firelight travel in `STATE`, so other players see your glow too.
 
 Characters are drawn in layers so colours and armor never clip: back hair → back arm → legs, leg armor and shoes →
 torso and chest armor → head and face → front hair or helmet → held item → front arm. Online, your animation state
@@ -300,7 +308,7 @@ below to `assets/` and push; it's picked up automatically.
 | **Biome mobs** | `Scorpion.png` (16×10), `Vulture.png` (18×12), `Antlion.png` (16×12), `SandBall.png` (8×8), `Mummy.png` (14×28), `ArcticFox.png` (16×10), `Penguin.png` (10×13), `IceSlime.png` (16×16), `Wolf.png` (20×13), `Frog.png` (10×8), `Parrot.png` (12×10), `JungleSlime.png` (16×16), `Hornet.png` (14×12), `StingerShot.png` (8×8, flying right) |
 | **Doors** | `DoorClosed.png` (16×32), `DoorOpen.png` (16×32: the open door seen edge-on at the right side; mirrored for the other side). Generated ones take their colour from your `Wood Door open.png`, which stays the Wooden Door item icon |
 | **Storage chest** | `StorageChest.png` (16×16) |
-| **Special loot** | `Greatblade.png`, `TitanClaymore.png`, `Doombringer.png`, `GrapplingHook.png` (item), `HookHead.png` (8×8 flying hook, pointing right), `SpelunkerCharm.png` |
+| **Special loot** | `Greatblade.png`, `TitanClaymore.png`, `Doombringer.png` (16×16 icons), `GreatbladeLong.png`, `TitanClaymoreLong.png`, `DoombringerLong.png` (17×64 swing sprites, tip up, grip at y=56), `GrapplingHook.png` (item), `HookHead.png` (8×8 flying hook, pointing right), `SpelunkerCharm.png` |
 | **Backgrounds** (optional, any size; sky-blue pixels become transparent) | `Background-desert.png`, `Background-snow.png`, `Background-jungle.png` (each biome's main layer, like `Background-plains.png`), `Background-hell.png` (the Underworld's far layer) |
 | Pickaxes | `CopperPicaxe.png`, `GoldPicaxe.png`, `SilverPicaxe.png`, `MythrilPicaxe.png`, `MoltenPicaxe.png` (iron = your `Picaxe.png`) |
 | Swords | `wood sword.png` (or `WoodSword.png`), `CopperSword.png`, `IronSword.png`, `SilverSword.png`, `GoldSword.png`, `MythrilBroadsword.png`, `FieryGreatsword.png` |
