@@ -2,9 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Freeraria – test build</title>
-  <link rel="stylesheet" href="./style.css?v=19">
+  <link rel="stylesheet" href="./style.css?v=21">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -114,6 +114,19 @@
     </div>
   </div>
 
+  <div id="mobileControls" class="hidden" aria-label="Touch controls">
+    <div id="mobileDpad" aria-label="Movement">
+      <button type="button" class="mobileControl" data-control="up" aria-label="Climb up">▲</button>
+      <button type="button" class="mobileControl" data-control="left" aria-label="Move left">◀</button>
+      <button type="button" class="mobileControl" data-control="down" aria-label="Move down">▼</button>
+      <button type="button" class="mobileControl" data-control="right" aria-label="Move right">▶</button>
+    </div>
+    <div id="mobileActions">
+      <button type="button" id="mobileInventory" aria-label="Toggle inventory and crafting">INV</button>
+      <button type="button" id="mobileJump" aria-label="Jump">JUMP</button>
+    </div>
+  </div>
+
   <!-- Photon Realtime JS SDK (official npm build, served by jsDelivr).
        That build is written for Node, so we give it a tiny module/require shim
        and then point it at the browser's own WebSocket. -->
@@ -133,27 +146,27 @@
   </script>
 
   <!-- bump ?v= on every update so browsers fetch the new files -->
-  <script src="./config.js?v=19"></script>
-  <script src="./accessories.js?v=19"></script>
-  <script src="./items.js?v=19"></script>
-  <script src="./crafting.js?v=19"></script>
-  <script src="./sprites.js?v=19"></script>
-  <script src="./assets.js?v=19"></script>
-  <script src="./structures.js?v=19"></script>
-  <script src="./biomes.js?v=19"></script>
-  <script src="./worldGen.js?v=19"></script>
-  <script src="./liquids.js?v=19"></script>
-  <script src="./lighting.js?v=19"></script>
-  <script src="./chunks.js?v=19"></script>
-  <script src="./backdrop.js?v=19"></script>
-  <script src="./mapUI.js?v=19"></script>
-  <script src="./character.js?v=19"></script>
-  <script src="./drops.js?v=19"></script>
-  <script src="./storage.js?v=19"></script>
-  <script src="./mobs.js?v=19"></script>
-  <script src="./network.js?v=19"></script>
-  <script src="./audio.js?v=19"></script>
-  <script src="./ui.js?v=19"></script>
-  <script src="./main.js?v=19"></script>
+  <script src="./config.js?v=21"></script>
+  <script src="./accessories.js?v=21"></script>
+  <script src="./items.js?v=21"></script>
+  <script src="./crafting.js?v=21"></script>
+  <script src="./sprites.js?v=21"></script>
+  <script src="./assets.js?v=21"></script>
+  <script src="./structures.js?v=21"></script>
+  <script src="./biomes.js?v=21"></script>
+  <script src="./worldGen.js?v=21"></script>
+  <script src="./liquids.js?v=21"></script>
+  <script src="./lighting.js?v=21"></script>
+  <script src="./chunks.js?v=21"></script>
+  <script src="./backdrop.js?v=21"></script>
+  <script src="./mapUI.js?v=21"></script>
+  <script src="./character.js?v=21"></script>
+  <script src="./drops.js?v=21"></script>
+  <script src="./storage.js?v=21"></script>
+  <script src="./mobs.js?v=21"></script>
+  <script src="./network.js?v=21"></script>
+  <script src="./audio.js?v=21"></script>
+  <script src="./ui.js?v=21"></script>
+  <script src="./main.js?v=21"></script>
 </body>
 </html>

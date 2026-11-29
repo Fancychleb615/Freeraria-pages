@@ -48,7 +48,7 @@
     const cur = G.inv[G.sel];
     $("heldName").textContent = cur ? Items.ITEMS[cur.id].name : "";
     [...$("hotbar").children].forEach((el, i) => {
-      el.onmousedown = (e) => { e.preventDefault(); if (invOpen) clickInv(i, e); else { G.select(i); } };
+      el.onpointerdown = (e) => { e.preventDefault(); if (invOpen) clickInv(i, e); else { G.select(i); } };
       hover(el, () => G.inv[i]);
     });
   }
@@ -59,7 +59,7 @@
     $("invGrid").innerHTML = h;
     [...$("invGrid").children].forEach((el, k) => {
       const i = k + 10;
-      el.onmousedown = (e) => { e.preventDefault(); clickInv(i, e); };
+      el.onpointerdown = (e) => { e.preventDefault(); clickInv(i, e); };
       hover(el, () => G.inv[i]);
     });
 
@@ -70,13 +70,13 @@
     $("equip").innerHTML = e;
     [...$("equip").querySelectorAll(".slot")].forEach((el, k) => {
       if (k >= EQUIP_SLOTS.length) {                      // the trash slot
-        el.onmousedown = (ev) => { ev.preventDefault(); clickTrash(); };
+        el.onpointerdown = (ev) => { ev.preventDefault(); clickTrash(); };
         el.title = "Trash: drop an item here to delete it. Click with an empty hand to take back the last one.";
         hover(el, () => G.trash);
         return;
       }
       const slot = EQUIP_SLOTS[k][0];
-      el.onmousedown = (ev) => { ev.preventDefault(); clickEquip(slot); };
+      el.onpointerdown = (ev) => { ev.preventDefault(); clickEquip(slot); };
       hover(el, () => G.equip[slot]);
     });
     renderBox();
@@ -105,7 +105,7 @@
     [...$("recipes").children].forEach((el) => {
       if (!el.dataset.i) return;
       const r = G.recipeList()[+el.dataset.i];
-      el.onmousedown = (e) => {
+      el.onpointerdown = (e) => {
         e.preventDefault();
         const times = e.shiftKey ? 5 : 1;
         for (let k = 0; k < times; k++) if (!G.craft(r.recipe)) break;
@@ -122,7 +122,7 @@
     for (let k = 0; k < box.slots.length; k++) h += slotHTML(box.slots[k]);
     $("chestGrid").innerHTML = h;
     [...$("chestGrid").children].forEach((el, k) => {
-      el.onmousedown = (e) => { e.preventDefault(); clickBox(k, e); };
+      el.onpointerdown = (e) => { e.preventDefault(); clickBox(k, e); };
       hover(el, () => box && box.slots[k]);
     });
   }
