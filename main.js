@@ -47,6 +47,7 @@
   let profile = Character.load();                        // your saved look (+ name)
   if (!profile.name) profile.name = (localStorage.getItem("freeraria-name") || "").slice(0, 14);
   const remotes = new Map();
+  let spectatorActor = 0;
   let pendingWorldImport = null, pendingPlayerImport = null, hostImportedWorld = false;
   const projectiles = [], particles = [], flashes = [], toasts = [], lights = [];
   let fps = 0, fpsAcc = 0, fpsFrames = 0;
@@ -795,6 +796,7 @@
   }
   function die(by) {
     player.dead = true; player.hp = 0; player.respawn = 5; player.swing = null; player.burn = 0; player.hook = null;
+    syncSpectatorPanel(true);
     for (let i = 0; i < 20; i++) particles.push({ x: player.x + 6, y: player.y + 14, vx: (Math.random() - 0.5) * 220, vy: -Math.random() * 220, life: 1, color: "#c2232f" });
     const msg = by ? player.name + " was slain by " + by : player.name + " was blown up";
     toast(msg);
@@ -1477,7 +1479,11 @@
     time += dt;
     if (player.dead) {
       player.respawn -= dt;
-      if (player.respawn <= 0) { player.dead = false; player.hp = player.maxHp; spawnPlayer(); toast("You respawned"); }
+      if (player.respawn <= 0) {
+        player.dead = false; player.hp = player.maxHp; spectatorActor = 0;
+        syncSpectatorPanel(false);
+        spawnPlayer(); toast("You respawned");
+      }
     } else {
       updateHook(dt);
       movePlayer(dt);
@@ -1608,7 +1614,16 @@
 
     // camera
     const z = settings.zoom, vw = canvas.width / z, vh = canvas.height / z;
-    const tcx = player.x + player.w / 2 - vw / 2, tcy = player.y + player.h / 2 - vh / 2;
+    const followed = player.dead ? remotes.get(spectatorActor) : null;
+    const target = followed && !followed.dead ? followed : player;
+    if (player.dead && (!followed || followed.dead)) {
+      const available = livingSpectators();
+      if (available.length) {
+        spectatorActor = available[0][0];
+        syncSpectatorPanel(true);
+      }
+    }
+    const tcx = target.x + target.w / 2 - vw / 2, tcy = target.y + target.h / 2 - vh / 2;
     cam.x += (tcx - cam.x) * Math.min(1, dt * 10);
     cam.y += (tcy - cam.y) * Math.min(1, dt * 10);
     const maxX = world.W * TS - vw, maxY = world.H * TS - vh;
@@ -2503,6 +2518,29 @@
   }
 
   function setStatus(t) { ui.status.textContent = t; }
+  function livingSpectators() { return [...remotes.entries()].filter(([, r]) => !r.dead).sort(([a], [b]) => a - b); }
+  function syncSpectatorPanel(show) {
+    const panel = document.getElementById("spectatorPanel");
+    if (!panel) return;
+    panel.classList.toggle("hidden", !show);
+    if (!show) return;
+    const players = livingSpectators();
+    const current = players.find(([, r]) => r === remotes.get(spectatorActor));
+    if (!current && players.length) spectatorActor = players[0][0];
+    const target = remotes.get(spectatorActor);
+    document.getElementById("spectatorName").textContent = target && !target.dead
+      ? "Spectating " + target.name
+      : "No living players to spectate";
+    document.getElementById("spectatorPrevious").disabled = players.length < 2;
+    document.getElementById("spectatorNext").disabled = players.length < 2;
+  }
+  function cycleSpectator(direction) {
+    const players = livingSpectators();
+    if (!players.length) { spectatorActor = 0; syncSpectatorPanel(player.dead); return; }
+    const index = players.findIndex(([actor]) => actor === spectatorActor);
+    spectatorActor = players[(index + direction + players.length) % players.length][0];
+    syncSpectatorPanel(player.dead);
+  }
   function setButtons(on) {
     const online = on && Net.available() && Net.isConfigured();
     ui.create.disabled = !online; ui.join.disabled = !online; ui.solo.disabled = !on;
@@ -2732,6 +2770,8 @@
     hostImportedWorld = true;
     connect("create");
   });
+  document.getElementById("spectatorPrevious").addEventListener("click", () => cycleSpectator(-1));
+  document.getElementById("spectatorNext").addEventListener("click", () => cycleSpectator(1));
 
   // ---------------------------------------------------------------- boot
   window.addEventListener("resize", resize);
