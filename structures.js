@@ -422,6 +422,11 @@
     }
     // side openings so caves and tunnels can reach it
     tunnel(api, cx - rx - 1, cy + ry - 3, -1, 5, G.wall); tunnel(api, cx + rx + 1, cy + ry - 3, 1, 5, G.wall);
+    if ((theme === "jungle" || theme === "mushroom" || theme === "ice") && rng() < 0.6) {   // a still pool of water
+      const px = cx + Math.round((rng() - 0.5) * rx * 0.6), pw = 3 + Math.floor(rng() * 3), py = cy + ry - 3;
+      for (let x = px - 1; x <= px + pw; x++) for (let y = py; y <= py + 2; y++) api.set(x, y, G.line);
+      for (let x = px; x < px + pw; x++) { api.set(x, py, T.AIR); api.set(x, py + 1, T.AIR); api.setLiquid(x, py + 1, 24); api.setLiquid(x, py, 20); }
+    }
     if (theme === "hell") {                       // a small lava pool in an obsidian basin, hellstone in the walls
       const px = cx + Math.round((rng() - 0.5) * rx * 0.6), pw = 3 + Math.floor(rng() * 2), py = cy + ry - 3;
       for (let x = px - 1; x <= px + pw; x++) for (let y = py; y <= py + 2; y++) api.set(x, y, T.OBSIDIAN);
@@ -496,15 +501,17 @@
     spawners.push([cx - Math.floor(rx / 2), fy]);
   }
 
-  // Mud-flooded ruin: a collapsed brick hall half drowned in mud; the treasure chest sits at the bottom,
-  // so you dig down through the mud to reach it. Vines hang from the broken ceiling.
+  // Flooded ruin: a collapsed brick hall half full of water; the treasure chests sit on the bottom, so
+  // you swim down for them (mind your breath). A little silt lies in the corners, vines hang from the ceiling.
   function buildFloodedRuin(api, rng, x0, fy, chests) {
     const w = 15, h = 10, mudTop = fy - 4;
     for (let y = fy - h; y <= fy + 1; y++) for (let x = x0; x <= x0 + w; x++) {
       const shell = x === x0 || x === x0 + w || y === fy - h || y === fy + 1;
       const broken = shell && y === fy - h && rng() < 0.3;
-      api.set(x, y, shell ? (broken ? T.MUD : T.STONE_BRICK) : (y > mudTop ? T.MUD : T.AIR));
+      const silt = !shell && y === fy && (x <= x0 + 1 || x >= x0 + w - 1);
+      api.set(x, y, shell ? (broken ? T.MUD : T.STONE_BRICK) : (silt ? T.MUD : T.AIR));
       api.setWall(x, y, y > mudTop ? WL.MUD : WL.BRICK);
+      if (!shell && !silt && y > mudTop) api.setLiquid(x, y, 16 + 8);           // water (16 + level 8)
     }
     for (const [sx, dir] of [[x0, -1], [x0 + w, 1]]) { for (let y = mudTop - 2; y <= mudTop; y++) api.set(sx, y, T.AIR); tunnel(api, sx + dir, mudTop, dir, 4); }
     for (let x = x0 + 1; x < x0 + w; x += 4) for (let y = fy - h + 1; y <= mudTop; y++) if (rng() < 0.5 || y === fy - h + 1) api.set(x, y, T.AIR);

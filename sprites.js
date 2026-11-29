@@ -1551,6 +1551,19 @@
       return null;
     }, "#2a2420", 24, 22);
   }
+  // buckets: iron pail with a handle, optionally full of water or lava
+  function bucketIcon(fill, shine) {
+    return shape((x, y) => {
+      if (y >= 6 && y <= 14 && Math.abs(x - 8) <= 5 - (y - 6) * 0.22) {
+        if (fill && y < 8.5) return y < 7 ? shine : fill;
+        if (y === 6.5 || y === 13.5) return "#5a606b";
+        return x < 7 ? "#d8dce4" : (x > 10 ? "#7a808b" : "#a8aeb8");
+      }
+      const r = Math.hypot(x - 8, (y - 6.5) * 1.15);
+      if (y < 6.5 && r > 4.6 && r < 5.6) return "#5a606b";
+      return null;
+    }, "#2a2e36");
+  }
   function boneShard() { return shape((x, y) => (seg(x, y, 1.5, 4, 6.5, 4).d < 1.05 ? (x < 3 ? "#fff8e8" : "#ece6d4") : null), "#2a2420", 8, 8); }
 
   const GIANTS = {
@@ -1736,6 +1749,7 @@
     spikes: ["Spikes.png"], cobweb: ["Cobweb.png"], crumbleBrick: ["CrackedBrick.png"], glowMushroom: ["GlowingMushroom.png"],
     mushroomGrass: ["MushroomGrass.png"], mushroomCap: ["MushroomCap.png"], mushroomStem: ["MushroomStem.png"],
     bookshelf: ["Bookshelf.png"], swordPedestal: ["SwordPedestal.png"], pedestal: ["Pedestal.png"], icicle: ["Icicle.png"],
+    bucket: ["Bucket.png"], waterBucket: ["WaterBucket.png"], lavaBucket: ["LavaBucket.png"],
     colossusSkull: ["ColossusSkull.png"], colossusHand: ["ColossusHand.png"], colossusFist: ["ColossusFist.png"], boneShard: ["BoneShard.png"]
   };
   for (const [mat, label] of [["cactus", "Cactus"], ["copper", "Copper"], ["iron", "Iron"], ["silver", "Silver"], ["gold", "Gold"], ["mythril", "Mythril"], ["molten", "Molten"]]) {
@@ -1810,6 +1824,7 @@
       grapplingHook, hookHead, spelunkerCharm, storageChest,
       // v1.9
       spikes, cobweb, crumbleBrick, glowMushroom, mushroomGrass, mushroomCap, mushroomStem, bookshelf, swordPedestal, pedestal, icicle,
+      bucket: () => bucketIcon(null), waterBucket: () => bucketIcon("#2f6fd8", "#8ac4ff"), lavaBucket: () => bucketIcon("#ff6a1e", "#ffd04a"),
       colossusSkull, colossusHand: () => colossusHand(false), colossusFist: () => colossusHand(true), boneShard
     };
     for (const mat of ["cactus", "copper", "iron", "silver", "gold", "mythril", "molten"]) {

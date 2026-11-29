@@ -47,7 +47,7 @@
           if (sun && !opaque[t] && !walls[k]) L[i] = sunLevel;
           if (emit[t] > L[i]) L[i] = emit[t];
           const hell = y >= hellTop || (hellCeil && y >= hellCeil[x] - 1);
-          if (liquid && liquid[k]) { const e = (hell ? 0.9 : 0.55) + liquid[k] * 0.05; if (e > L[i]) L[i] = e; }
+          if (liquid && liquid[k] && liquid[k] < 16) { const e = (hell ? 0.9 : 0.55) + liquid[k] * 0.05; if (e > L[i]) L[i] = e; }   // lava glows, water doesn't
           if (hell) {
             if (emit[t] && emit[t] * 1.5 > L[i]) L[i] = Math.min(1.2, emit[t] * 1.5);   // hellstone, braziers glow brighter
             const amb = opaque[t] ? HELL_ROCK : HELL_AMBIENT;

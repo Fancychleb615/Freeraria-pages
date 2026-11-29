@@ -22,6 +22,9 @@
 //  19 DROP_TAKE  the Master Client's answer to everyone { id, a: who got it (0 = expired), i, n }
 //  20 SHRINE_PULL "I'm pulling the sword out of this stone" { x, y }, sent to the Master Client only
 //  21 SHRINE_GIVE the Master Client's answer to everyone { a: who got it, i: item, x, y }
+//  22 LIQUID_EDIT a bucket scooped or poured liquid { x, y, v: raw cell value }, sent to the Master Client
+//                 (who runs the liquid simulation and broadcasts the result as LIQUID)
+//   (liquid values: 0 empty, 1-8 lava, 17-24 water: 16 + level)
 //                 (the pedestal change travels as a TILES edit; the Bone Colossus as mobs)
 //   (WORLD also carries ct: storage chest contents and dr: dropped items)
 //   (STATE also carries as: animation state index and hk: [hookX, hookY, latched] or 0;
@@ -32,7 +35,7 @@
 (function () {
   const EV = { STATE: 1, TILES: 2, WORLD: 3, SWING: 4, DAMAGE: 5, REQ_WORLD: 6, PROJ: 7, MSG: 8, MOBS: 9, MOB_HIT: 10, MOB_DIE: 11, TIME: 12, LIQUID: 13, LOOK: 14,
                CHEST: 15, CHEST_LOCK: 16, DROP: 17, DROP_REQ: 18, DROP_TAKE: 19,
-               SHRINE_PULL: 20, SHRINE_GIVE: 21 };
+               SHRINE_PULL: 20, SHRINE_GIVE: 21, LIQUID_EDIT: 22 };
 
   function isConfigured() {
     const id = window.PHOTON_CONFIG && window.PHOTON_CONFIG.APP_ID;
@@ -93,6 +96,7 @@
       sendDropTake(t) { net.send(EV.DROP_TAKE, t); },
       sendShrinePull(p) { net.send(EV.SHRINE_PULL, p, lbc.myRoomMasterActorNr()); },
       sendShrineGive(g) { net.send(EV.SHRINE_GIVE, g); },
+      sendLiquidEdit(e) { net.send(EV.LIQUID_EDIT, e, lbc.myRoomMasterActorNr()); },
       leave() { try { lbc.disconnect(); } catch (e) { /* ignore */ } }
     };
 
@@ -176,6 +180,7 @@
         case EV.DROP_TAKE: handlers.onDropTake(content, actorNr); break;
         case EV.SHRINE_PULL: handlers.onShrinePull(content, actorNr); break;
         case EV.SHRINE_GIVE: handlers.onShrineGive(content, actorNr); break;
+        case EV.LIQUID_EDIT: handlers.onLiquidEdit(content, actorNr); break;
         case EV.REQ_WORLD:
           if (net.isMaster()) net.send(EV.WORLD, handlers.getWorldForSync(), actorNr);
           break;
