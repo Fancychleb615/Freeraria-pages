@@ -15,13 +15,20 @@
 //  12 TIME       clock { tod: days + time of day } (Settings > skip to day/night)
 //  14 LOOK       a player's appearance { lk: [skin, eyes, hair, hairStyle, shirt, pants, shoes] },
 //                sent when joining, when someone else joins and when it changes
+//  15 CHEST      one storage-chest slot changed { i: tile index, s: slot, v: [itemId, count] | 0 }
+//  16 CHEST_LOCK a player opened (o: 1) or closed (o: 0) a storage chest { i }
+//  17 DROP       an item was dropped into the world { d: [id, itemId, count, x, y, vx, vy, owner] }
+//  18 DROP_REQ   "I'd like to pick this up" { id }, sent to the Master Client only
+//  19 DROP_TAKE  the Master Client's answer to everyone { id, a: who got it (0 = expired), i, n }
+//   (WORLD also carries ct: storage chest contents and dr: dropped items)
 //   (STATE also carries as: animation state index and hk: [hookX, hookY, latched] or 0;
 //    door open/close travels as ordinary TILES edits)
 //  13 LIQUID     Master Client -> all: lava levels that changed { c: [[tileIndex, level 0-8], ...] }
 //   (WORLD also carries lmods: [[tileIndex, level]] so joiners see lava that has flowed,
 //    W/H: the world size, and ex: the explored-map bits so joiners share the host's map)
 (function () {
-  const EV = { STATE: 1, TILES: 2, WORLD: 3, SWING: 4, DAMAGE: 5, REQ_WORLD: 6, PROJ: 7, MSG: 8, MOBS: 9, MOB_HIT: 10, MOB_DIE: 11, TIME: 12, LIQUID: 13, LOOK: 14 };
+  const EV = { STATE: 1, TILES: 2, WORLD: 3, SWING: 4, DAMAGE: 5, REQ_WORLD: 6, PROJ: 7, MSG: 8, MOBS: 9, MOB_HIT: 10, MOB_DIE: 11, TIME: 12, LIQUID: 13, LOOK: 14,
+               CHEST: 15, CHEST_LOCK: 16, DROP: 17, DROP_REQ: 18, DROP_TAKE: 19 };
 
   function isConfigured() {
     const id = window.PHOTON_CONFIG && window.PHOTON_CONFIG.APP_ID;
@@ -75,6 +82,11 @@
       sendTime(tod) { net.send(EV.TIME, { tod }); },
       sendLiquid(list) { if (list.length) net.send(EV.LIQUID, { c: list }); },
       sendLook(lk) { net.send(EV.LOOK, { lk }); },
+      sendChest(c) { net.send(EV.CHEST, c); },
+      sendChestLock(c) { net.send(EV.CHEST_LOCK, c); },
+      sendDrop(d) { net.send(EV.DROP, { d }); },
+      sendDropReq(id) { net.send(EV.DROP_REQ, { id }, lbc.myRoomMasterActorNr()); },
+      sendDropTake(t) { net.send(EV.DROP_TAKE, t); },
       leave() { try { lbc.disconnect(); } catch (e) { /* ignore */ } }
     };
 
@@ -151,6 +163,11 @@
         case EV.TIME: handlers.onTime(content.tod, actorNr); break;
         case EV.LIQUID: handlers.onLiquid(content.c || [], actorNr); break;
         case EV.LOOK: if (handlers.onLook) handlers.onLook(actorNr, content.lk); break;
+        case EV.CHEST: handlers.onChest(content, actorNr); break;
+        case EV.CHEST_LOCK: handlers.onChestLock(content, actorNr); break;
+        case EV.DROP: handlers.onDrop(content.d, actorNr); break;
+        case EV.DROP_REQ: handlers.onDropReq(content.id, actorNr); break;
+        case EV.DROP_TAKE: handlers.onDropTake(content, actorNr); break;
         case EV.REQ_WORLD:
           if (net.isMaster()) net.send(EV.WORLD, handlers.getWorldForSync(), actorNr);
           break;

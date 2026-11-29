@@ -33,6 +33,7 @@
     R("manaPotion", 1, [["crystalShard", 1], ["gel", 2]], "workbench"),
     R("glowstick", 4, [["mushroom", 1], ["torch", 1]], "workbench"),
     R("furnace", 1, [["stone", 20], ["wood", 4], ["torch", 3]], "workbench"),
+    R("storageChest", 1, [["wood", 8], ["ironBar", 2]], "workbench"),
     // biome blocks and walls
     R("borealPlank", 2, [["borealWood", 1]], "workbench"),
     R("mahoganyPlank", 2, [["mahoganyWood", 1]], "workbench"),

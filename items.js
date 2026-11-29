@@ -16,7 +16,8 @@
     TALL_GRASS: 48, FLOWER: 49, PEBBLE: 50, LOG: 51, LOG_R: 52, DRY_SHRUB: 53, SNOW_SHRUB: 54,
     JUNGLE_PLANT: 55, VINE: 56, BOREAL_PLANK: 57, MAHOGANY_PLANK: 58, CACTUS_BLOCK: 59, SANDSTONE_BRICK: 60,
     // doors are 1x2: a bottom tile that holds the state (closed / open left / open right) + 1 part above it
-    DOOR_OL: 61, DOOR_OR: 62, DOOR_PART_O: 63
+    DOOR_OL: 61, DOOR_OR: 62, DOOR_PART_O: 63,
+    STORAGE_CHEST: 64
   };
 
   // solid: blocks movement · opaque: blocks light and hides the wall behind it
@@ -91,7 +92,9 @@
     [T.SANDSTONE_BRICK]:{ name: "Sandstone Brick", solid: 1, opaque: 1, hard: 4, drop: "sandstoneBrick", tex: "sandstoneBrick", color: "#c8a060" },
     [T.DOOR_OL]:     { name: "Door (open)",                       hard: 2,   drop: "door",                          color: "#a8743f", door: "base", ground: 1, open: -1 },
     [T.DOOR_OR]:     { name: "Door (open)",                       hard: 2,   drop: "door",                          color: "#a8743f", door: "base", ground: 1, open: 1 },
-    [T.DOOR_PART_O]: { name: "Door (open)",                       hard: 2,   drop: null,                            color: "#a8743f", door: "part" }
+    [T.DOOR_PART_O]: { name: "Door (open)",                       hard: 2,   drop: null,                            color: "#a8743f", door: "part" },
+    // craftable storage chest (right-click to open; contents live in storage.js)
+    [T.STORAGE_CHEST]:{ name: "Wooden Chest",                     hard: 2,   drop: "storageChest", tex: "storageChest", color: "#8a6a3a", ground: 1, storage: 1 }
   };
   // tree tops: oak keeps its old id (LEAVES), the others have their own
   TILES[T.LEAVES].crown = "oak";
@@ -187,6 +190,7 @@
     anvil:      { name: "Anvil",        icon: "anvil",      kind: "tile", tile: T.ANVIL },
     hellforge:  { name: "Hellforge",    icon: "hellforge",  kind: "tile", tile: T.HELLFORGE },
     door:       { name: "Wooden Door",  icon: "door",       kind: "tile", tile: T.DOOR },
+    storageChest:{ name: "Wooden Chest", icon: "storageChest", kind: "tile", tile: T.STORAGE_CHEST },
     copperOre:  { name: "Copper Ore",   icon: "copperOre",  kind: "tile", tile: T.COPPER_ORE },
     ironOre:    { name: "Iron Ore",     icon: "ironOre",    kind: "tile", tile: T.IRON_ORE },
     silverOre:  { name: "Silver Ore",   icon: "silverOre",  kind: "tile", tile: T.SILVER_ORE },
@@ -294,7 +298,7 @@
     if (k === "ammo") lines.push(it.dmg + " damage arrow · fire it with a bow");
     if (k === "staff") lines.push(it.dmg + " magic damage · " + it.mana + " mana per cast");
     if (k === "boomerang") lines.push(it.dmg + " damage · thrown, comes back to you");
-    if (k === "tile") lines.push(it.tile === T.CHAIN ? "Hangs from blocks or walls · climb with W/S" : it.tile === T.DOOR ? "Door, 2 tall · opens by itself when you walk up to it" : "Placeable block");
+    if (k === "tile") lines.push(it.tile === T.CHAIN ? "Hangs from blocks or walls · climb with W/S" : it.tile === T.DOOR ? "Door, 2 tall · opens by itself when you walk up to it" : it.tile === T.STORAGE_CHEST ? "Storage for 20 stacks · right-click to open · shared with your room" : "Placeable block");
     if (k === "wall") lines.push("Placeable background wall");
     if (k === "material") lines.push("Crafting material");
     if (it.tile === T.ICE) lines.push("Slippery!");

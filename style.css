@@ -155,7 +155,8 @@ button.solo { grid-column: 1 / -1; background: #4f9a33; border-bottom-color: #2f
   overflow: hidden;
 }
 #invPanel h3, #settingsPanel h3 { margin: 6px 0; font-size: 14px; color: #ffd85a; }
-.invLeft { flex: 0 0 auto; }
+.invLeft { flex: 0 0 486px; width: 486px; overflow-y: auto; padding-right: 4px; }
+.invLeft h3 .muted { font-size: 11px; }
 #invGrid { display: grid; grid-template-columns: repeat(10, 44px); gap: 4px; }
 #equip { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
 #equip .eq { display: flex; flex-direction: column; align-items: center; font-size: 10px; color: #9aa6c8; }
@@ -234,3 +235,10 @@ input[type=checkbox] { display: inline; width: auto; margin: 0 4px 0 0; }
 .charRow .sw.on { border-color: #fff; }
 .charRow input[type=color] { width: 26px; height: 20px; padding: 0; border: 1px solid #4a5a9a; background: none; cursor: pointer; }
 #charPanel .row { display: flex; gap: 6px; margin-top: 10px; }
+
+/* storage chest window + trash slot */
+#chestBox { margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid #2a335a; }
+#chestBox h3 button { font-size: 11px; padding: 2px 6px; margin-left: 6px; }
+#chestGrid { display: grid; grid-template-columns: repeat(10, 44px); gap: 4px; }
+.eq.trash span { color: #ff9a8a; }
+.slot.trashslot { background: rgba(80, 20, 20, 0.55); border-color: #7a3030; }

@@ -1,4 +1,8 @@
-// DOM user interface: hotbar, inventory, equipment, crafting, settings, room code, HP.
+// DOM user interface: hotbar, inventory, equipment, trash slot, storage chest window, crafting,
+// settings, room code, HP.
+// Mouse: click picks up / puts down / swaps stacks. Shift-click moves a stack straight into the open
+// chest (or out of it), or into the trash when no chest is open. Click outside the panels while
+// carrying something (or press Q) to throw it into the world.
 // The game passes in a `G` object with its inventory state and callbacks.
 (function () {
   const $ = (id) => document.getElementById(id);
@@ -8,6 +12,7 @@
   let held = null;          // item stack picked up with the mouse { id, n }
   let heldFrom = null;      // where it came from, to put it back
   let invOpen = false, setOpen = false;
+  let box = null;           // open storage chest: { slots: Array, opts: { title, onSlot(k), onClose() } }
   const iconCache = {};
 
   function icon(key) {
@@ -43,7 +48,7 @@
     const cur = G.inv[G.sel];
     $("heldName").textContent = cur ? Items.ITEMS[cur.id].name : "";
     [...$("hotbar").children].forEach((el, i) => {
-      el.onmousedown = (e) => { e.preventDefault(); if (invOpen) clickInv(i); else { G.select(i); } };
+      el.onmousedown = (e) => { e.preventDefault(); if (invOpen) clickInv(i, e); else { G.select(i); } };
       hover(el, () => G.inv[i]);
     });
   }
@@ -54,19 +59,27 @@
     $("invGrid").innerHTML = h;
     [...$("invGrid").children].forEach((el, k) => {
       const i = k + 10;
-      el.onmousedown = (e) => { e.preventDefault(); clickInv(i); };
+      el.onmousedown = (e) => { e.preventDefault(); clickInv(i, e); };
       hover(el, () => G.inv[i]);
     });
 
     let e = "";
     for (const [slot, label] of EQUIP_SLOTS) e += '<div class="eq"><span>' + label + "</span>" + slotHTML(G.equip[slot], " eqslot") + "</div>";
+    e += '<div class="eq trash"><span>Trash</span>' + slotHTML(G.trash, " trashslot") + "</div>";
     e += '<div class="def">Defense: ' + G.defense() + "</div>";
     $("equip").innerHTML = e;
     [...$("equip").querySelectorAll(".slot")].forEach((el, k) => {
+      if (k >= EQUIP_SLOTS.length) {                      // the trash slot
+        el.onmousedown = (ev) => { ev.preventDefault(); clickTrash(); };
+        el.title = "Trash: drop an item here to delete it. Click with an empty hand to take back the last one.";
+        hover(el, () => G.trash);
+        return;
+      }
       const slot = EQUIP_SLOTS[k][0];
       el.onmousedown = (ev) => { ev.preventDefault(); clickEquip(slot); };
       hover(el, () => G.equip[slot]);
     });
+    renderBox();
     renderCrafting();
   }
 
@@ -101,6 +114,19 @@
     });
   }
 
+  function renderBox() {
+    $("chestBox").classList.toggle("hidden", !box);
+    if (!box) return;
+    $("chestTitle").textContent = box.opts.title || "Chest";
+    let h = "";
+    for (let k = 0; k < box.slots.length; k++) h += slotHTML(box.slots[k]);
+    $("chestGrid").innerHTML = h;
+    [...$("chestGrid").children].forEach((el, k) => {
+      el.onmousedown = (e) => { e.preventDefault(); clickBox(k, e); };
+      hover(el, () => box && box.slots[k]);
+    });
+  }
+
   function renderHeld() {
     const el = $("cursorItem");
     if (held) { el.src = icon(Items.ITEMS[held.id].icon); el.style.display = "block"; }
@@ -126,8 +152,35 @@
   }
 
   // ---------- inventory clicks ----------
-  function clickInv(i) {
+  // put as much of a stack as fits into an array of slots (same items first, then empty slots)
+  function stackInto(slots, st, from, to) {
+    const max = Items.ITEMS[st.id].max;
+    for (let k = from; k < to && st.n > 0; k++) {
+      const s2 = slots[k];
+      if (s2 && s2.id === st.id && s2.n < max) { const m = Math.min(st.n, max - s2.n); s2.n += m; st.n -= m; }
+    }
+    for (let k = from; k < to && st.n > 0; k++) if (!slots[k]) { const m = Math.min(st.n, max); slots[k] = { id: st.id, n: m }; st.n -= m; }
+    return st.n;                                   // what didn't fit
+  }
+  // tell the room about every chest slot that changed
+  function boxChanged(before) {
+    box.slots.forEach((st, k) => { const b = before[k]; if ((st ? st.id + ":" + st.n : "") !== b) box.opts.onSlot(k); });
+  }
+  const boxSnapshot = () => box.slots.map((st) => (st ? st.id + ":" + st.n : ""));
+
+  function clickInv(i, e) {
     const slot = G.inv[i];
+    if (!held && slot && e && e.shiftKey) {
+      if (box) {                                   // quick deposit into the open chest
+        const before = boxSnapshot();
+        const st = { id: slot.id, n: slot.n };
+        const left = stackInto(box.slots, st, 0, box.slots.length);
+        G.inv[i] = left > 0 ? { id: slot.id, n: left } : null;
+        boxChanged(before);
+      } else { G.trash = slot; G.inv[i] = null; G.toast("Trashed " + slot.n + " " + Items.ITEMS[slot.id].name + " (click the trash slot to undo)", "trash"); }
+      G.changed();
+      return;
+    }
     if (!held) {
       if (slot) { held = slot; heldFrom = { inv: i }; G.inv[i] = null; }
     } else if (!slot) {
@@ -140,6 +193,51 @@
     } else {
       G.inv[i] = held; held = slot; heldFrom = { inv: i };
     }
+    G.changed();
+  }
+
+  function clickBox(k, e) {
+    if (!box) return;
+    const before = boxSnapshot();
+    const slot = box.slots[k];
+    if (!held && slot && e && e.shiftKey) {        // quick take into your inventory
+      const left = G.addItem(slot.id, slot.n);
+      box.slots[k] = left > 0 ? { id: slot.id, n: left } : null;
+    } else if (!held) {
+      if (slot) { held = slot; heldFrom = { box: k }; box.slots[k] = null; }
+    } else if (!slot) {
+      box.slots[k] = held; held = null;
+    } else if (slot.id === held.id && Items.ITEMS[slot.id].max > 1) {
+      const max = Items.ITEMS[slot.id].max, move = Math.min(held.n, max - slot.n);
+      slot.n += move; held.n -= move;
+      if (held.n <= 0) held = null;
+    } else { box.slots[k] = held; held = slot; heldFrom = { box: k }; }
+    boxChanged(before);
+    G.changed();
+  }
+  function lootAll() {
+    if (!box) return;
+    const before = boxSnapshot();
+    box.slots.forEach((st, k) => { if (st) { const left = G.addItem(st.id, st.n); box.slots[k] = left > 0 ? { id: st.id, n: left } : null; } });
+    boxChanged(before);
+    G.changed();
+  }
+  function depositAll() {                          // everything except the hotbar
+    if (!box) return;
+    const before = boxSnapshot();
+    for (let i = 10; i < G.inv.length; i++) {
+      const st = G.inv[i];
+      if (!st) continue;
+      const left = stackInto(box.slots, { id: st.id, n: st.n }, 0, box.slots.length);
+      G.inv[i] = left > 0 ? { id: st.id, n: left } : null;
+    }
+    boxChanged(before);
+    G.changed();
+  }
+  // trash: whatever goes in replaces (deletes) the previous item; an empty hand takes it back out
+  function clickTrash() {
+    if (held) { G.trash = held; held = null; }
+    else if (G.trash) { held = G.trash; heldFrom = { trash: 1 }; G.trash = null; }
     G.changed();
   }
 
@@ -165,7 +263,7 @@
   function returnHeld() {
     if (!held) return;
     const left = G.addItem(held.id, held.n, true);
-    if (left > 0) G.toast("Inventory full, " + left + " " + Items.ITEMS[held.id].name + " lost");
+    if (left > 0) { G.dropItem(held.id, left); G.toast("Inventory full: dropped " + left + " " + Items.ITEMS[held.id].name); }
     held = null;
     G.changed();
   }
@@ -174,7 +272,10 @@
   function toggleInventory(force) {
     invOpen = force !== undefined ? force : !invOpen;
     $("invPanel").classList.toggle("hidden", !invOpen);
-    if (!invOpen) { returnHeld(); $("tooltip").style.display = "none"; }
+    if (!invOpen) {
+      returnHeld(); $("tooltip").style.display = "none";
+      if (box) { const b = box; box = null; b.opts.onClose(); }     // closing the inventory closes the chest
+    }
     if (invOpen) setSettings(false);
     refresh();
   }
@@ -242,6 +343,8 @@
     $("btnMap").onclick = () => G.toggleMap();
     $("btnCustomize2").onclick = () => { setSettings(false); G.customize(); };
     $("minimap").onclick = () => G.toggleMap();
+    $("chestLootAll").onclick = lootAll;
+    $("chestDeposit").onclick = depositAll;
     $("roomChip").onclick = () => {
       const el = $("roomName");
       const range = document.createRange(); range.selectNodeContents(el);
@@ -261,6 +364,12 @@
   window.UI = {
     init, refresh, toggleInventory, setSettings, setRoom, setHP, setMana, setStatus, setClock,
     isInvOpen: () => invOpen, isSettingsOpen: () => setOpen,
+    // storage chest window (shown above the inventory)
+    openContainer(slots, opts) { box = { slots, opts }; if (!invOpen) toggleInventory(true); else refresh(); },
+    closeContainer() { if (!box) return; box = null; renderBox(); },
+    // the stack carried on the mouse (to throw it into the world)
+    heldStack: () => held,
+    takeHeld() { const h = held; held = null; G.changed(); return h; },
     renderCrafting: () => { if (invOpen) renderCrafting(); }
   };
 })();
