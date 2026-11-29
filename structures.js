@@ -240,6 +240,306 @@
     }
   }
 
+  // ---------------------------------------------------------------- underground archetypes (v1.9)
+  // Every builder carves its own entrance tunnels (3 tiles tall, with solid footing) so it can be
+  // walked into from either side, and never leaves anyone standing over a void.
+  // api.biomeKey(x) gives "forest" | "desert" | "snow" | "jungle" for biome-matched materials.
+  const STYLE = {
+    forest: { plank: T.PLANK,           wall: WL.PLANK,           brick: T.STONE_BRICK,     bwall: WL.BRICK },
+    desert: { plank: T.SANDSTONE_BRICK, wall: WL.SANDSTONE_BRICK, brick: T.SANDSTONE_BRICK, bwall: WL.SANDSTONE },
+    snow:   { plank: T.BOREAL_PLANK,    wall: WL.BOREAL,          brick: T.STONE_BRICK,     bwall: WL.ICE },
+    jungle: { plank: T.MAHOGANY_PLANK,  wall: WL.MAHOGANY,        brick: T.STONE_BRICK,     bwall: WL.MUD }
+  };
+  const styleAt = (api, x) => STYLE[api.biomeKey ? api.biomeKey(x) : "forest"] || STYLE.forest;
+  const footing = (api, x, y, t) => { if (!solid(api.get(x, y))) api.set(x, y, t || T.STONE); };
+  // a 3-tall side passage starting at column x going dir (-1 / 1) for len tiles; fy = the floor row you stand in
+  function tunnel(api, x, fy, dir, len, wall) {
+    for (let i = 0; i < len; i++) {
+      const tx = x + dir * i;
+      for (let y = fy - 2; y <= fy; y++) { api.set(tx, y, T.AIR); if (wall !== undefined) api.setWall(tx, y, wall); }
+      footing(api, tx, fy + 1);
+    }
+  }
+  // cobwebs in the corners of the open space around (x0..x1, y0..y1)
+  function webCorners(api, rng, x0, y0, x1, y1, chance) {
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      if (api.get(x, y) !== T.AIR) continue;
+      const walls = (solid(api.get(x - 1, y)) ? 1 : 0) + (solid(api.get(x + 1, y)) ? 1 : 0) + (solid(api.get(x, y - 1)) ? 1 : 0);
+      if (walls >= 2 && rng() < chance) api.set(x, y, T.COBWEB);
+    }
+  }
+
+  // Underground Cabin / Outpost: biome-matched planks and walls, furniture, torches and a loot chest.
+  // Half of them have a second floor (platforms + a rope) with bookshelves and another chest.
+  function buildOutpost(api, rng, x0, fy, chests) {
+    const st = styleAt(api, x0 + 7), w = 13 + Math.floor(rng() * 4), tall = rng() < 0.5, h = tall ? 10 : 6;
+    box(api, x0, fy - h, x0 + w, fy + 1, st.plank, st.wall);
+    for (const sx of [x0, x0 + w]) for (let y = fy - 2; y <= fy; y++) api.set(sx, y, T.AIR);
+    tunnel(api, x0 - 1, fy, -1, 4); tunnel(api, x0 + w + 1, fy, 1, 4);
+    if (rng() < 0.6) { api.set(x0 + w, fy - 2, st.plank); api.set(x0 + w, fy, T.DOOR); api.set(x0 + w, fy - 1, T.DOOR_PART); }
+    api.set(x0 + 2, fy, T.WORKBENCH);
+    if (rng() < 0.7) api.set(x0 + 3, fy, rng() < 0.5 ? T.FURNACE : T.ANVIL);
+    chest(api, x0 + w - 3, fy, chests);
+    api.set(x0 + 1, fy - 3, T.TORCH); api.set(x0 + w - 1, fy - 3, T.TORCH);
+    if (rng() < 0.5) api.set(x0 + w - 5, fy, T.CAMPFIRE);
+    for (let x = x0 + 4; x < x0 + w - 1; x += 5) api.set(x, fy - h + 1, T.BEAM);
+    if (tall) {
+      const uy = fy - 5, rx = x0 + 6;
+      for (let x = x0 + 1; x < x0 + w; x++) api.set(x, uy, x === rx ? T.ROPE : T.PLATFORM);
+      for (let y = uy; y < fy; y++) api.set(rx, y, T.ROPE);
+      for (const bx of [x0 + 1, x0 + 2]) { api.set(bx, uy - 1, T.BOOKSHELF); api.set(bx, uy - 2, T.BOOKSHELF); }
+      api.set(x0 + w - 2, uy, st.plank);                                   // solid spot for the upstairs chest
+      chest(api, x0 + w - 2, uy - 1, chests);
+      api.set(x0 + w - 4, uy - 3, T.TORCH);
+    }
+  }
+
+  // Sword Shrine / Sanctuary: a tall recessed brick-and-moss hall (big enough to fight in) with the sword
+  // in the stone on a raised dais, braziers, hanging chains and vines. Pulling the sword wakes the Colossus.
+  function buildSwordShrine(api, rng, cx, fy) {
+    const x0 = cx - 15, x1 = cx + 15, y0 = fy - 12;
+    for (let y = y0; y <= fy + 1; y++) for (let x = x0; x <= x1; x++) {
+      const shell = x === x0 || x === x1 || y === y0 || y === fy + 1;
+      api.set(x, y, shell ? (rng() < 0.35 ? T.MOSS : T.STONE_BRICK) : T.AIR);
+      api.setWall(x, y, (x - cx + 30) % 6 === 0 ? WL.STONE : WL.BRICK);    // darker pillar stripes behind
+    }
+    for (let i = 1; i <= 3; i++) for (let j = 0; j <= 3 - i; j++) {        // rounded upper corners
+      api.set(x0 + i, y0 + 1 + j, T.STONE_BRICK); api.set(x1 - i, y0 + 1 + j, T.STONE_BRICK);
+    }
+    for (const [sx, dir] of [[x0, -1], [x1, 1]]) {
+      for (let y = fy - 2; y <= fy; y++) api.set(sx, y, T.AIR);
+      tunnel(api, sx + dir, fy, dir, 5, WL.STONE);
+    }
+    for (let x = cx - 2; x <= cx + 2; x++) api.set(x, fy, T.STONE_BRICK);     // the dais
+    for (let x = cx - 1; x <= cx + 1; x++) api.set(x, fy - 1, T.STONE_BRICK);
+    api.set(cx, fy - 2, T.SWORD_PEDESTAL);
+    for (const bx of [cx - 6, cx + 6]) api.set(bx, fy, T.BRAZIER);
+    for (const tx of [x0 + 5, x1 - 5]) api.set(tx, fy - 6, T.TORCH);
+    for (const chx of [cx - 10, cx + 10]) for (let y = y0 + 1; y <= y0 + 3; y++) api.set(chx, y, T.CHAIN);
+    for (let x = x0 + 4; x <= x1 - 4; x++) {                               // vines under the mossy ceiling
+      if (api.get(x, y0) === T.MOSS && api.get(x, y0 + 1) === T.AIR && rng() < 0.6) {
+        const len = 1 + Math.floor(rng() * 3);
+        for (let y = y0 + 1; y <= y0 + len; y++) if (api.get(x, y) === T.AIR) api.set(x, y, T.VINE);
+      }
+    }
+  }
+
+  // Underground Bunker: a row of ruined brick rooms with missing bricks, patchy back walls, rubble,
+  // cobwebs, skeletons, loot, and trap rooms: a cracked floor over a spike pit.
+  function buildBunker(api, rng, x0, fy, rooms, chests, spawners) {
+    const RW = 10, RH = 6, x1 = x0 + rooms * RW;
+    for (let x = x0; x <= x1; x++) for (let y = fy - RH; y <= fy + 1; y++) {
+      const shell = x === x0 || x === x1 || y === fy - RH || y === fy + 1 || (x - x0) % RW === 0;
+      const broken = shell && y !== fy + 1 && rng() < 0.12;               // ruined: bricks missing (bare rock behind)
+      api.set(x, y, shell ? (broken ? T.STONE : T.STONE_BRICK) : T.AIR);
+      api.setWall(x, y, rng() < 0.18 ? WL.STONE : WL.BRICK);
+    }
+    for (let r = 0; r <= rooms; r++) { const dx = x0 + r * RW; for (let y = fy - 2; y <= fy; y++) api.set(dx, y, T.AIR); }
+    tunnel(api, x0 - 1, fy, -1, 4); tunnel(api, x1 + 1, fy, 1, 4);
+    let chestsMade = 0;
+    for (let r = 0; r < rooms; r++) {
+      const rx = x0 + r * RW + 1;                                           // first inside column (9 wide)
+      const trap = r > 0 && rng() < 0.55;
+      if (trap) {
+        // spike pit under cracked bricks: they give way and you drop onto spikes, then jump back out
+        const px = rx + 3;
+        for (let x = px - 1; x <= px + 4; x++) for (let y = fy + 1; y <= fy + 3; y++) api.set(x, y, T.STONE_BRICK);
+        for (let x = px; x <= px + 3; x++) { api.set(x, fy + 1, T.CRUMBLE); api.set(x, fy + 2, T.SPIKES); api.setWall(x, fy + 1, WL.BRICK); api.setWall(x, fy + 2, WL.BRICK); }
+      }
+      if (!trap || rng() < 0.4) {
+        if (rng() < 0.7 || chestsMade === 0) { chest(api, r % 2 ? rx + 1 : rx + 7, fy, chests); chestsMade++; }
+        for (let x = rx + 3; x <= rx + 5; x++) api.set(x, fy - 3, T.PLATFORM);
+        if (rng() < 0.5) chest(api, rx + 4, fy - 4, chests);
+      }
+      if (r % 2 === 0) api.set(rx + 4, fy - RH + 2, T.TORCH);
+      for (let x = rx; x < rx + 9; x++) if (api.get(x, fy) === T.AIR && solid(api.get(x, fy + 1)) && rng() < 0.12) api.set(x, fy, T.PEBBLE);
+      spawners.push([rx + 4, fy]);
+    }
+    webCorners(api, rng, x0 + 1, fy - RH + 1, x1 - 1, fy - 3, 0.5);
+  }
+
+  // Ruined underground bridge: a wide chasm crossed by a broken brick bridge (gaps, cracked bricks that
+  // give way), half-collapsed support pillars, spikes on the chasm floor and a rope to climb back up.
+  function buildRuinedBridge(api, rng, x0, fy, len, chests) {
+    const x1 = x0 + len, mid = (x0 + x1) / 2, top = fy - 6;
+    for (let x = x0; x <= x1; x++) {
+      const bot = fy + 10 - Math.round(Math.abs(x - mid) / (len / 2) * 4) + Math.floor(rng() * 2);
+      for (let y = top + Math.floor(rng() * 2); y <= bot; y++) { api.set(x, y, T.AIR); api.setWall(x, y, WL.STONE); }
+      footing(api, x, bot + 1);
+      if (x > x0 + 3 && x < x1 - 3 && rng() < 0.25) api.set(x, bot, T.SPIKES);
+    }
+    tunnel(api, x0 - 1, fy, -1, 5, WL.STONE); tunnel(api, x1 + 1, fy, 1, 5, WL.STONE);
+    let gapPrev = true;
+    for (let x = x0; x <= x1; x++) {
+      const r = rng(), gap = !gapPrev && x > x0 + 4 && x < x1 - 4 && r < 0.1;
+      api.set(x, fy + 1, gap ? T.AIR : (r < 0.3 ? T.CRUMBLE : T.STONE_BRICK));
+      gapPrev = gap;
+      if (gap) api.set(x, fy + 1 + 0, T.AIR);
+    }
+    for (let x = x0 + 4; x <= x1 - 4; x += 7) {                         // support pillars, some broken off
+      const broken = rng() < 0.4;
+      api.set(x, fy + 1, T.STONE_BRICK);
+      for (let y = fy + 2; y < fy + 14; y++) {
+        if (solid(api.get(x, y)) && y > fy + 3) break;
+        if (broken && y > fy + 4) break;
+        api.set(x, y, T.STONE_BRICK);
+      }
+    }
+    const ropeX = x0 + 2;
+    api.set(ropeX, fy + 1, T.PLATFORM);
+    for (let y = fy + 2; y < fy + 14 && !solid(api.get(ropeX, y)); y++) api.set(ropeX, y, T.ROPE);
+    const cx = Math.round(mid) + (rng() < 0.5 ? -2 : 2);
+    api.set(cx, fy + 1, T.STONE_BRICK);
+    chest(api, cx, fy, chests);
+    for (let x = x0 + 3; x <= x1 - 3; x += 9) api.set(x, fy, T.TORCH);
+    for (const chx of [x0 + 6, x1 - 6]) for (let y = top + 2; y <= top + 3; y++) if (api.get(chx, y) === T.AIR) api.set(chx, y, T.CHAIN);
+    webCorners(api, rng, x0, top, x1, top + 3, 0.35);
+  }
+
+  // Grottos: themed oval pockets with their own palette, props and light.
+  // theme: mushroom | crystal | sandstone | ice | jungle | hell
+  const GROTTO = {
+    mushroom:  { line: T.MUSHROOM_GRASS, wall: WL.MUD,       floorProp: [[T.GLOW_MUSHROOM, 0.35]], ceil: [] },
+    crystal:   { line: T.MOSS,           wall: WL.STONE,     floorProp: [[T.CRYSTAL, 0.25], [T.MUSHROOM, 0.07]], ceil: [[T.CRYSTAL, 0.2]] },
+    sandstone: { line: T.SANDSTONE,      wall: WL.SANDSTONE, floorProp: [[T.DRY_SHRUB, 0.12], [T.PEBBLE, 0.1]], ceil: [] },
+    ice:       { line: T.ICE,            wall: WL.ICE,       floorProp: [[T.SNOW_SHRUB, 0.12]], ceil: [[T.ICICLE, 0.35]] },
+    jungle:    { line: T.JUNGLE_GRASS,   wall: WL.MUD,       floorProp: [[T.JUNGLE_PLANT, 0.3], [T.GLOW_MUSHROOM, 0.08]], ceil: [[T.VINE, 0.4]] },
+    hell:      { line: T.OBSIDIAN,       wall: WL.OBSIDIAN,  floorProp: [], ceil: [] }
+  };
+  function buildGrotto(api, rng, cx, cy, rx, ry, theme, chests) {
+    const G = GROTTO[theme] || GROTTO.crystal;
+    const wob = rng() * 10;
+    const inside = (x, y) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1 - 0.12 * Math.sin(x * 0.7 + wob) * Math.cos(y * 0.9 + wob);
+    for (let y = cy - ry - 1; y <= cy + ry + 1; y++) for (let x = cx - rx - 1; x <= cx + rx + 1; x++) {
+      if (inside(x, y)) { api.set(x, y, T.AIR); api.setWall(x, y, G.wall); api.setLiquid(x, y, 0); }
+    }
+    // flat-ish floor so it's walkable: fill the bottom rows of the oval
+    for (let x = cx - rx + 2; x <= cx + rx - 2; x++) for (let y = cy + ry - 2; y <= cy + ry + 1; y++) if (api.get(x, y) === T.AIR && y >= cy + ry - 2) api.set(x, y, G.line);
+    // line every rock face around the pocket
+    for (let y = cy - ry - 2; y <= cy + ry + 2; y++) for (let x = cx - rx - 2; x <= cx + rx + 2; x++) {
+      if (!solid(api.get(x, y))) continue;
+      if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => api.get(x + dx, y + dy) === T.AIR)) api.set(x, y, G.line);
+    }
+    // side openings so caves and tunnels can reach it
+    tunnel(api, cx - rx - 1, cy + ry - 3, -1, 5, G.wall); tunnel(api, cx + rx + 1, cy + ry - 3, 1, 5, G.wall);
+    if (theme === "hell") {                       // a small lava pool in an obsidian basin, hellstone in the walls
+      const px = cx + Math.round((rng() - 0.5) * rx * 0.6), pw = 3 + Math.floor(rng() * 2), py = cy + ry - 3;
+      for (let x = px - 1; x <= px + pw; x++) for (let y = py; y <= py + 2; y++) api.set(x, y, T.OBSIDIAN);
+      for (let x = px; x < px + pw; x++) { api.set(x, py, T.AIR); api.set(x, py + 1, T.AIR); api.setLiquid(x, py + 1, 8); api.setLiquid(x, py, 4); }
+      for (let y = cy - ry - 2; y <= cy + ry + 2; y++) for (let x = cx - rx - 2; x <= cx + rx + 2; x++) if (api.get(x, y) === T.OBSIDIAN && rng() < 0.12) api.set(x, y, T.HELLSTONE);
+    }
+    let chestDone = false;
+    for (let x = cx - rx; x <= cx + rx; x++) for (let y = cy - ry; y <= cy + ry; y++) {
+      if (api.get(x, y) !== T.AIR) continue;
+      const below = api.get(x, y + 1), above = api.get(x, y - 1);
+      if (below === G.line) {
+        if (!chestDone && Math.abs(x - cx) < 4 && rng() < 0.5) { chest(api, x, y, chests, undefined); if (theme === "crystal" || theme === "hell") chests[chests.length - 1].push("deep"); chestDone = true; continue; }
+        // giant glowing mushrooms in mushroom grottos
+        if (theme === "mushroom" && rng() < 0.08 && Math.abs(x - cx) > 3) {
+          const hgt = 3 + Math.floor(rng() * 3);
+          let ok = true;
+          for (let k = 1; k <= hgt + 1; k++) if (api.get(x, y - k) !== T.AIR) ok = false;
+          if (ok) {
+            for (let k = 0; k < hgt; k++) api.set(x, y - k, T.MUSHROOM_STEM);
+            for (let dx = -2; dx <= 2; dx++) if (api.get(x + dx, y - hgt) === T.AIR) api.set(x + dx, y - hgt, T.MUSHROOM_CAP);
+            continue;
+          }
+        }
+        const r = rng();
+        let acc = 0;
+        for (const [tile, p] of G.floorProp) { acc += p; if (r < acc) { api.set(x, y, tile); break; } }
+      } else if (above === G.line && api.get(x, y + 1) === T.AIR) {
+        const r = rng();
+        let acc = 0;
+        for (const [tile, p] of G.ceil) {
+          acc += p;
+          if (r < acc) {
+            if (tile === T.VINE) { const len = 1 + Math.floor(rng() * 4); for (let k = 0; k < len && api.get(x, y + k) === T.AIR; k++) api.set(x, y + k, T.VINE); }
+            else api.set(x, y, tile);
+            break;
+          }
+        }
+      }
+    }
+    if (!chestDone) {                                // always leave one chest, on the floor near the middle
+      const fy = cy + ry - 3;
+      api.set(cx, fy + 1, G.line); api.set(cx, fy, T.AIR); api.set(cx, fy - 1, T.AIR);
+      chest(api, cx, fy, chests);
+      if (theme === "crystal" || theme === "hell") chests[chests.length - 1].push("deep");
+    }
+    if (theme === "sandstone" || theme === "ice") for (const tx of [cx - Math.floor(rx / 2), cx + Math.floor(rx / 2)]) {
+      for (let y = cy - 2; y <= cy + 2; y++) if (api.get(tx, y) === T.AIR && solid(api.get(tx, y + 1))) { api.set(tx, y, T.TORCH); break; }
+    }
+  }
+
+  // Spider nest: a lumpy pocket thick with cobwebs, with a web-wrapped "cocoon" chest and old bones.
+  function buildSpiderNest(api, rng, cx, cy, rx, ry, chests, spawners) {
+    for (let y = cy - ry - 1; y <= cy + ry + 1; y++) for (let x = cx - rx - 1; x <= cx + rx + 1; x++) {
+      const d = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2;
+      if (d <= 1 - rng() * 0.15) { api.set(x, y, T.AIR); api.setWall(x, y, WL.STONE); }
+    }
+    for (let x = cx - rx + 1; x <= cx + rx - 1; x++) for (let y = cy + ry - 1; y <= cy + ry + 1; y++) if (api.get(x, y) === T.AIR && y >= cy + ry - 1) api.set(x, y, T.STONE);
+    tunnel(api, cx - rx - 1, cy + ry - 2, -1, 4, WL.STONE); tunnel(api, cx + rx + 1, cy + ry - 2, 1, 4, WL.STONE);
+    const fy = cy + ry - 2;
+    api.set(cx, fy + 1, T.STONE);
+    chest(api, cx, fy, chests);
+    for (let y = cy - ry; y <= cy + ry; y++) for (let x = cx - rx; x <= cx + rx; x++) {
+      if (api.get(x, y) !== T.AIR) continue;
+      const nearChest = Math.abs(x - cx) <= 1 && y >= fy - 2 && y <= fy && !(x === cx && y === fy);
+      const edge = [[1, 0], [-1, 0], [0, -1], [0, 1]].some(([dx, dy]) => solid(api.get(x + dx, y + dy)));
+      if (nearChest || (edge && rng() < 0.55) || rng() < 0.12) api.set(x, y, T.COBWEB);
+      else if (solid(api.get(x, y + 1)) && rng() < 0.08) api.set(x, y, T.PEBBLE);
+    }
+    for (const gx of [cx - rx + 2, cx + rx - 2]) if (solid(api.get(gx, fy + 1)) || api.get(gx, fy + 1) === T.STONE) { api.set(gx, fy + 1, T.STONE); api.set(gx, fy, T.GLOW_MUSHROOM); }   // a faint eerie glow
+    // keep a webbed but walkable path along the floor
+    for (let x = cx - rx; x <= cx + rx; x++) if (api.get(x, fy - 1) === T.COBWEB && rng() < 0.7) api.set(x, fy - 1, T.AIR);
+    spawners.push([cx - Math.floor(rx / 2), fy]);
+  }
+
+  // Mud-flooded ruin: a collapsed brick hall half drowned in mud; the treasure chest sits at the bottom,
+  // so you dig down through the mud to reach it. Vines hang from the broken ceiling.
+  function buildFloodedRuin(api, rng, x0, fy, chests) {
+    const w = 15, h = 10, mudTop = fy - 4;
+    for (let y = fy - h; y <= fy + 1; y++) for (let x = x0; x <= x0 + w; x++) {
+      const shell = x === x0 || x === x0 + w || y === fy - h || y === fy + 1;
+      const broken = shell && y === fy - h && rng() < 0.3;
+      api.set(x, y, shell ? (broken ? T.MUD : T.STONE_BRICK) : (y > mudTop ? T.MUD : T.AIR));
+      api.setWall(x, y, y > mudTop ? WL.MUD : WL.BRICK);
+    }
+    for (const [sx, dir] of [[x0, -1], [x0 + w, 1]]) { for (let y = mudTop - 2; y <= mudTop; y++) api.set(sx, y, T.AIR); tunnel(api, sx + dir, mudTop, dir, 4); }
+    for (let x = x0 + 1; x < x0 + w; x += 4) for (let y = fy - h + 1; y <= mudTop; y++) if (rng() < 0.5 || y === fy - h + 1) api.set(x, y, T.AIR);
+    chest(api, x0 + 7, fy, chests);
+    if (rng() < 0.6) chest(api, x0 + 3, fy, chests);
+    api.set(x0 + 2, mudTop - 2, T.TORCH);
+    for (let x = x0 + 1; x < x0 + w; x++) if (api.get(x, fy - h + 1) === T.AIR && rng() < 0.4) {
+      const len = 1 + Math.floor(rng() * 3);
+      for (let y = fy - h + 1; y < fy - h + 1 + len && api.get(x, y) === T.AIR; y++) api.set(x, y, T.VINE);
+    }
+  }
+
+  // Abandoned library: a two-storey stone-and-plank hall lined with bookshelves, a reading desk with a
+  // candle, a gallery reached by a rope, dusty cobwebs and a chest of magic loot.
+  function buildLibrary(api, rng, x0, fy, chests) {
+    const w = 18, h = 10, uy = fy - 5;
+    box(api, x0, fy - h, x0 + w, fy + 1, T.STONE_BRICK, WL.PLANK);
+    for (const [sx, dir] of [[x0, -1], [x0 + w, 1]]) { for (let y = fy - 2; y <= fy; y++) api.set(sx, y, T.AIR); tunnel(api, sx + dir, fy, dir, 4); }
+    api.set(x0, fy - 2, T.STONE_BRICK); api.set(x0, fy, T.DOOR); api.set(x0, fy - 1, T.DOOR_PART);
+    for (let x = x0 + 1; x < x0 + w; x++) {                              // shelves along the back of the ground floor
+      if (x === x0 + 8 || x === x0 + 9 || x === x0 + 13) continue;
+      if ((x - x0) % 3 !== 0) { api.set(x, fy - 1, T.BOOKSHELF); api.set(x, fy - 2, T.BOOKSHELF); }
+    }
+    api.set(x0 + 8, fy, T.WORKBENCH); api.set(x0 + 9, fy, T.WORKBENCH); api.set(x0 + 8, fy - 1, T.TORCH);   // reading desk + candle
+    const ropeX = x0 + 13;
+    for (let x = x0 + 1; x < x0 + w; x++) api.set(x, uy, x === ropeX ? T.ROPE : T.PLATFORM);
+    for (let y = uy; y < fy; y++) api.set(ropeX, y, T.ROPE);
+    for (let x = x0 + 1; x < x0 + w; x++) if (x !== ropeX && x !== ropeX + 1 && x !== x0 + 4) { api.set(x, uy - 1, T.BOOKSHELF); if (rng() < 0.6) api.set(x, uy - 2, T.BOOKSHELF); }
+    api.set(x0 + 4, uy, T.STONE_BRICK);
+    chests.push([x0 + 4, uy - 1, "library"]); api.set(x0 + 4, uy - 1, T.CHEST);
+    if (rng() < 0.5) { api.set(x0 + w - 2, fy, T.CHEST); chests.push([x0 + w - 2, fy, "library"]); }
+    api.set(x0 + 2, uy - 3, T.TORCH); api.set(x0 + w - 2, uy - 3, T.TORCH);
+    webCorners(api, rng, x0 + 1, fy - h + 1, x0 + w - 1, fy - h + 2, 0.6);
+  }
+
   // ---------------------------------------------------------------- underworld
   function buildBridge(api, rng, x0, x1, y) {
     for (let x = x0; x <= x1; x++) { api.set(x, y, T.HELLBRICK); api.set(x, y - 1, T.AIR); api.set(x, y - 2, T.AIR); api.setLiquid(x, y, 0); }
@@ -355,6 +655,7 @@
   window.Structures = {
     flatten, carve, buildCabin, buildWatchtower, buildCamp, buildWoodShrine, buildCache,
     buildShrine, buildMineshaft, buildUnderCabin, buildCavern, buildVault,
-    buildBridge, buildHellTower, buildFortress, buildPyramid, buildRuins
+    buildBridge, buildHellTower, buildFortress, buildPyramid, buildRuins,
+    buildOutpost, buildSwordShrine, buildBunker, buildRuinedBridge, buildGrotto, buildSpiderNest, buildFloodedRuin, buildLibrary
   };
 })();

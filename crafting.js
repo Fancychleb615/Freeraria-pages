@@ -34,6 +34,7 @@
     R("glowstick", 4, [["mushroom", 1], ["torch", 1]], "workbench"),
     R("furnace", 1, [["stone", 20], ["wood", 4], ["torch", 3]], "workbench"),
     R("storageChest", 1, [["wood", 8], ["ironBar", 2]], "workbench"),
+    R("bookshelf", 1, [["wood", 10]], "workbench"),
     // biome blocks and walls
     R("borealPlank", 2, [["borealWood", 1]], "workbench"),
     R("mahoganyPlank", 2, [["mahoganyWood", 1]], "workbench"),
@@ -80,6 +81,7 @@
     R("ironLegs", 1, [["ironBar", 12]], "anvil"),
     R("chain", 10, [["ironBar", 1]], "anvil"),
     R("grapplingHook", 1, [["ironBar", 3], ["chain", 20]], "anvil"),
+    R("spikes", 4, [["ironBar", 1], ["stone", 4]], "anvil"),
     R("lantern", 1, [["ironBar", 2], ["torch", 1]], "anvil"),
     R("bomb", 3, [["ironBar", 1], ["torch", 2]], "anvil"),
     R("knife", 12, [["ironBar", 1]], "anvil"),
@@ -144,11 +146,14 @@
               ["bomb", 4, 8], ["chain", 15, 30], ["flamingArrow", 25, 50], ["crystalShard", 3, 8], ["obsidian", 5, 10]],
     shadow:  [["hellstoneBar", 5, 10], ["obsidian", 10, 20], ["healPotion", 2, 4], ["manaPotion", 2, 3], ["flamingArrow", 40, 80],
               ["bomb", 5, 10], ["mythrilBar", 4, 8], ["hellbrick", 20, 40], ["brazier", 1, 2]],
+    library: [["manaPotion", 2, 4], ["healPotion", 1, 3], ["glowstick", 6, 12], ["crystalShard", 3, 6], ["silverBar", 3, 6],
+              ["goldBar", 2, 4], ["bookshelf", 1, 2], ["glowMushroom", 3, 6]],
     pyramid: [["goldBar", 4, 9], ["silverBar", 4, 8], ["healPotion", 2, 3], ["manaPotion", 1, 2], ["antlionMandible", 2, 4],
               ["ancientCloth", 2, 4], ["sandstoneBrick", 20, 40], ["flamingArrow", 20, 40], ["bomb", 3, 6]]
   };
   // rare extras by chest type: at most one is added per chest (checked in order)
   const RARES = {
+    library: [["sparkWand", 0.35], ["spelunkerCharm", 0.12]],
     surface: [["grapplingHook", 0.07], ["greatblade", 0.03], ["woodBoomerang", 0.2], ["woodBow", 0.2]],
     under:   [["grapplingHook", 0.1], ["greatblade", 0.06], ["spelunkerCharm", 0.06], ["ironSpear", 0.1], ["silverBow", 0.08], ["ironPick", 0.08], ["sparkWand", 0.08]],
     deep:    [["titanClaymore", 0.06], ["spelunkerCharm", 0.08], ["grapplingHook", 0.08], ["mythrilChakram", 0.08], ["mythrilSpear", 0.06], ["sparkWand", 0.1], ["goldPick", 0.06]],
@@ -174,7 +179,7 @@
       const [id, a, b] = pool[Math.floor(rng() * pool.length)];
       out.push([id, a + Math.floor(rng() * (b - a + 1))]);
     }
-    const accChance = { surface: 0.25, under: 0.45, deep: 0.55, shadow: 0.3, pyramid: 0.5 }[kind];
+    const accChance = { surface: 0.25, under: 0.45, deep: 0.55, shadow: 0.3, pyramid: 0.5, library: 0.35 }[kind];
     if (rng() < accChance) out.push([ACCESSORIES[Math.floor(rng() * ACCESSORIES.length)], 1]);
     for (const [id, chance] of RARES[kind]) if (rng() < chance) { out.push([id, 1]); break; }
     const extra = kind === "shadow" ? null : BIOME_RARES[biome];

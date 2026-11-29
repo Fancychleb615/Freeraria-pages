@@ -20,6 +20,9 @@
 //  17 DROP       an item was dropped into the world { d: [id, itemId, count, x, y, vx, vy, owner] }
 //  18 DROP_REQ   "I'd like to pick this up" { id }, sent to the Master Client only
 //  19 DROP_TAKE  the Master Client's answer to everyone { id, a: who got it (0 = expired), i, n }
+//  20 SHRINE_PULL "I'm pulling the sword out of this stone" { x, y }, sent to the Master Client only
+//  21 SHRINE_GIVE the Master Client's answer to everyone { a: who got it, i: item, x, y }
+//                 (the pedestal change travels as a TILES edit; the Bone Colossus as mobs)
 //   (WORLD also carries ct: storage chest contents and dr: dropped items)
 //   (STATE also carries as: animation state index and hk: [hookX, hookY, latched] or 0;
 //    door open/close travels as ordinary TILES edits)
@@ -28,7 +31,8 @@
 //    W/H: the world size, and ex: the explored-map bits so joiners share the host's map)
 (function () {
   const EV = { STATE: 1, TILES: 2, WORLD: 3, SWING: 4, DAMAGE: 5, REQ_WORLD: 6, PROJ: 7, MSG: 8, MOBS: 9, MOB_HIT: 10, MOB_DIE: 11, TIME: 12, LIQUID: 13, LOOK: 14,
-               CHEST: 15, CHEST_LOCK: 16, DROP: 17, DROP_REQ: 18, DROP_TAKE: 19 };
+               CHEST: 15, CHEST_LOCK: 16, DROP: 17, DROP_REQ: 18, DROP_TAKE: 19,
+               SHRINE_PULL: 20, SHRINE_GIVE: 21 };
 
   function isConfigured() {
     const id = window.PHOTON_CONFIG && window.PHOTON_CONFIG.APP_ID;
@@ -87,6 +91,8 @@
       sendDrop(d) { net.send(EV.DROP, { d }); },
       sendDropReq(id) { net.send(EV.DROP_REQ, { id }, lbc.myRoomMasterActorNr()); },
       sendDropTake(t) { net.send(EV.DROP_TAKE, t); },
+      sendShrinePull(p) { net.send(EV.SHRINE_PULL, p, lbc.myRoomMasterActorNr()); },
+      sendShrineGive(g) { net.send(EV.SHRINE_GIVE, g); },
       leave() { try { lbc.disconnect(); } catch (e) { /* ignore */ } }
     };
 
@@ -168,6 +174,8 @@
         case EV.DROP: handlers.onDrop(content.d, actorNr); break;
         case EV.DROP_REQ: handlers.onDropReq(content.id, actorNr); break;
         case EV.DROP_TAKE: handlers.onDropTake(content, actorNr); break;
+        case EV.SHRINE_PULL: handlers.onShrinePull(content, actorNr); break;
+        case EV.SHRINE_GIVE: handlers.onShrineGive(content, actorNr); break;
         case EV.REQ_WORLD:
           if (net.isMaster()) net.send(EV.WORLD, handlers.getWorldForSync(), actorNr);
           break;

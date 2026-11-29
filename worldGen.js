@@ -96,6 +96,7 @@
       setWall: (x, y, v) => { if (inb(x, y)) walls[idx(x, y)] = v; },
       setLiquid: (x, y, v) => { if (inb(x, y)) liquid[idx(x, y)] = v; },
       top: (x) => topOf(Math.max(0, Math.min(W - 1, x))),
+      biomeKey: (x) => B.LIST[biome[Math.max(0, Math.min(W - 1, x))]].key,
       fill: (x) => soilOf(Math.max(0, Math.min(W - 1, x)))
     };
 
@@ -337,12 +338,33 @@
       const y = g + Math.round(minD * k) + Math.floor(rng() * (maxD - minD) * k);
       return y < lim - 6 ? y : null;
     };
+    // grotto theme from the biome above it and how deep it is (hell-themed just above the Underworld)
+    const grottoTheme = (cx, cy) => {
+      if (cy > ashTop[Math.max(0, Math.min(W - 1, cx))] - 24) return "hell";
+      const key = B.LIST[biome[cx]].key, deep = cy > Math.round(170 * k), r = rng();
+      if (key === "desert") return "sandstone";
+      if (key === "snow") return r < 0.75 ? "ice" : "crystal";
+      if (key === "jungle") return r < 0.65 ? "jungle" : "mushroom";
+      return deep ? (r < 0.6 ? "crystal" : "mushroom") : (r < 0.65 ? "mushroom" : "crystal");
+    };
+    const GROTTO_NAME = { mushroom: "Mushroom grotto", crystal: "Crystal grotto", sandstone: "Sandstone grotto", ice: "Ice grotto", jungle: "Jungle grotto", hell: "Ember grotto" };
+    // [name, per 1000 columns, plan(x0) -> [x0, x1, y0, y1, build, name?] | null]
+    // About the same total as before (~16 per 1000 columns), all still kept GAP.under apart.
     const UNDER = [
-      ["Mineshaft", 4, (x0) => { const len = 40 + Math.floor(rng() * 30); const fy = deepY(x0, x0 + len, 30, 120); return fy && [x0 - 1, x0 + len + 1, fy - 3, fy + 14, () => S.buildMineshaft(api, rng, x0, fy, len, chests, spawners)]; }],
-      ["Buried cabin", 4, (x0) => { const fy = deepY(x0, x0 + 13, 30, 140); return fy && [x0 - 4, x0 + 17, fy - 6, fy + 1, () => S.buildUnderCabin(api, rng, x0, fy, chests)]; }],
-      ["Crystal cavern", 3, (x0) => { const rx = 14 + Math.floor(rng() * 8), ry = 7 + Math.floor(rng() * 4); const cy = deepY(x0, x0 + rx * 2, 70, 140); return cy && [x0 - 1, x0 + rx * 2 + 1, cy - ry - 2, cy + ry + 2, () => S.buildCavern(api, rng, x0 + rx, cy, rx, ry, chests)]; }],
-      ["Stone vault", 2, (x0) => { const rooms = 2 + Math.floor(rng() * 2); const fy = deepY(x0, x0 + rooms * 12, 90, 150); return fy && [x0 - 6, x0 + rooms * 12 + 6, fy - 7, fy + 1, () => S.buildVault(api, rng, x0, fy, rooms, chests, spawners)]; }],
-      ["Shrine", 2.5, (x0) => { const cy = deepY(x0, x0 + 12, 45, 130); return cy && [x0 - 5, x0 + 17, cy - 3, cy + 3, () => S.buildShrine(api, x0 + 6, cy)]; }]
+      ["Sword shrine", 1.2, (x0) => { const fy = deepY(x0, x0 + 30, 50, 150); return fy && [x0 - 6, x0 + 36, fy - 12, fy + 1, () => S.buildSwordShrine(api, rng, x0 + 15, fy)]; }],
+      ["Mineshaft", 3.5, (x0) => { const len = 40 + Math.floor(rng() * 30); const fy = deepY(x0, x0 + len, 30, 120); return fy && [x0 - 1, x0 + len + 1, fy - 3, fy + 14, () => S.buildMineshaft(api, rng, x0, fy, len, chests, spawners)]; }],
+      ["Ruined bridge", 1.2, (x0) => { const len = 26 + Math.floor(rng() * 12); const fy = deepY(x0, x0 + len, 40, 140); return fy && [x0 - 6, x0 + len + 6, fy - 7, fy + 12, () => S.buildRuinedBridge(api, rng, x0, fy, len, chests)]; }],
+      ["Bunker", 1.5, (x0) => { const rooms = 2 + Math.floor(rng() * 2); const fy = deepY(x0, x0 + rooms * 10, 60, 150); return fy && [x0 - 5, x0 + rooms * 10 + 5, fy - 6, fy + 4, () => S.buildBunker(api, rng, x0, fy, rooms, chests, spawners)]; }],
+      ["Outpost", 2.5, (x0) => { const fy = deepY(x0, x0 + 17, 30, 140); return fy && [x0 - 5, x0 + 22, fy - 11, fy + 1, () => S.buildOutpost(api, rng, x0, fy, chests)]; }],
+      ["Grotto", 3, (x0) => {
+        const rx = 11 + Math.floor(rng() * 6), ry = 6 + Math.floor(rng() * 3), cy = deepY(x0, x0 + rx * 2, 35, 150);
+        if (!cy) return null;
+        const theme = grottoTheme(x0 + rx, cy);
+        return [x0 - 6, x0 + rx * 2 + 6, cy - ry - 2, cy + ry + 2, () => S.buildGrotto(api, rng, x0 + rx, cy, rx, ry, theme, chests), GROTTO_NAME[theme]];
+      }],
+      ["Abandoned library", 0.8, (x0) => { const fy = deepY(x0, x0 + 18, 45, 140); return fy && [x0 - 5, x0 + 23, fy - 10, fy + 1, () => S.buildLibrary(api, rng, x0, fy, chests)]; }],
+      ["Spider nest", 1, (x0) => { const rx = 8 + Math.floor(rng() * 4), ry = 4 + Math.floor(rng() * 2); const cy = deepY(x0, x0 + rx * 2, 40, 150); return cy && [x0 - 5, x0 + rx * 2 + 5, cy - ry - 1, cy + ry + 2, () => S.buildSpiderNest(api, rng, x0 + rx, cy, rx, ry, chests, spawners)]; }],
+      ["Mud-flooded ruin", 1, (x0) => { const fy = deepY(x0, x0 + 15, 40, 140); return fy && [x0 - 5, x0 + 20, fy - 10, fy + 1, () => S.buildFloodedRuin(api, rng, x0, fy, chests)]; }]
     ];
     for (const [name, count, plan] of UNDER) {
       let made = 0;
@@ -351,7 +373,7 @@
         const p = plan(x0);
         if (!p || !free(p[0], p[1], p[2], p[3], GAP.under)) continue;
         p[4]();
-        mark(name, p[0], p[1], p[2], p[3]);
+        mark(p[5] || name, p[0], p[1], p[2], p[3]);
         made++;
       }
     }
