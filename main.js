@@ -47,6 +47,7 @@
   let profile = Character.load();                        // your saved look (+ name)
   if (!profile.name) profile.name = (localStorage.getItem("freeraria-name") || "").slice(0, 14);
   const remotes = new Map();
+  let pendingWorldImport = null, pendingPlayerImport = null, hostImportedWorld = false;
   const projectiles = [], particles = [], flashes = [], toasts = [], lights = [];
   let fps = 0, fpsAcc = 0, fpsFrames = 0;
   const toastSeen = {};
@@ -412,7 +413,7 @@
 
   // ---------------------------------------------------------------- world
   // W, H: world size (the host's, sent with the world); explored: the host's map fog data
-  function buildWorld(seed, modList, wallList, liquidList, explored, W, H, boxList, dropList) {
+  function buildWorld(seed, modList, wallList, liquidList, explored, W, H, boxList, dropList, clock) {
     const t0 = performance.now();
     if (mapui) mapui.save();
     chunks = null; mapui = null;
@@ -447,14 +448,18 @@
     drops.load(dropList);
     mapui = MapUI.create(world, { minimap: document.getElementById("minimap"), players: mapPlayers, settings });
     mapui.importExplored(explored);
+    if (Number.isFinite(clock)) setClock(clock);
     console.info("[Freeraria] World " + world.W + "x" + world.H + " generated in " + Math.round(performance.now() - t0) + " ms, " + world.structures.length + " structures");
+  }
+  function buildSavedWorld(save) {
+    buildWorld(save.seed, save.mods, save.wmods, save.lmods, save.ex, save.W, save.H, save.ct, save.dr, save.clock);
   }
   function worldForSync() {
     const m = [], w = [];
     mods.forEach((id, i) => m.push([i % world.W, (i / world.W) | 0, id]));
     wmods.forEach((id, i) => w.push([i % world.W, (i / world.W) | 0, id]));
     return { seed: world.seed, W: world.W, H: world.H, mods: m, wmods: w, lmods: liquids ? liquids.forSync() : [],
-             ex: mapui ? mapui.exportExplored() : "", ct: chests ? chests.forSync() : [], dr: drops ? drops.forSync() : [] };
+             ex: mapui ? mapui.exportExplored() : "", ct: chests ? chests.forSync() : [], dr: drops ? drops.forSync() : [], clock: days + tod };
   }
   // everyone shown on the maps
   function mapPlayers() {
@@ -2316,11 +2321,23 @@
 
   function startGame() {
     ui.overlay.classList.add("hidden");
-    inv = new Array(INV_SIZE).fill(null);
-    for (const k in equip) equip[k] = null;
-    Items.START_INVENTORY.forEach(([id, n]) => addItem(id, n));
+    if (pendingPlayerImport) {
+      inv = pendingPlayerImport.inv.map((s) => s && { id: s.id, n: s.n });
+      for (const k in equip) equip[k] = pendingPlayerImport.equip[k] && { id: pendingPlayerImport.equip[k].id, n: pendingPlayerImport.equip[k].n };
+      sel = pendingPlayerImport.sel;
+      profile = pendingPlayerImport.profile;
+      if (pendingPlayerImport.name) profile.name = pendingPlayerImport.name;
+      player.name = profile.name || player.name;
+      Character.save(profile);
+      ui.name.value = player.name;
+    } else {
+      inv = new Array(INV_SIZE).fill(null);
+      for (const k in equip) equip[k] = null;
+      Items.START_INVENTORY.forEach(([id, n]) => addItem(id, n));
+      sel = 0;
+    }
     G.inv = inv;
-    sel = 0; player.hp = player.maxHp; player.dead = false; player.iframes = 0; player.breath = BREATH;
+    player.hp = player.maxHp; player.dead = false; player.iframes = 0; player.breath = BREATH;
     mobs = Mobs.create(mobApi, world.seed);
     spawnPlayer();
     running = true;
@@ -2342,10 +2359,32 @@
       localStorage.setItem("freeraria-settings", JSON.stringify({ zoom: settings.zoom, help: settings.help, mapReveal: settings.mapReveal }));
       if (k === "pvp") { toast(v ? "PvP is ON. You can hurt (and be hurt by) other PvP players." : "PvP is OFF"); if (net) net.sendMsg(player.name + (v ? " turned PvP on" : " turned PvP off")); }
     },
+    downloadWorld: () => downloadSave("frworld", () => {
+      if (mapui) mapui.save();
+      return SaveFiles.encodeWorld(worldForSync());
+    }),
+    downloadPlayer: () => downloadSave("frplayer", () => SaveFiles.encodePlayer({
+      inv, equip, sel, profile, name: player.name
+    })),
     testCabin, testKit, skipTime, toHell, testGear, testBossRoom, customize: () => Character.openEditor(),
     get music() { return music; },
     toggleMap: () => { if (mapui && running) mapui.toggle(playerCenter(), canvas); }
   };
+
+  async function downloadSave(extension, createBlob) {
+    try {
+      const blob = await createBlob();
+      const url = URL.createObjectURL(blob), link = document.createElement("a");
+      link.href = url; link.download = "freeraria-save." + extension;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast("Downloaded " + extension + " save");
+    } catch (e) {
+      toast("Could not export save: " + e.message);
+    }
+  }
 
   // ---------------------------------------------------------------- network glue
   function sendLook() { if (net && net.connected()) net.sendLook(Character.toNet(profile)); }
@@ -2375,15 +2414,19 @@
 
     net = Net.create({
       onStatus: setStatus,
-      onFail: () => { if (!running) setButtons(true); },
+      onFail: () => { hostImportedWorld = false; if (!running) setButtons(true); },
       onReady: (info) => {
         player.color = PLAYER_COLORS[(net.actorNr - 1) % PLAYER_COLORS.length];
-        if (info.host) buildWorld(seed, [], [], [], null);
+        if (info.host) {
+          if (hostImportedWorld && pendingWorldImport) { buildSavedWorld(pendingWorldImport); pendingWorldImport = null; }
+          else buildWorld(seed, [], [], [], null);
+          hostImportedWorld = false;
+        }
         startGame();
         sendLook();
         toast(info.host ? "Room \"" + info.room + "\" created. Click the room code (top right) to copy it." : "Joined room \"" + info.room + "\"");
       },
-      onWorld: (c) => buildWorld(c.seed, c.mods || [], c.wmods || [], c.lmods || [], c.ex || "", c.W, c.H, c.ct || [], c.dr || []),
+      onWorld: (c) => buildWorld(c.seed, c.mods || [], c.wmods || [], c.lmods || [], c.ex || "", c.W, c.H, c.ct || [], c.dr || [], c.clock),
       getWorldForSync: worldForSync,
       onState: (actor, d) => {
         if (!running) return;
@@ -2633,6 +2676,61 @@
     buildWorld(seedFromText(ui.seed.value), [], [], [], null);
     startGame();
     toast("Solo offline test. Seed " + world.seed);
+  });
+  const worldFileInput = document.getElementById("worldFileInput");
+  const playerFileInput = document.getElementById("playerFileInput");
+  const worldImportStatus = document.getElementById("worldImportStatus");
+  const playerImportStatus = document.getElementById("playerImportStatus");
+  document.getElementById("btnImportWorld").addEventListener("click", () => worldFileInput.click());
+  document.getElementById("btnImportPlayer").addEventListener("click", () => playerFileInput.click());
+  worldFileInput.addEventListener("change", async () => {
+    const file = worldFileInput.files && worldFileInput.files[0];
+    worldFileInput.value = "";
+    if (!file) return;
+    worldImportStatus.textContent = "Reading world file...";
+    try {
+      pendingWorldImport = await SaveFiles.decodeWorld(file);
+      worldImportStatus.textContent = "Loaded " + pendingWorldImport.W + " × " + pendingWorldImport.H + " world. Choose solo play or host it.";
+      document.getElementById("importedWorldActions").classList.remove("hidden");
+    } catch (e) {
+      pendingWorldImport = null;
+      document.getElementById("importedWorldActions").classList.add("hidden");
+      worldImportStatus.textContent = "Import failed: " + e.message;
+    }
+  });
+  playerFileInput.addEventListener("change", async () => {
+    const file = playerFileInput.files && playerFileInput.files[0];
+    playerFileInput.value = "";
+    if (!file) return;
+    playerImportStatus.textContent = "Reading player file...";
+    try {
+      pendingPlayerImport = await SaveFiles.decodePlayer(file);
+      profile = pendingPlayerImport.profile;
+      if (pendingPlayerImport.name) profile.name = pendingPlayerImport.name;
+      ui.name.value = profile.name;
+      Character.save(profile);
+      playerImportStatus.textContent = "Loaded inventory, hotbar, equipment and accessories for your next world.";
+    } catch (e) {
+      pendingPlayerImport = null;
+      playerImportStatus.textContent = "Import failed: " + e.message;
+    }
+  });
+  document.getElementById("btnPlayImported").addEventListener("click", () => {
+    if (!images) { worldImportStatus.textContent = "The game is still loading. Try again in a moment."; return; }
+    if (!pendingWorldImport) return;
+    if (net) { net.leave(); net = null; }
+    remotes.clear();
+    player.name = (ui.name.value || "").trim().slice(0, 14) || "Player";
+    buildSavedWorld(pendingWorldImport);
+    pendingWorldImport = null;
+    startGame();
+    toast("Imported world loaded. Seed " + world.seed);
+  });
+  document.getElementById("btnHostImported").addEventListener("click", () => {
+    if (!images) { worldImportStatus.textContent = "The game is still loading. Try again in a moment."; return; }
+    if (!pendingWorldImport) return;
+    hostImportedWorld = true;
+    connect("create");
   });
 
   // ---------------------------------------------------------------- boot

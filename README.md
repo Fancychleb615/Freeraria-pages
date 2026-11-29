@@ -20,6 +20,9 @@ of its own.
 - **Create Room**: host a world (optional seed). Click the room code in the top-right corner to copy it.
 - **Join Room**: type the host's room code. The host sends the seed and the world size, plus every block, wall and
   lava change so far and the explored part of the map.
+- **Save and import**: Settings can download gzip-compressed `.frworld` and `.frplayer` files. Import a world to
+  continue solo or host it for others; import a player file to restore its hotbar, inventory, armor, accessories
+  and character look in the next world or room. Files stay on your device unless you move them yourself.
 
 ## Controls
 | Key | Action |
@@ -42,6 +45,7 @@ of its own.
 On Android and iOS, touch controls appear in-game: hold the left pad to move and climb, use the right
 buttons to jump or toggle inventory, and tap the hotbar to select an item. Touching the world aims and uses
 the selected item; a long press keeps using it. Double-tap an interactive block to open or interact with it.
+The small gear button beside Inventory opens Settings.
 For desktop testing, append `?mobile=1` to the game URL to show the same controls and use them with a mouse.
 
 ## The world
