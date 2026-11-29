@@ -15,7 +15,7 @@
     BOREAL: 43, PINE_TOP: 44, MAHOGANY: 45, JUNGLE_TOP: 46, CACTUS: 47,
     TALL_GRASS: 48, FLOWER: 49, PEBBLE: 50, LOG: 51, LOG_R: 52, DRY_SHRUB: 53, SNOW_SHRUB: 54,
     JUNGLE_PLANT: 55, VINE: 56, BOREAL_PLANK: 57, MAHOGANY_PLANK: 58, CACTUS_BLOCK: 59, SANDSTONE_BRICK: 60,
-    // doors are 1x3: a bottom tile that holds the state (closed / open left / open right) + 2 parts above it
+    // doors are 1x2: a bottom tile that holds the state (closed / open left / open right) + 1 part above it
     DOOR_OL: 61, DOOR_OR: 62, DOOR_PART_O: 63
   };
 
@@ -294,7 +294,7 @@
     if (k === "ammo") lines.push(it.dmg + " damage arrow · fire it with a bow");
     if (k === "staff") lines.push(it.dmg + " magic damage · " + it.mana + " mana per cast");
     if (k === "boomerang") lines.push(it.dmg + " damage · thrown, comes back to you");
-    if (k === "tile") lines.push(it.tile === T.CHAIN ? "Hangs from blocks or walls · climb with W/S" : it.tile === T.DOOR ? "1x3 door · right-click to open / close" : "Placeable block");
+    if (k === "tile") lines.push(it.tile === T.CHAIN ? "Hangs from blocks or walls · climb with W/S" : it.tile === T.DOOR ? "Door, 2 tall · opens by itself when you walk up to it" : "Placeable block");
     if (k === "wall") lines.push("Placeable background wall");
     if (k === "material") lines.push("Crafting material");
     if (it.tile === T.ICE) lines.push("Slippery!");

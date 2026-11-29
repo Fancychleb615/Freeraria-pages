@@ -38,8 +38,8 @@
     for (let x = x0; x <= x0 + 9; x++) api.set(x, gy, T.STONE_BRICK);
     for (let x = x0; x <= x0 + 9; x++) for (let y = gy - 4; y <= gy - 1; y++) api.setWall(x, y, WL.PLANK);
     for (const sx of [x0, x0 + 9]) {
-      api.set(sx, gy - 4, T.PLANK);
-      api.set(sx, gy - 1, T.DOOR); api.set(sx, gy - 2, T.DOOR_PART); api.set(sx, gy - 3, T.DOOR_PART);   // closed 1x3 door
+      api.set(sx, gy - 4, T.PLANK); api.set(sx, gy - 3, T.PLANK);
+      api.set(sx, gy - 1, T.DOOR); api.set(sx, gy - 2, T.DOOR_PART);                                       // closed 1x2 door
     }
     for (let x = x0 - 1; x <= x0 + 10; x++) api.set(x, gy - 5, T.PLANK);
     for (let x = x0 + 1; x <= x0 + 8; x++) api.set(x, gy - 6, T.STONE_BRICK);
