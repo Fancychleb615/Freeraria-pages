@@ -17,7 +17,10 @@
     JUNGLE_PLANT: 55, VINE: 56, BOREAL_PLANK: 57, MAHOGANY_PLANK: 58, CACTUS_BLOCK: 59, SANDSTONE_BRICK: 60,
     // doors are 1x2: a bottom tile that holds the state (closed / open left / open right) + 1 part above it
     DOOR_OL: 61, DOOR_OR: 62, DOOR_PART_O: 63,
-    STORAGE_CHEST: 64
+    STORAGE_CHEST: 64,
+    // underground structures (v1.9)
+    SPIKES: 65, COBWEB: 66, CRUMBLE: 67, GLOW_MUSHROOM: 68, MUSHROOM_GRASS: 69, MUSHROOM_CAP: 70, MUSHROOM_STEM: 71,
+    BOOKSHELF: 72, SWORD_PEDESTAL: 73, PEDESTAL: 74, ICICLE: 75
   };
 
   // solid: blocks movement · opaque: blocks light and hides the wall behind it
@@ -94,7 +97,21 @@
     [T.DOOR_OR]:     { name: "Door (open)",                       hard: 2,   drop: "door",                          color: "#a8743f", door: "base", ground: 1, open: 1 },
     [T.DOOR_PART_O]: { name: "Door (open)",                       hard: 2,   drop: null,                            color: "#a8743f", door: "part" },
     // craftable storage chest (right-click to open; contents live in storage.js)
-    [T.STORAGE_CHEST]:{ name: "Wooden Chest",                     hard: 2,   drop: "storageChest", tex: "storageChest", color: "#8a6a3a", ground: 1, storage: 1 }
+    [T.STORAGE_CHEST]:{ name: "Wooden Chest",                     hard: 2,   drop: "storageChest", tex: "storageChest", color: "#8a6a3a", ground: 1, storage: 1 },
+    // ---- underground structures (v1.9) ----
+    // spikes: hurt on touch · web: slows you down · crumble: breaks a moment after you stand on it
+    // pedestal: 1 = the sword in the stone (right-click pulls it out and wakes the Bone Colossus)
+    [T.SPIKES]:        { name: "Spikes",           hard: 1.5,  drop: "spikes",       tex: "spikes",        color: "#9aa0ab", ground: 1, spikes: 1 },
+    [T.COBWEB]:        { name: "Cobweb",           hard: 0.15, drop: null,           tex: "cobweb",        color: "#d8dce4", web: 1 },
+    [T.CRUMBLE]:       { name: "Cracked Brick",    solid: 1, opaque: 1, hard: 1, drop: null, tex: "crumbleBrick", color: "#76767f", crumble: 1 },
+    [T.GLOW_MUSHROOM]: { name: "Glowing Mushroom", hard: 0.1,  drop: "glowMushroom", tex: "glowMushroom",  color: "#4ac8ff", ground: 1, light: 0.55 },
+    [T.MUSHROOM_GRASS]:{ name: "Mushroom Grass",   solid: 1, opaque: 1, hard: 2, drop: "mud", tex: "mushroomGrass", color: "#3a5aa8", light: 0.12 },
+    [T.MUSHROOM_CAP]:  { name: "Mushroom Cap",     solid: 1, hard: 1.5, drop: "glowMushroom", tex: "mushroomCap", color: "#3a7ad8", light: 0.35 },
+    [T.MUSHROOM_STEM]: { name: "Mushroom Stem",    hard: 1.5,  drop: null,           tex: "mushroomStem",  color: "#c8d0e0" },
+    [T.BOOKSHELF]:     { name: "Bookshelf",        hard: 2,    drop: "bookshelf",    tex: "bookshelf",     color: "#6a4a2a" },
+    [T.SWORD_PEDESTAL]:{ name: "Sword in the Stone", hard: 4,  drop: null,           tex: "swordPedestal", color: "#a8a8b8", ground: 1, pedestal: 1, light: 0.45 },
+    [T.PEDESTAL]:      { name: "Stone Pedestal",   hard: 4,    drop: "stoneBrick",   tex: "pedestal",      color: "#8d8d96", ground: 1 },
+    [T.ICICLE]:        { name: "Icicle",           hard: 0.3,  drop: "ice",          tex: "icicle",        color: "#bfefff", hang: 1, light: 0.3 }
   };
   // tree tops: oak keeps its old id (LEAVES), the others have their own
   TILES[T.LEAVES].crown = "oak";
@@ -192,6 +209,9 @@
     hellforge:  { name: "Hellforge",    icon: "hellforge",  kind: "tile", tile: T.HELLFORGE },
     door:       { name: "Wooden Door",  icon: "door",       kind: "tile", tile: T.DOOR },
     storageChest:{ name: "Wooden Chest", icon: "storageChest", kind: "tile", tile: T.STORAGE_CHEST },
+    spikes:     { name: "Spikes",       icon: "spikes",     kind: "tile", tile: T.SPIKES },
+    glowMushroom:{ name: "Glowing Mushroom", icon: "glowMushroom", kind: "tile", tile: T.GLOW_MUSHROOM },
+    bookshelf:  { name: "Bookshelf",    icon: "bookshelf",  kind: "tile", tile: T.BOOKSHELF },
     copperOre:  { name: "Copper Ore",   icon: "copperOre",  kind: "tile", tile: T.COPPER_ORE },
     ironOre:    { name: "Iron Ore",     icon: "ironOre",    kind: "tile", tile: T.IRON_ORE },
     silverOre:  { name: "Silver Ore",   icon: "silverOre",  kind: "tile", tile: T.SILVER_ORE },

@@ -7,6 +7,8 @@
 // The room's Master Client (or you, in Solo) runs all mob AI and spawning and sends
 // snapshots ~10x per second. Everyone else just draws the mobs smoothly.
 // Fireballs are "mobs" too (projectile: 1), so they sync for free.
+// Mini boss: the Bone Colossus (woken by pulling the sword out of a Sword Shrine's stone). Its floating
+// skull can't be hurt; its two hands slam and sweep at you, and killing both hands kills it.
 (function () {
   const TS = 16;
   // drops: [item, min, max, chance]
@@ -52,7 +54,11 @@
                 drops: [["gel", 2, 4, 1], ["vine", 1, 1, 0.25]] },
     hornet:   { name: "Hornet",        w: 13, h: 11, hp: 40, dmg: 15, hostile: 1, fly: 1, ai: "flyer", speed: 190, swoop: 1, shoots: "stingerShot", draw: "flap", sprite: "hornet",
                 drops: [["stinger", 1, 1, 0.7]] },
-    stingerShot:{ name: "Stinger",     w: 6,  h: 6,  hp: 1,  dmg: 10, hostile: 1, fly: 1, projectile: 1, draw: "rot", sprite: "stingerShot", drops: [] }
+    stingerShot:{ name: "Stinger",     w: 6,  h: 6,  hp: 1,  dmg: 10, hostile: 1, fly: 1, projectile: 1, draw: "rot", sprite: "stingerShot", drops: [] },
+    // ---- mini boss (no drops yet) ----
+    boneColossus: { name: "Bone Colossus", w: 40, h: 36, hp: 1,  dmg: 0,  hostile: 1, fly: 1, noclip: 1, boss: 1, invuln: 1, sprite: "colossusSkull", light: 0.5, kb: 0, drops: [] },
+    colossusHand: { name: "Colossus Hand", w: 22, h: 20, hp: 260, dmg: 22, hostile: 1, fly: 1, noclip: 1, boss: 1, sprite: "colossusHand", kb: 0.08, drops: [] },
+    boneShard:  { name: "Bone Shard",    w: 6,  h: 6,  hp: 1,  dmg: 14, hostile: 1, fly: 1, projectile: 1, draw: "rot", sprite: "boneShard", drops: [] }
   };
   const TYPE_LIST = Object.keys(TYPES);
   const MAX_MOBS = 30;
@@ -136,7 +142,7 @@
 
     function spawn(type, x, y, extra) {
       const t = TYPES[type];
-      if (!t.projectile) { let n = 0; for (const m of mobs.values()) if (!TYPES[m.type].projectile) n++; if (n >= MAX_MOBS) return null; }
+      if (!t.projectile && !(extra && extra.force)) { let n = 0; for (const m of mobs.values()) if (!TYPES[m.type].projectile) n++; if (n >= MAX_MOBS) return null; }
       const m = Object.assign({
         id: api.myActor() * 100000 + (++counter), type, x, y, w: t.w, h: t.h, vx: 0, vy: 0,
         hp: t.hp, maxHp: t.hp, facing: rng() < 0.5 ? -1 : 1, dir: rng() < 0.5 ? -1 : 1,
@@ -256,6 +262,10 @@
         ang += clamp(diff, -2.4 * dt, 2.4 * dt);
         const sp = n && n.d < 6 * TS ? 210 : 165;
         if (m.kbT <= 0) { m.vx = Math.cos(ang) * sp; m.vy = Math.sin(ang) * sp; }
+      } else if (m.type === "boneColossus") {
+        thinkColossus(m, dt);
+      } else if (m.type === "colossusHand") {
+        if (!thinkHand(m, dt)) return;
       } else if (t.projectile) {
         if (m.life > 4) { mobs.delete(m.id); return; }
         if (t.grav) m.vy = Math.min(m.vy + t.grav * dt, 500);
@@ -281,7 +291,7 @@
         }
       }
       moveBody(m, dt);
-      if (Math.abs(m.vx) > 5 && m.type !== "fireImp" && t.ai !== "turret") m.facing = m.vx > 0 ? 1 : -1;
+      if (Math.abs(m.vx) > 5 && m.type !== "fireImp" && t.ai !== "turret" && !t.boss) m.facing = m.vx > 0 ? 1 : -1;
       // lava burns everything that isn't from the Underworld
       if (!t.fireImmune && inLava(m)) {
         m.lavaT += dt;
@@ -291,6 +301,86 @@
           if (res) api.killed(res);
         }
       }
+    }
+
+    // ---------------- Bone Colossus (authority only) ----------------
+    const handsOf = (bodyId) => [...mobs.values()].filter((h) => h.type === "colossusHand" && h.body === bodyId);
+    // the skull floats above the nearest player and spits bone shards; it dies once both hands are gone
+    function thinkColossus(m, dt) {
+      const hands = handsOf(m.id);
+      if (!hands.length && m.life > 1) {
+        mobs.delete(m.id);
+        api.killed({ id: m.id, type: m.type, x: Math.round(m.x + m.w / 2), y: Math.round(m.y + m.h / 2), drops: [], lava: 0 });
+        return;
+      }
+      const n = nearest(m, 80);
+      if (n) {
+        const gx = n.p.x + n.p.w / 2 - m.w / 2, gy = n.p.y - 5.5 * TS + Math.sin(time * 1.3) * 8;
+        const a = Math.min(1, dt * 1.5);
+        m.vx += (clamp((gx - m.x) * 1.5, -75, 75) - m.vx) * a; m.vy += (clamp((gy - m.y) * 1.5, -60, 60) - m.vy) * a;
+        m.facing = n.dx > 0 ? 1 : -1;
+        m.shootCd -= dt * (hands.length < 2 ? 1.6 : 1);     // angrier with one hand left
+        if (m.shootCd <= 0 && n.d < 30 * TS) {
+          m.shootCd = 3.2 + rng() * 1.5;
+          const base = Math.atan2(n.dy, n.dx);
+          for (const s of [-0.28, 0, 0.28]) spawn("boneShard", m.x + m.w / 2 - 3, m.y + m.h - 8, { vx: Math.cos(base + s) * 190, vy: Math.sin(base + s) * 190, owner: m.id });
+        }
+      } else { m.vx *= 0.9; m.vy *= 0.9; }
+    }
+    // hands: hover beside the skull, then either rise above you and SLAM down, or wind up beside you and SWEEP across
+    function thinkHand(m, dt) {
+      const body = mobs.get(m.body);
+      if (!body) { mobs.delete(m.id); return false; }
+      const n = nearest(m, 80), side = m.side;
+      const enraged = handsOf(m.body).length < 2;
+      m.facing = side;
+      const steer = (tx, ty, sp, k) => {
+        const a = Math.min(1, dt * k);
+        m.vx += (clamp((tx - m.x) * 4, -sp, sp) - m.vx) * a; m.vy += (clamp((ty - m.y) * 4, -sp, sp) - m.vy) * a;
+      };
+      if (!n && m.state !== "hover") m.state = "hover";
+      if (m.kbT > 0) return true;
+      const px = n ? n.p.x + n.p.w / 2 - m.w / 2 : 0, feet = n ? n.p.y + n.p.h : 0;
+      switch (m.state) {
+        case "rise":                                          // get above the player...
+          steer(px, feet - 7 * TS, enraged ? 420 : 340, 6);
+          if (m.timer <= 0) { m.state = "slam"; m.vx = 0; m.vy = 60; m.slamY = feet; m.timer = 1.4; }
+          break;
+        case "slam":                                          // ...and come crashing down
+          m.vx *= 0.85; m.vy = Math.min(m.vy + 2600 * dt, 680);
+          if ((m.y + m.h >= m.slamY - 2 && solidRect(m.x + 2, m.y + m.h, m.w - 4, 2)) || m.y + m.h > m.slamY + 2 * TS || m.timer <= 0) {
+            m.state = "stuck"; m.vx = m.vy = 0; m.timer = enraged ? 0.55 : 0.85;
+          }
+          break;
+        case "stuck":                                         // stuck in the floor for a moment: hit it!
+          m.vx = m.vy = 0;
+          if (m.timer <= 0) { m.state = "hover"; m.timer = (enraged ? 0.7 : 1.5) + rng() * 0.8; }
+          break;
+        case "wind":                                          // pull back beside the player...
+          steer(px + side * 7 * TS, feet - m.h - 2, 360, 6);
+          if (m.timer <= 0) { m.state = "sweep"; m.vx = -side * (enraged ? 470 : 400); m.vy = 0; m.timer = 0.85; }
+          break;
+        case "sweep":                                         // ...then swipe straight across
+          m.vy *= 0.9;
+          if (m.timer <= 0) { m.state = "hover"; m.timer = (enraged ? 0.6 : 1.3) + rng() * 0.8; }
+          break;
+        default: {
+          m.state = "hover";
+          steer(body.x + body.w / 2 + side * 46 - m.w / 2, body.y + body.h - 6 + Math.sin(time * 2 + side) * 6, 180, 4);
+          if (n && m.timer <= 0) {
+            m.state = rng() < 0.55 ? "rise" : "wind";
+            m.timer = m.state === "rise" ? (enraged ? 0.7 : 1.0) : (enraged ? 0.55 : 0.8);
+          }
+        }
+      }
+      return true;
+    }
+    // wake the Bone Colossus above (px, py) (pixels); only one at a time
+    function summonColossus(px, py) {
+      if ([...mobs.values()].some((m) => m.type === "boneColossus")) return null;
+      const b = spawn("boneColossus", px - TYPES.boneColossus.w / 2, py, { force: 1, shootCd: 4, facing: 1 });
+      for (const side of [-1, 1]) spawn("colossusHand", px + side * 46 - 11, py + 30, { force: 1, body: b.id, side, facing: side, state: "hover", timer: side < 0 ? 1.6 : 2.8 });
+      return b;
     }
 
     // ---------------- spawning (authority only) ----------------
@@ -474,6 +564,7 @@
       const m = mobs.get(id);
       if (!m) return null;
       const t = TYPES[m.type];
+      if (t.invuln) return null;                         // the Colossus skull: hit its hands instead
       m.hp -= dmg; m.hurt = 0.2;
       if (!t.projectile) { m.vx = kx * (t.kb || 1); m.vy = ky * (t.kb || 1); m.kbT = t.noclip ? 0.1 : 0.25; }
       if (t.passive) { m.flee = 5; m.dir = kx > 0 ? 1 : -1; if (t.move === "bird") m.flying = 2.5; }
@@ -509,6 +600,35 @@
       ctx.fillRect(f > 0 ? x + 8 : x + 4 - reach, y + 11, reach, 2);
     }
 
+    // the skull with bony arms reaching to each hand and a short spine dangling under it
+    function drawColossus(ctx, images, m) {
+      const cx = m.x + m.w / 2, by = m.y + Math.sin(time * 2.2) * 1.5;
+      const hands = [...mobs.values()].filter((h) => h.type === "colossusHand");
+      for (const h of hands) {
+        if (Math.hypot(h.x - m.x, h.y - m.y) > 260) continue;
+        const sx = cx + (h.x + h.w / 2 < cx ? -14 : 14), sy = by + m.h - 6;
+        const hx = h.x + h.w / 2, hy = h.y + h.h / 2;
+        const out = hx < cx ? -1 : 1, ex = (sx + hx) / 2 + out * 14, ey = (sy + hy) / 2 + 12;   // elbows bend out and down
+        for (const [w, col] of [[5, "#2a2420"], [3, "#d8d0bc"]]) {
+          ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = "round";
+          ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.lineTo(hx, hy); ctx.stroke();
+        }
+        ctx.fillStyle = "#ece6d4"; ctx.fillRect(Math.round(ex) - 2, Math.round(ey) - 2, 4, 4);
+      }
+      ctx.fillStyle = "#2a2420";
+      for (let i = 0; i < 4; i++) { const vx = Math.round(cx - 3 + Math.sin(time * 2 + i) * i * 0.8), vy = Math.round(by + m.h - 2 + i * 6); ctx.fillRect(vx - 1, vy - 1, 8, 6); }
+      ctx.fillStyle = "#e6dec8";
+      for (let i = 0; i < 4; i++) { const vx = Math.round(cx - 3 + Math.sin(time * 2 + i) * i * 0.8), vy = Math.round(by + m.h - 2 + i * 6); ctx.fillRect(vx, vy, 6, 4); }
+      const img = images.colossusSkull;
+      ctx.drawImage(img, Math.round(cx - img.width / 2), Math.round(by + m.h - img.height));
+    }
+    function drawHand(ctx, images, m) {
+      const img = Math.abs(m.vy) > 250 || Math.abs(m.vx) > 300 ? images.colossusFist : images.colossusHand;
+      ctx.translate(Math.round(m.x + m.w / 2), Math.round(m.y + m.h / 2));
+      if (m.facing < 0) ctx.scale(-1, 1);
+      ctx.drawImage(img, -img.width / 2, -img.height / 2);
+    }
+
     function drawRotated(ctx, img, cx, cy, a) {
       ctx.save();
       ctx.translate(Math.round(cx), Math.round(cy));
@@ -525,6 +645,7 @@
         ctx.save();
         if (m.hurt > 0) ctx.globalAlpha = 0.5;
         if (m.tp > 0) ctx.globalAlpha = 1 - m.tp / 0.4 * 0.8;
+        if (t.boss) { if (m.type === "boneColossus") drawColossus(ctx, images, m); else drawHand(ctx, images, m); ctx.restore(); continue; }
         if (m.type === "skeleton" && !images.skeleton) drawSkeleton(ctx, m);
         else if (t.segments) {
           const pts = segmentPoints(m);
@@ -565,7 +686,7 @@
     }
 
     return {
-      mobs, update, snapshot, applySnapshot, hit, draw, spawn,
+      mobs, update, snapshot, applySnapshot, hit, draw, spawn, summonColossus,
       remove: (id) => mobs.delete(id),
       all: () => mobs.values()
     };

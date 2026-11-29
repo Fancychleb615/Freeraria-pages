@@ -90,8 +90,35 @@ kept well apart: at least 70 tiles between surface builds, 45 in the desert, 26 
     buried treasure room. Its 3 chests use the pyramid loot table.
   - one or two broken **desert ruins** per desert
 - **Underground:**
-  - about 10 **mineshafts** and 10 **buried cabins**
-  - 7 **moss & crystal caverns**, 5 **stone vaults** and 6 brick **shrines**
+  - about 8 **mineshafts** (timber corridors with rope shafts down to side rooms)
+  - about 6 **outposts**: underground cabins in the biome's own wood or sandstone, with furniture, torches, a chest,
+    and sometimes a second floor (rope + platforms) with bookshelves and another chest
+  - about 3 **Sword Shrines**: tall mossy brick halls with a **sword in the stone** on a dais (see below)
+  - about 4 **bunkers**: rows of ruined brick rooms with missing bricks, cobwebs, skeletons, loot, and spike pits
+    hidden under **cracked bricks** that give way when you stand on them
+  - about 3 **ruined bridges**: a broken brick bridge over a chasm (gaps, cracked bricks, collapsed pillars, spikes
+    at the bottom and a rope to climb back up), with a chest on the bridge
+  - about 7 **grottos**, themed by the biome above and depth: **mushroom** (glowing blue grass, giant glowing
+    mushrooms), **crystal**, **sandstone** (desert), **ice** (glowing icicles, snow), **jungle** (vines, ferns) and
+    **ember** (obsidian, hellstone and a small lava pool, just above the Underworld)
+  - about 2 **spider nests** (thick cobwebs, a web-wrapped chest), 2 **mud-flooded ruins** (dig down through the mud
+    to the chest) and 2 **abandoned libraries** (bookshelves, a reading desk, a gallery and a chest of magic loot)
+  - Every underground build carves 3-tile-tall entrance tunnels with solid floor on both sides, and everything
+    is placed from the world seed, so all players get the same layout. Changes during play (opened chests,
+    broken bricks, the pulled sword) travel through the normal tile sync.
+
+### Traps
+- **Spikes:** 14 damage and a knock-up when you touch them (craft 4 at an anvil from 1 Iron Bar + 4 Stone).
+- **Cobwebs:** you move at a crawl inside them; any tool clears one in a single hit.
+- **Cracked bricks:** give way about half a second after you stand on them.
+
+### Sword Shrines and the Bone Colossus (mini boss)
+Right-click the sword in the stone to pull it out. You get the sword (a Greatblade, Mandible Blade or Ice Blade;
+deeper shrines can hold a Titan Claymore), and the **Bone Colossus** wakes up: a giant floating skull that can't
+be hurt, with two huge bony hands. The hands either rise above you and **slam** down (they're stuck in the floor
+for a moment afterwards: hit them!) or pull back beside you and **sweep** across. The skull spits bone shards. Kill
+both hands (260 HP each) to destroy it; the last hand gets faster. It drops nothing yet. Online, the host decides
+who pulls the sword (so only one player can get it) and runs the boss like any other mob.
 - **Underworld:**
   - a **hell-brick bridge** over every big lava lake
   - about 10 **hell towers**
@@ -308,6 +335,7 @@ below to `assets/` and push; it's picked up automatically.
 | **Biome mobs** | `Scorpion.png` (16×10), `Vulture.png` (18×12), `Antlion.png` (16×12), `SandBall.png` (8×8), `Mummy.png` (14×28), `ArcticFox.png` (16×10), `Penguin.png` (10×13), `IceSlime.png` (16×16), `Wolf.png` (20×13), `Frog.png` (10×8), `Parrot.png` (12×10), `JungleSlime.png` (16×16), `Hornet.png` (14×12), `StingerShot.png` (8×8, flying right) |
 | **Doors** | `DoorClosed.png` (16×32), `DoorOpen.png` (16×32: the open door seen edge-on at the right side; mirrored for the other side). Generated ones take their colour from your `Wood Door open.png`, which stays the Wooden Door item icon |
 | **Storage chest** | `StorageChest.png` (16×16) |
+| **Underground (v1.9)** | `Spikes.png`, `Cobweb.png`, `CrackedBrick.png`, `GlowingMushroom.png`, `MushroomGrass.png`, `MushroomCap.png`, `MushroomStem.png`, `Bookshelf.png`, `SwordPedestal.png`, `Pedestal.png`, `Icicle.png`, `ColossusSkull.png` (40×36), `ColossusHand.png` / `ColossusFist.png` (24×22), `BoneShard.png` (8×8) |
 | **Special loot** | `Greatblade.png`, `TitanClaymore.png`, `Doombringer.png` (16×16 icons), `GreatbladeLong.png`, `TitanClaymoreLong.png`, `DoombringerLong.png` (17×64 swing sprites, tip up, grip at y=56), `GrapplingHook.png` (item), `HookHead.png` (8×8 flying hook, pointing right), `SpelunkerCharm.png` |
 | **Backgrounds** (optional, any size; sky-blue pixels become transparent) | `Background-desert.png`, `Background-snow.png`, `Background-jungle.png` (each biome's main layer, like `Background-plains.png`), `Background-hell.png` (the Underworld's far layer) |
 | Pickaxes | `CopperPicaxe.png`, `GoldPicaxe.png`, `SilverPicaxe.png`, `MythrilPicaxe.png`, `MoltenPicaxe.png` (iron = your `Picaxe.png`) |
@@ -356,7 +384,7 @@ the game checks for each optional file and uses the drawn sprite when it isn't t
 - `storage.js`: storage chest contents and the one-player-at-a-time lock.
 - `mobs.js`: mob types and AI (walkers, slimes, flyers, turrets, shots), biome spawning, snapshots, drawing.
 - `network.js`: Photon rooms and events (edits incl. doors, swings, damage, projectiles, mobs, time, lava, world sync,
-  `LOOK` appearance, `CHEST` / `CHEST_LOCK` storage chests, `DROP` / `DROP_REQ` / `DROP_TAKE` dropped items). `STATE` also carries the animation state and the grappling hook position..
+  `LOOK` appearance, `CHEST` / `CHEST_LOCK` storage chests, `DROP` / `DROP_REQ` / `DROP_TAKE` dropped items, `SHRINE_PULL` / `SHRINE_GIVE` the sword in the stone). `STATE` also carries the animation state and the grappling hook position..
 - `ui.js`: hotbar, inventory, equipment, crafting, settings, room code, HP/mana/status.
 - `main.js`: player, physics (climbing, lava, ice, grappling hook), doors, items, weapons (incl. giant swords),
   day/night, chests, rendering order, trees and props, input, network glue.

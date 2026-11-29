@@ -177,7 +177,10 @@
                   fireImp: "#c8321e", hellbat: "#a02a1a", lavaSlime: "#ff6a1e", boneSerpent: "#f2ead8", fireball: "#ffb02e",
                   scorpion: "#b8783a", vulture: "#5a3e2a", antlion: "#d8b46a", sandball: "#e0c078", mummy: "#d8c8a0",
                   arcticFox: "#f6f8fb", penguin: "#1e2230", iceSlime: "#a8e0f8", wolf: "#8a8e98", frog: "#4aa83a",
-                  parrot: "#e0302a", jungleSlime: "#5ab040", hornet: "#e8b020", stingerShot: "#c8a020" }[msg.t] || "#ccc";
+                  parrot: "#e0302a", jungleSlime: "#5ab040", hornet: "#e8b020", stingerShot: "#c8a020",
+                  boneColossus: "#ece6d4", colossusHand: "#ece6d4", boneShard: "#ece6d4" }[msg.t] || "#ccc";
+    if (msg.t === "boneColossus") { toast("The Bone Colossus crumbles to dust!"); for (let i = 0; i < 40; i++) particles.push({ x: msg.x, y: msg.y, vx: (Math.random() - 0.5) * 320, vy: -Math.random() * 260, life: 1.2, color: i % 3 ? "#ece6d4" : "#a8a08a" }); }
+    if (msg.t === "colossusHand") toast("A Colossus hand shatters!", "handdown");
     for (let i = 0; i < 14; i++) particles.push({ x: msg.x, y: msg.y, vx: (Math.random() - 0.5) * 180, vy: -Math.random() * 180, life: 0.7, color: col });
     if (msg.k === myActor() && msg.d && msg.d.length) {
       msg.d.forEach(([id, n]) => give(id, n));
@@ -445,6 +448,7 @@
   function breakTile(x, y, doGive) {
     const changes = [];
     if (storageHasItems(x, y) || (def(getTile(x, y)).solid && storageHasItems(x, y - 1))) { toast("Empty the chest first", "chestfull"); return changes; }
+    if (def(getTile(x, y)).pedestal === 1 || getTile(x, y - 1) === T.SWORD_PEDESTAL) { toast("Right-click the sword to pull it out of the stone", "pedestal"); return changes; }
     const remove = (tx, ty) => {
       const id = getTile(tx, ty);
       if (id === T.AIR) return;
@@ -964,7 +968,7 @@
     for (let y = Math.floor(cy - R); y <= Math.ceil(cy + R); y++) for (let x = Math.floor(cx - R); x <= Math.ceil(cx + R); x++) {
       if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) > R || !inb(x, y) || getTile(x, y) === T.AIR) continue;
       const d = def(getTile(x, y));
-      if (d.chest || d.storage || (d.minTier || 0) >= 3) continue;  // bombs can't crack obsidian/hellstone/mythril or chests
+      if (d.chest || d.storage || d.pedestal || (d.minTier || 0) >= 3) continue;  // bombs can't crack obsidian/hellstone/mythril or chests
       changes.push(...breakTile(x, y, true));
     }
     if (net) net.sendTiles(changes);
@@ -1122,8 +1126,12 @@
       player.vy = Math.min(player.vy + 1400 * dt, 700);
     }
 
+    // cobwebs: everything moves at a crawl
+    const webbed = inWeb();
+    if (webbed) { player.vy = Math.min(player.vy, 80); player.canDouble = false; }
+    const webK = webbed ? 0.3 : 1;
     // horizontal, 1px steps, auto step-up onto 1-tile ledges
-    let dx = player.vx * dt;
+    let dx = player.vx * dt * webK;
     while (Math.abs(dx) > 0) {
       const step = clamp(dx, -1, 1);
       if (!rectHitsSolid(player.x + step, player.y, player.w, player.h)) player.x += step;
@@ -1136,7 +1144,7 @@
     }
 
     // vertical, with one-way platforms (hold S to drop through)
-    let dy = player.vy * dt;
+    let dy = player.vy * dt * webK;
     player.onGround = false;
     while (Math.abs(dy) > 0) {
       const step = clamp(dy, -1, 1);
@@ -1153,6 +1161,82 @@
     }
     if (!player.onGround && player.vy >= 0 && (rectHitsSolid(player.x, player.y + 1, player.w, player.h) || (!down && standingOnPlatform()))) player.onGround = true;
     if (player.onGround || player.climbing || hooked) player.canDouble = true;
+  }
+
+  // ---------------------------------------------------------------- traps: spikes, cobwebs, crumbling floors
+  const crumbleT = new Map();             // tile index -> seconds you've been standing on a cracked brick
+  function anyTileIn(x, y, w, h, test) {
+    const x0 = Math.floor(x / TS), x1 = Math.floor((x + w - 0.001) / TS), y0 = Math.floor(y / TS), y1 = Math.floor((y + h - 0.001) / TS);
+    for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (test(def(getTile(tx, ty)))) return true;
+    return false;
+  }
+  const inWeb = () => anyTileIn(player.x, player.y, player.w, player.h, (d) => d.web);
+  function updateTraps(dt) {
+    if (player.dead) return;
+    if (anyTileIn(player.x + 1, player.y + player.h - 9, player.w - 2, 9, (d) => d.spikes)) applyDamage(14, -player.facing * 60, -300, "spikes");
+    if (player.onGround) {
+      // cracked bricks give way a moment after you stand on them (everyone sees it: a normal tile edit)
+      const row = Math.floor((player.y + player.h + 1) / TS);
+      for (let tx = Math.floor((player.x + 1) / TS); tx <= Math.floor((player.x + player.w - 1) / TS); tx++) {
+        if (!def(getTile(tx, row)).crumble) continue;
+        const i = row * world.W + tx, t = (crumbleT.get(i) || 0) + dt;
+        crumbleT.set(i, t);
+        if (Math.random() < dt * 25) particles.push({ x: tx * TS + Math.random() * TS, y: row * TS, vx: (Math.random() - 0.5) * 30, vy: 20, life: 0.5, color: "#8a8a92" });
+        if (t > 0.45) {
+          crumbleT.delete(i);
+          setTile(tx, row, T.AIR); burst(tx, row, def(T.CRUMBLE).color, 6);
+          if (net) net.sendTiles([[tx, row, T.AIR, 0]]);
+        }
+      }
+    } else if (crumbleT.size) crumbleT.clear();
+  }
+
+  // ---------------------------------------------------------------- Sword Shrines (the sword in the stone)
+  // Which sword a pedestal holds: from the seed + its position, so it's the same for everyone.
+  function pedestalSword(x, y) {
+    const rng = WorldGen.chestRng(world.seed ^ 0x5a17, x, y);
+    const deep = y > Math.round(170 * world.H / 300);
+    const list = deep ? ["titanClaymore", "greatblade", "iceBlade"] : ["greatblade", "mandibleBlade", "iceBlade"];
+    return list[Math.floor(rng() * list.length)];
+  }
+  // right-click: the host decides (so only one player can ever pull a given sword)
+  function pullSword(x, y) {
+    if (!net || !net.connected() || net.isMaster()) shrinePull(x, y, myActor());
+    else net.sendShrinePull({ x, y });
+  }
+  function shrinePull(x, y, actor) {              // authority only
+    if (getTile(x, y) !== T.SWORD_PEDESTAL) return;
+    setTile(x, y, T.PEDESTAL);
+    const g = { a: actor, i: pedestalSword(x, y), x, y };
+    if (net && net.connected()) { net.sendTiles([[x, y, T.PEDESTAL, 0]]); net.sendShrineGive(g); }
+    onShrineGive(g);
+    if (mobs) mobs.summonColossus((x + 0.5) * TS, (y - 7) * TS);
+  }
+  function onShrineGive(g) {
+    if (!ITEMS[g.i]) return;
+    const me = g.a === myActor();
+    if (me) give(g.i, 1);
+    toast((me ? "You pull" : ((remotes.get(g.a) || {}).name || "Someone") + " pulls") + " the " + ITEMS[g.i].name + " from the stone... the Bone Colossus awakens!");
+    lights.push({ x: g.x + 0.5, y: g.y, s: 2.2, t: 1.2 });
+    for (let i = 0; i < 24; i++) particles.push({ x: (g.x + 0.5) * TS, y: g.y * TS + 4, vx: (Math.random() - 0.5) * 160, vy: -Math.random() * 200, life: 0.9, color: i % 2 ? "#eef4ff" : "#ffd04a" });
+  }
+  // boss health bar (both hands together) while a Colossus is near you
+  function drawBossBar() {
+    if (!mobs || player.dead) return;
+    let body = null, hp = 0, max = 0;
+    for (const m of mobs.all()) {
+      if (m.type === "boneColossus" && Math.hypot(m.x - player.x, m.y - player.y) < 70 * TS) body = m;
+      else if (m.type === "colossusHand") { hp += Math.max(0, m.hp); max += Mobs.TYPES.colossusHand.hp; }
+    }
+    if (!body) return;
+    max = Math.max(max, 2 * Mobs.TYPES.colossusHand.hp);
+    const w = Math.min(360, canvas.width - 40), x = Math.round((canvas.width - w) / 2), y = canvas.height - 92;
+    ctx.fillStyle = "rgba(10,8,14,0.75)"; ctx.fillRect(x - 3, y - 3, w + 6, 16);
+    ctx.fillStyle = "#3a1014"; ctx.fillRect(x, y, w, 10);
+    ctx.fillStyle = "#d8303a"; ctx.fillRect(x, y, Math.round(w * hp / max), 10);
+    ctx.fillStyle = "#fff"; ctx.font = "12px monospace"; ctx.textAlign = "center";
+    ctx.fillText("Bone Colossus: strike its hands!", canvas.width / 2, y + 26);
+    ctx.textAlign = "left";
   }
 
   // ---------------------------------------------------------------- hazards: lava, burning, mana
@@ -1219,6 +1303,7 @@
     if (player.manaPotCd > 0) player.manaPotCd -= dt;
     if (player.hurt > 0) player.hurt -= dt;
     updateHazards(dt);
+    updateTraps(dt);
     Character.animate(player, dt, player.hook && player.hook.state === "latched"
       ? { state: "jump", vx: player.vx, vy: player.vy }
       : { onGround: player.onGround, vx: player.vx, vy: player.vy, climbing: player.climbing });
@@ -1370,6 +1455,7 @@
     }
     if (mouse.rightPressed && def(getTile(tx, ty)).chest && inReach(tx, ty)) { openChest(tx, ty); useCd = 0.2; }
     else if (mouse.rightPressed && def(getTile(tx, ty)).storage && inReach(tx, ty)) { openStorage(tx, ty); useCd = 0.25; return; }
+    else if (mouse.rightPressed && def(getTile(tx, ty)).pedestal === 1 && inReach(tx, ty)) { pullSword(tx, ty); useCd = 0.5; return; }
     if (mouse.right && useCd <= 0) {
       let slot = it && (it.kind === "tile" || it.kind === "wall") ? sel : lastPlaceSlot;
       const ps = slot >= 0 ? inv[slot] : null;
@@ -1782,6 +1868,7 @@
     ctx.fillStyle = "rgba(255,255,255,0.75)";
     const pos = "X " + Math.floor((player.x + 6) / TS) + " Y " + Math.floor((player.y + 28) / TS) + "  " + fps + " fps  seed " + world.seed + (settings.pvp ? "  PvP ON" : "");
     ctx.fillText(pos, 12, canvas.height - 18);
+    drawBossBar();
     if (settings.help) ctx.fillText("A/D move  W/Space jump  S drop  W/S climb  1-0/wheel pick  LMB use  RMB place/open chest  Q throw item  F hook  E inventory  M map  H heal  N mana  Esc settings", 12, canvas.height - 32);
   }
 
@@ -1921,6 +2008,8 @@
         drops.add({ id: d[0], item: d[1], n: d[2], x: d[3], y: d[4], vx: d[5], vy: d[6], owner: d[7], cd: d[7] === myActor() ? 1.5 : 0.6 });
       },
       onDropReq: (id, actor) => { if (drops && net.isMaster()) takeDrop(id, actor); },
+      onShrinePull: (p, actor) => { if (world && net.isMaster()) shrinePull(p.x | 0, p.y | 0, actor); },
+      onShrineGive: (g) => { if (world) onShrineGive(g); },
       onDropTake: (t) => {
         if (!drops) return;
         drops.remove(t.id);

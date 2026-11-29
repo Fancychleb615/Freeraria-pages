@@ -1424,6 +1424,135 @@
       return null;
     }, "#141020", LONG_W, LONG_H);
   }
+  // ================================================================ v1.9: underground structures + Bone Colossus
+  function spikes() {
+    return shape((x, y) => {
+      if (y >= 13) return y < 14 ? "#8a909b" : "#5a606b";
+      for (const sx of [2.5, 6.5, 10.5, 14]) {
+        const h = (13 - y) / 9;
+        if (y >= 4 && Math.abs(x - sx) <= (1 - h) * 1.8 + 0.2) return y < 6 ? "#f4f6fa" : (x < sx ? "#d8dce4" : "#8a909b");
+      }
+      return null;
+    }, "#2a2e36");
+  }
+  function cobweb() {
+    return shape((x, y) => {
+      const dx = x - 8, dy = y - 8, r = Math.hypot(dx, dy);
+      if (r > 10 || r < 0.8) return null;
+      const fr = ((Math.atan2(dy, dx) + Math.PI) / (Math.PI / 4)) % 1;
+      const spoke = Math.min(fr, 1 - fr) * (Math.PI / 4) * r < 0.55;
+      const ring = Math.abs((r % 3.6) - 1.8) > 1.4;
+      return spoke || ring ? "rgba(232,236,244,0.8)" : null;
+    }, false);
+  }
+  function crumbleBrick() {
+    const cracks = [[3, 1], [4, 2], [4, 3], [5, 4], [5, 5], [11, 9], [12, 10], [12, 11], [13, 12], [10, 11], [9, 12]];
+    return tex((x, y) => {
+      if (y % 8 === 7 || (x + (Math.floor(y / 8) % 2) * 4) % 8 === 7) return "#3e3e46";
+      if (cracks.some(([cx, cy]) => cx === x && cy === y)) return "#24242a";
+      const n = hp(x, y, 41); return n > 0.8 ? "#8a8a92" : (n < 0.25 ? "#5e5e66" : "#76767f");
+    });
+  }
+  function glowMushroom() {
+    return shape((x, y) => {
+      for (const [cx, cy, rx, ry] of [[5, 8, 3.4, 2.6], [11.5, 10.5, 2.6, 2]]) {
+        if (y <= cy && ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1) return y < cy - ry * 0.45 ? "#aaf4ff" : "#3ab0f0";
+        if (y > cy && y <= 15 && Math.abs(x - cx) < 0.9) return "#d8f4ff";
+      }
+      return null;
+    }, "#0e2a4a");
+  }
+  function mushroomGrass() {
+    return tex((x, y) => {
+      const h = 2 + Math.floor(hp(x, 0, 51) * 3);
+      if (y < h) return y === h - 1 ? "#2a3a7a" : (hp(x, y, 52) > 0.5 ? "#5a7ae0" : "#4a64c8");
+      if (hp(x, y, 53) > 0.93) return "#6ad8ff";
+      const n = hp(x, y, 54); return n > 0.7 ? "#6a4a3a" : (n < 0.2 ? "#3e2a20" : "#5a3a2a");
+    });
+  }
+  function mushroomCap() {
+    return tex((x, y) => {
+      if (y >= 13) return x % 2 ? "#9ab0d8" : "#7a90c0";
+      if ([[3, 4], [10, 3], [7, 8], [13, 9]].some(([sx, sy]) => Math.hypot(x - sx, y - sy) < 1.6)) return "#c8f4ff";
+      return y < 3 ? "#5a9af0" : "#3a7ad8";
+    });
+  }
+  function mushroomStem() { return tex((x) => (x >= 5 && x <= 10 ? (x < 7 ? "#eef2fa" : (x > 9 ? "#a8b0c8" : "#c8d0e0")) : null)); }
+  function bookshelf() {
+    const cols = ["#c83a3a", "#3a6ac8", "#3aa85a", "#d8b03a", "#8a3ac8", "#c86a2a", "#2a8a8a"];
+    return tex((x, y) => {
+      if (x === 0 || x === 15 || y === 0 || y === 15 || y === 5 || y === 10) return y === 0 ? "#8a5a2b" : "#5e3a1a";
+      const row = Math.floor(y / 5), bk = Math.floor((x - 1) / 2), c = cols[(bk * 3 + row * 5) % cols.length];
+      if (y % 5 === 1 && hp(bk, row, 61) > 0.6) return "#2a1a10";               // a shorter book
+      return (x - 1) % 2 === 0 ? c : hexMix(c, "#000000", 0.3);
+    });
+  }
+  function pedestalBase(x, y) {
+    if (x < 1 || x > 14) return null;
+    if (y >= 11) return y < 12 ? "#b8b8c4" : ((Math.floor(x) + Math.floor(y)) % 5 === 0 ? "#6a6a74" : "#8d8d96");
+    if (y >= 9 && x >= 3 && x <= 13) return y < 10 ? "#a9a9b3" : "#7a7a83";
+    return null;
+  }
+  function pedestal() { return shape((x, y) => pedestalBase(x, y), "#2a2a32"); }
+  function swordPedestal() {
+    return shape((x, y, ix, iy) => {
+      if (ix >= 7 && ix <= 8 && iy >= 4 && iy <= 9) return ix === 7 ? "#eef4ff" : "#9aa8c8";   // blade, stuck in the stone
+      if (iy === 3 && ix >= 5 && ix <= 10) return ix === 5 || ix === 10 ? "#8a6a18" : "#d8b040";
+      if (ix >= 7 && ix <= 8 && iy <= 2) return iy === 0 ? "#3a8ae8" : "#5a3a2a";
+      return pedestalBase(x, y);
+    }, "#1a1a2a");
+  }
+  function icicle() {
+    return shape((x, y) => {
+      for (const [sx, len, w] of [[4, 11, 2], [9, 15, 2.6], [13, 7, 1.6]]) {
+        if (y <= len && Math.abs(x - sx) <= w * (1 - y / (len + 1)) + 0.3) return x < sx ? "#f0fcff" : "#8ad4f0";
+      }
+      return null;
+    }, "#2a5a7a");
+  }
+  // Bone Colossus: a big floating skull (40x36) and its two hands (24x22, open and clenched)
+  function colossusSkull() {
+    return shape((x, y) => {
+      const cr = ((x - 20) / 17.5) ** 2 + ((y - 15) / 13.5) ** 2;
+      const jaw = y >= 24 && y <= 34 && x >= 9 && x <= 31 && !(y > 31 && (x < 12 || x > 28));
+      if (cr > 1 && !jaw) return null;
+      for (const ex of [13, 27]) {
+        const e = Math.hypot((x - ex) / 1.15, y - 16.5);
+        if (e < 4.3) return e < 1.3 ? "#ffd0a0" : (e < 2.3 ? "#ff3a2a" : (e < 3.1 ? "#6a0e0e" : "#1a1018"));
+      }
+      if (y >= 19 && y <= 24 && Math.abs(x - 20) <= (y - 18.5) * 0.55) return "#1a1018";           // nose
+      if (jaw) {
+        if (y >= 27 && y < 29) return Math.floor(x) % 3 === 0 ? "#1a1018" : "#f4eedc";             // teeth
+        if (y >= 29) return y > 32 ? "#a8a08a" : "#cfc6ae";
+      }
+      if (y < 9 && Math.abs(x - 23 - (y % 3)) < 0.6 && y > 3) return "#8a8270";                    // a crack
+      if (hp(Math.floor(x), Math.floor(y), 71) > 0.94) return "#a8a08a";
+      return x + y < 24 ? "#fbf6e8" : (x - y > 16 ? "#bdb49c" : "#e6dec8");
+    }, "#2a2420", 40, 36);
+  }
+  function colossusHand(fist) {
+    const bone = "#ece6d4", dk = "#b8b09a", sh = "#d2cab4";
+    return shape((x, y, ix, iy) => {
+      if (!fist) {
+        for (let f = 0; f < 4; f++) {
+          const fx = 7 + f * 4, top = f === 0 || f === 3 ? 4 : 1;
+          if (ix >= fx && ix < fx + 3 && iy >= top && iy < 11) return iy === top + 3 || iy === top + 6 ? dk : (ix === fx + 2 ? sh : bone);
+        }
+        if (ix >= 1 && ix < 5 && iy >= 9 && iy < 15) return iy === 11 ? dk : bone;                  // thumb
+        if (ix >= 5 && ix < 22 && iy >= 10 && iy < 20) return ix === 5 || iy === 19 ? dk : (hp(ix, iy, 81) > 0.9 ? sh : bone);
+        return null;
+      }
+      if (ix >= 4 && ix < 22 && iy >= 5 && iy < 20) {
+        if (iy === 9 && ix > 5) return dk;
+        if ((ix - 5) % 4 === 0 && iy < 9) return dk;
+        return iy > 16 ? sh : bone;
+      }
+      if (ix >= 1 && ix < 5 && iy >= 10 && iy < 16) return iy === 12 ? dk : bone;
+      return null;
+    }, "#2a2420", 24, 22);
+  }
+  function boneShard() { return shape((x, y) => (seg(x, y, 1.5, 4, 6.5, 4).d < 1.05 ? (x < 3 ? "#fff8e8" : "#ece6d4") : null), "#2a2420", 8, 8); }
+
   const GIANTS = {
     greatblade:    { d: "#5a6270", m: "#b4bac4", l: "#eef1f6", tip: "#ffffff", fuller: "#3e4654", guard: "#3a2a1e", leaf: "#4a9a34", leafL: "#9ad860", gem: "#3a8ae8", grip: "#4a3424" },
     titanClaymore: { d: "#4a5878", m: "#9aa8c8", l: "#e8f0ff", tip: "#ffffff", fuller: "#34405e", guard: "#8a6a18", leaf: "#d8a830", leafL: "#fff1a6", gem: "#e03a3a", grip: "#3a2a4a" },
@@ -1602,7 +1731,12 @@
     greatblade: ["Greatblade.png"], titanClaymore: ["TitanClaymore.png"], doombringer: ["Doombringer.png"],
     greatbladeLong: ["GreatbladeLong.png"], titanClaymoreLong: ["TitanClaymoreLong.png"], doombringerLong: ["DoombringerLong.png"],
     grapplingHook: ["GrapplingHook.png"], hookHead: ["HookHead.png"], spelunkerCharm: ["SpelunkerCharm.png"],
-    storageChest: ["StorageChest.png"]
+    storageChest: ["StorageChest.png"],
+    // ---- v1.9 ----
+    spikes: ["Spikes.png"], cobweb: ["Cobweb.png"], crumbleBrick: ["CrackedBrick.png"], glowMushroom: ["GlowingMushroom.png"],
+    mushroomGrass: ["MushroomGrass.png"], mushroomCap: ["MushroomCap.png"], mushroomStem: ["MushroomStem.png"],
+    bookshelf: ["Bookshelf.png"], swordPedestal: ["SwordPedestal.png"], pedestal: ["Pedestal.png"], icicle: ["Icicle.png"],
+    colossusSkull: ["ColossusSkull.png"], colossusHand: ["ColossusHand.png"], colossusFist: ["ColossusFist.png"], boneShard: ["BoneShard.png"]
   };
   for (const [mat, label] of [["cactus", "Cactus"], ["copper", "Copper"], ["iron", "Iron"], ["silver", "Silver"], ["gold", "Gold"], ["mythril", "Mythril"], ["molten", "Molten"]]) {
     OVERRIDES[mat + "Helmet"] = [label + "Helmet.png"];
@@ -1673,7 +1807,10 @@
       doombringer: () => giantBlade(GIANTS.doombringer),
       greatbladeLong: () => giantBladeLong(GIANTS.greatblade), titanClaymoreLong: () => giantBladeLong(GIANTS.titanClaymore),
       doombringerLong: () => giantBladeLong(GIANTS.doombringer),
-      grapplingHook, hookHead, spelunkerCharm, storageChest
+      grapplingHook, hookHead, spelunkerCharm, storageChest,
+      // v1.9
+      spikes, cobweb, crumbleBrick, glowMushroom, mushroomGrass, mushroomCap, mushroomStem, bookshelf, swordPedestal, pedestal, icicle,
+      colossusSkull, colossusHand: () => colossusHand(false), colossusFist: () => colossusHand(true), boneShard
     };
     for (const mat of ["cactus", "copper", "iron", "silver", "gold", "mythril", "molten"]) {
       gen[mat + "Helmet"] = () => helmet(PAL[mat]);
