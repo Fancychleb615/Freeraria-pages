@@ -29,6 +29,8 @@ html, body {
 
 .panel {
   width: min(420px, 92vw);
+  max-height: 92vh;
+  overflow-y: auto;
   padding: 22px 24px;
   background: #1e2435;
   border: 4px solid #4a5a86;
@@ -90,6 +92,11 @@ button {
 button:hover { filter: brightness(1.12); }
 button:disabled { opacity: 0.45; cursor: not-allowed; filter: none; }
 button.solo { grid-column: 1 / -1; background: #4f9a33; border-bottom-color: #2f6a1c; }
+.fileImport { margin-top: 12px; padding-top: 8px; border-top: 1px solid #3a4568; }
+.fileImport h3 { margin: 0 0 6px; font-size: 13px; color: #ffd85a; }
+.fileImport > button { width: 100%; }
+.fileImport > span { display: block; margin-top: 5px; line-height: 1.4; }
+.fileImport .buttons { margin-top: 8px; }
 
 #status { min-height: 18px; margin: 12px 0 4px; font-size: 13px; color: #ffd36b; }
 .hint { margin: 8px 0 0; font-size: 11px; color: #7f8aa8; line-height: 1.5; }
@@ -280,6 +287,10 @@ body.mobile-device #overlay:not(.hidden) ~ #mobileControls { display: none !impo
 #mobileControls button:active { background: rgba(85, 111, 178, 0.82); filter: none; }
 #mobileActions { display: flex; align-items: center; gap: 10px; pointer-events: auto; }
 #mobileActions #mobileJump { border-radius: 50%; font-size: 13px; }
+#mobileActions #mobileSettings {
+  width: calc(var(--mobile-button-size) * 0.48); height: calc(var(--mobile-button-size) * 0.48);
+  border-radius: 50%; font-size: 15px; background: rgba(25, 34, 64, 0.72);
+}
 #mobileActions #mobileInventory {
   width: calc(var(--mobile-button-size) * 0.72); height: calc(var(--mobile-button-size) * 0.72);
   border-radius: 50%; font-size: 12px; background: rgba(25, 34, 64, 0.72);
