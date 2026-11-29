@@ -259,7 +259,6 @@ body.mobile-device #mobileControls {
 }
 body.mobile-device #game { touch-action: none; }
 body.mobile-device #mobileControls.hidden,
-body.mobile-device #invPanel:not(.hidden) ~ #mobileControls,
 body.mobile-device #settingsPanel:not(.hidden) ~ #mobileControls,
 body.mobile-device #charPanel:not(.hidden) ~ #mobileControls,
 body.mobile-device #overlay:not(.hidden) ~ #mobileControls { display: none !important; }
@@ -307,6 +306,14 @@ body.mobile-device #overlay:not(.hidden) ~ #mobileControls { display: none !impo
     bottom: max(8px, env(safe-area-inset-bottom)); max-width: none;
     flex-direction: column; gap: 8px; padding: 8px; overflow-y: auto;
   }
+  body.mobile-device #invPanel:not(.hidden) { top: max(68px, calc(env(safe-area-inset-top) + 54px)); }
+  body.mobile-device #invPanel:not(.hidden) ~ #mobileControls {
+    top: max(8px, env(safe-area-inset-top)); right: 12px; bottom: auto; left: auto;
+    width: auto; justify-content: flex-end; padding: 0; z-index: 100;
+  }
+  body.mobile-device #invPanel:not(.hidden) ~ #mobileControls #mobileDpad,
+  body.mobile-device #invPanel:not(.hidden) ~ #mobileControls #mobileJump { display: none; }
+  body.mobile-device #invPanel:not(.hidden) ~ #mobileControls #mobileActions { gap: 0; }
   body.mobile-device .invLeft {
     flex: 0 0 auto; width: auto; overflow: visible; padding-right: 0;
   }
