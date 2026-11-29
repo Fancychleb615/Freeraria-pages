@@ -304,7 +304,7 @@
     const armor = pieces ? 0.45 + 0.15 * pieces : 0;
     return held && armor ? Math.min(1.3, Math.max(held, armor) + 0.15) : Math.max(held, armor);
   }
-  function heldLight() { const it = heldItem(); return Math.max(it && it.light ? it.light : 0, hasEffect("miner") ? 0.75 : 0, fireLight()); }
+  function heldLight() { const it = heldItem(); return Math.max(it && it.light ? it.light : 0, it && it.ancient ? 0.8 : 0, hasEffect("miner") ? 0.75 : 0, fireLight()); }
 
   function nearStations() {
     const out = {};
@@ -689,6 +689,7 @@
     const dur = it.speed * (hasEffect("miner") ? 0.8 : 1);
     player.swing = { kind: it.kind, aim, facing: player.facing, t: 0, dur, hit: false, item: it, icon: it.icon, size: it.size || 1, reach: it.reach || 0, fire: !!it.fire };
     if (net) net.sendSwing({ k: it.kind, i: it.icon, a: +aim.toFixed(3), f: player.facing, d: +dur.toFixed(3), s: it.size || 1, r: it.reach || 0, fi: it.fire ? 1 : 0 });
+    if (it.beam) fireProjectile("ancientBeam", aim, 540, Math.round(it.dmg * 0.7 * dmgMult()), "");   // spectral blade beam
   }
   // a short pose for ranged weapons (bow drawn, staff raised, throw)
   function pose(kind, it, aim, dur) {
@@ -812,6 +813,7 @@
     fireArrow:   { grav: 300, stick: 1, life: 5, size: 12, img: "flamingArrow", rot: "vel", light: 0.75, fire: 1, trail: "#ff8a1e" },
     spark:       { grav: 0, life: 0.55, size: 4, color: "#ffd04a", core: "#fff6c0", light: 0.6, trail: "#ff8a1e" },
     mythrilBolt: { grav: 0, life: 1.0, size: 5, color: "#3fd0b0", core: "#e0fff8", light: 0.8, pierce: 3, trail: "#b6fff0" },
+    ancientBeam: { grav: 0, life: 0.55, size: 7, color: "#5affd8", core: "#eafff8", light: 0.9, pierce: 4, trail: "#a8fff0" },
     infernoBolt: { grav: 0, life: 0.9, size: 6, color: "#ff7a1e", core: "#fff6c0", light: 1.0, blast: 2.6, fire: 1, trail: "#ff4a1e" },
     boomerang:   { grav: 0, life: 6, size: 14, rot: "spin", returns: 1, pierce: 99 }
   };
@@ -1259,13 +1261,8 @@
   }
 
   // ---------------------------------------------------------------- Sword Shrines (the sword in the stone)
-  // Which sword a pedestal holds: from the seed + its position, so it's the same for everyone.
-  function pedestalSword(x, y) {
-    const rng = WorldGen.chestRng(world.seed ^ 0x5a17, x, y);
-    const deep = y > Math.round(170 * world.H / 300);
-    const list = deep ? ["titanClaymore", "greatblade", "iceBlade"] : ["greatblade", "mandibleBlade", "iceBlade"];
-    return list[Math.floor(rng() * list.length)];
-  }
+  // Every Sword Shrine holds the Ancient Blade (it can't be found anywhere else).
+  function pedestalSword() { return "ancientBlade"; }
   // right-click: the host decides (so only one player can ever pull a given sword)
   function pullSword(x, y) {
     if (!net || !net.connected() || net.isMaster()) shrinePull(x, y, myActor());
@@ -1274,7 +1271,7 @@
   function shrinePull(x, y, actor) {              // authority only
     if (getTile(x, y) !== T.SWORD_PEDESTAL) return;
     setTile(x, y, T.PEDESTAL);
-    const g = { a: actor, i: pedestalSword(x, y), x, y };
+    const g = { a: actor, i: pedestalSword(), x, y };
     if (net && net.connected()) { net.sendTiles([[x, y, T.PEDESTAL, 0]]); net.sendShrineGive(g); }
     onShrineGive(g);
     if (mobs) mobs.summonColossus((x + 0.5) * TS, (y - 9) * TS);
@@ -1283,7 +1280,7 @@
     if (!ITEMS[g.i]) return;
     const me = g.a === myActor();
     if (me) give(g.i, 1);
-    toast((me ? "You pull" : ((remotes.get(g.a) || {}).name || "Someone") + " pulls") + " the " + ITEMS[g.i].name + " from the stone... the Bone Colossus awakens!");
+    toast((me ? "You pull" : ((remotes.get(g.a) || {}).name || "Someone") + " pulls") + " the " + ITEMS[g.i].name + " from the stone... the ground trembles. The Bone Colossus rises!");
     lights.push({ x: g.x + 0.5, y: g.y, s: 2.2, t: 1.2 });
     for (let i = 0; i < 24; i++) particles.push({ x: (g.x + 0.5) * TS, y: g.y * TS + 4, vx: (Math.random() - 0.5) * 160, vy: -Math.random() * 200, life: 0.9, color: i % 2 ? "#eef4ff" : "#ffd04a" });
   }
@@ -1313,12 +1310,12 @@
   // ---------------------------------------------------------------- test buttons: gear up, boss room
   function testGear() {
     for (const [slot, id] of [["head", "moltenHelmet"], ["chest", "moltenChest"], ["legs", "moltenLegs"]]) equip[slot] = { id, n: 1 };
-    for (const [id, n] of [["doombringer", 1], ["titanClaymore", 1], ["moltenPick", 1], ["hellBow", 1], ["flamingArrow", 200], ["healPotion", 10], ["manaPotion", 5], ["grapplingHook", 1]]) {
+    for (const [id, n] of [["doombringer", 1], ["ancientBlade", 1], ["moltenPick", 1], ["hellBow", 1], ["flamingArrow", 200], ["healPotion", 10], ["manaPotion", 5], ["grapplingHook", 1]]) {
       if (ITEMS[id] && !inv.some((s) => s && s.id === id && ITEMS[id].max === 1)) give(id, n);
     }
     player.hp = player.maxHp = Math.max(player.maxHp, 100);
     changed();
-    toast("Geared up: Molten armor, Doombringer, Titan Claymore, Hell Bow, potions and a grappling hook");
+    toast("Geared up: Molten armor, Doombringer, Ancient Blade, Hell Bow, potions and a grappling hook");
   }
   // teleport next to the nearest Sword Shrine and put a fresh sword back in its stone
   function testBossRoom() {
@@ -1408,6 +1405,7 @@
     if (player.hurt > 0) player.hurt -= dt;
     updateHazards(dt);
     updateTraps(dt);
+    updateEmerge(dt);
     Character.animate(player, dt, player.hook && player.hook.state === "latched"
       ? { state: "jump", vx: player.vx, vy: player.vy }
       : { onGround: player.onGround, vx: player.vx, vy: player.vy, climbing: player.climbing });
@@ -1446,7 +1444,7 @@
       if (!player.dead && player.iframes <= 0) {
         for (const m of mobs.all()) {
           const t = Mobs.TYPES[m.type];
-          if (!t.dmg) continue;
+          if (!t.dmg || (t.boss && (m.life || 0) < 3)) continue;     // the Colossus is harmless while it rises
           const touching = Mobs.boxes(m).some(([x, y, w, h]) => overlap(player.x, player.y, player.w, player.h, x + 1, y + 1, w - 2, h - 2));
           if (touching) {
             applyDamage(t.dmg, (player.x + 6 < m.x + m.w / 2 ? -1 : 1) * 230, -220, t.name, t.burn);
@@ -1709,13 +1707,30 @@
     ctx.restore();
   }
 
+  // the ground shakes and spits rubble while the Bone Colossus claws its way out
+  let shakeT = 0;
+  function updateEmerge(dt) {
+    shakeT = Math.max(0, shakeT - dt);
+    if (!mobs) return;
+    for (const m of mobs.all()) {
+      if (m.type !== "boneColossus" || (m.life || 0) >= 3) continue;
+      if (Math.hypot(m.x - player.x, m.y - player.y) > 40 * TS) continue;
+      shakeT = 0.15;
+      const cx = m.x + m.w / 2, tx = Math.floor(cx / TS);
+      let fy = Math.floor((m.y - 4 * TS) / TS);
+      for (let k = 0; k < 20 && !(isSolid(tx, fy) && !isSolid(tx, fy - 1)); k++) fy++;
+      if (Math.random() < dt * 40) particles.push({ x: cx + (Math.random() - 0.5) * 70, y: fy * TS - 2, vx: (Math.random() - 0.5) * 140, vy: -80 - Math.random() * 200, life: 0.9, color: Math.random() < 0.5 ? "#6a6a74" : "#8d8d96" });
+    }
+  }
+
   function render() {
     const z = settings.zoom;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingEnabled = false;
     Backdrop.draw(ctx, { world, cam, zoom: z, hours: hours(), day: daylight(), time, days });
 
-    const ox = Math.round(cam.x * z), oy = Math.round(cam.y * z);
+    let ox = Math.round(cam.x * z), oy = Math.round(cam.y * z);
+    if (shakeT > 0) { ox += Math.round((Math.random() - 0.5) * 6 * z); oy += Math.round((Math.random() - 0.5) * 6 * z); }
     ctx.setTransform(z, 0, 0, z, -ox, -oy);
     ctx.imageSmoothingEnabled = false;
 
@@ -2285,7 +2300,7 @@
     get net() { return net; }, get images() { return images; }, projectiles,
     give, count, craft: (id) => craft(RECIPES.find((r) => r.out === id)), nearStations, defense,
     get mobs() { return mobs; }, get tod() { return tod; }, set tod(v) { tod = v; }, isDay: () => isDay(), openChest: (x, y) => openChest(x, y),
-    get liquids() { return liquids; }, toHell, PROJ, setBonus, dmgMult,
+    get liquids() { return liquids; }, toHell, PROJ, setBonus, dmgMult, pullSword,
     get map() { return mapui; }, get chunks() { return chunks; }, get days() { return days; }, set days(v) { days = v; },
     biomeAt: (tx) => Biomes.at(world, tx), ingCount, breakTile, tryPlaceTile, setTile, getTile, setDoor, doorBase, updateDoors,
     fireHook, get profile() { return profile; }, get drops() { return drops; }, get chests() { return chests; },

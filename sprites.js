@@ -1402,6 +1402,7 @@
           const glowT = Math.max(0, 1 - t * 1.7);                   // brighter toward the tip
           if (g.fire && t < 0.7 && sparkle(ix, iy, 9) > 0.86) return "#ffe07a";
           if (!g.fire && t < 0.5 && sparkle(ix, iy, 5) > 0.93) return g.tip;
+          if (g.runes && ax < 0.6 && t > 0.12 && t < 0.9 && iy % 5 < 2) return iy % 5 ? "#aaffee" : "#5affd8";   // glowing runes
           if (ax < 0.6 && t > 0.1 && t < 0.93) return hexMix(g.fuller, g.m, glowT * 0.4);   // dark fuller groove
           if (dx < -1.4) return hexMix(g.l, g.tip, glowT);
           if (dx > 1.4) return hexMix(g.d, g.m, glowT * 0.6);
@@ -1652,6 +1653,7 @@
   const GIANTS = {
     greatblade:    { d: "#5a6270", m: "#b4bac4", l: "#eef1f6", tip: "#ffffff", fuller: "#3e4654", guard: "#3a2a1e", leaf: "#4a9a34", leafL: "#9ad860", gem: "#3a8ae8", grip: "#4a3424" },
     titanClaymore: { d: "#4a5878", m: "#9aa8c8", l: "#e8f0ff", tip: "#ffffff", fuller: "#34405e", guard: "#8a6a18", leaf: "#d8a830", leafL: "#fff1a6", gem: "#e03a3a", grip: "#3a2a4a" },
+    ancientBlade:  { d: "#2a6a6a", m: "#6ad8c8", l: "#d8fff6", tip: "#ffffff", fuller: "#16323c", guard: "#8a6a18", leaf: "#3ad8a8", leafL: "#c8fff0", gem: "#5affd8", grip: "#2a2040", runes: true },
     doombringer:   { d: "#5a1a14", m: "#c84a2a", l: "#ff9a4a", tip: "#fff2a0", fuller: "#2a0e10", guard: "#1e1416", leaf: "#e8501e", leafL: "#ffc04a", gem: "#ff8a1e", grip: "#2a1a1a", fire: true }
   };
   function grapplingHook() {
@@ -1825,6 +1827,7 @@
     // ---- v1.5 ----
     doorClosed: ["DoorClosed.png"], doorOpen: ["DoorOpen.png"],
     greatblade: ["Greatblade.png"], titanClaymore: ["TitanClaymore.png"], doombringer: ["Doombringer.png"],
+    ancientBlade: ["AncientBlade.png"], ancientBladeLong: ["AncientBladeLong.png"],
     greatbladeLong: ["GreatbladeLong.png"], titanClaymoreLong: ["TitanClaymoreLong.png"], doombringerLong: ["DoombringerLong.png"],
     grapplingHook: ["GrapplingHook.png"], hookHead: ["HookHead.png"], spelunkerCharm: ["SpelunkerCharm.png"],
     storageChest: ["StorageChest.png"],
@@ -1905,6 +1908,7 @@
       // v1.5
       greatblade: () => giantBlade(GIANTS.greatblade), titanClaymore: () => giantBlade(GIANTS.titanClaymore),
       doombringer: () => giantBlade(GIANTS.doombringer),
+      ancientBlade: () => giantBlade(GIANTS.ancientBlade), ancientBladeLong: () => giantBladeLong(GIANTS.ancientBlade),
       greatbladeLong: () => giantBladeLong(GIANTS.greatblade), titanClaymoreLong: () => giantBladeLong(GIANTS.titanClaymore),
       doombringerLong: () => giantBladeLong(GIANTS.doombringer),
       grapplingHook, hookHead, spelunkerCharm, storageChest,

@@ -324,6 +324,8 @@
     }
 
     // ---------------- Bone Colossus (authority only) ----------------
+    const EMERGE = 3;                                                // seconds it spends rising out of the floor
+    const emerging = () => [...mobs.values()].some((b) => b.type === "boneColossus" && (b.life || 0) < EMERGE);
     const handsOf = (bodyId) => [...mobs.values()].filter((h) => h.type === "colossusHand" && h.body === bodyId);
     const phaseOf = (m, hands) => (hands.length ? 1 : (m.hp > TYPES.boneColossus.hp / 2 ? 2 : 3));
     // top of the first solid tile at or below pixel (px, py)
@@ -350,8 +352,14 @@
     function thinkColossus(m, dt) {
       const hands = handsOf(m.id), phase = phaseOf(m, hands), t = TYPES.boneColossus;
       const n = nearest(m, 80);
-      if (!n) { m.vx *= 0.9; m.vy *= 0.9; return; }
       if (!m.floor) m.floor = floorBelow(m.x + m.w / 2, m.y + m.h);
+      if (m.life < EMERGE) {                                         // rising out of the ground
+        const k = Math.min(1, m.life / (EMERGE - 0.4)), e = k * k * (3 - 2 * k);
+        const goal = m.floor - 7 * TS - m.h;
+        m.vx = 0; m.vy = 0; m.y = m.startY + (goal - m.startY) * e + Math.sin(m.life * 40) * (1 - k) * 1.5;
+        return;
+      }
+      if (!n) { m.vx *= 0.9; m.vy *= 0.9; return; }
       if (m.homeX === undefined) m.homeX = m.x;
       m.facing = n.dx > 0 ? 1 : -1;
       m.atkCd = (m.atkCd === undefined ? 2 : m.atkCd) - dt * (phase === 3 ? 1.5 : 1);
@@ -408,6 +416,17 @@
         const a = Math.min(1, dt * k);
         m.vx += (clamp((tx - m.x) * 4, -sp, sp) - m.vx) * a; m.vy += (clamp((ty - m.y) * 4, -sp, sp) - m.vy) * a;
       };
+      if (body.life < EMERGE) {                                      // hands burst out of the floor partway through
+        m.facing = side;
+        if (body.life < EMERGE * 0.45) {
+          if (m.floorH === undefined) m.floorH = floorBelow(m.x + m.w / 2, body.floor - 2 * TS);
+          m.vx = m.vy = 0; m.y = m.floorH + 10; return true;
+        }
+        const a = Math.min(1, dt * 5);
+        m.vx += (clamp((body.x + body.w / 2 + side * 62 - m.w / 2 - m.x) * 5, -420, 420) - m.vx) * a;
+        m.vy += (clamp((body.y + body.h + 24 - m.y) * 5, -520, 520) - m.vy) * a;
+        return true;
+      }
       if (!n && m.state !== "hover") m.state = "hover";
       if (m.kbT > 0) return true;
       const pcx = n ? n.p.x + n.p.w / 2 : 0, px = pcx - m.w / 2, feet = n ? n.p.y + n.p.h : 0;
@@ -456,10 +475,12 @@
       return true;
     }
     // wake the Bone Colossus above (px, py) (pixels); only one at a time
+    // It claws its way up out of the floor first (EMERGE seconds: harmless and can't be hurt yet).
     function summonColossus(px, py) {
       if ([...mobs.values()].some((m) => m.type === "boneColossus")) return null;
-      const b = spawn("boneColossus", px - TYPES.boneColossus.w / 2, py, { force: 1, facing: 1, atkCd: 2.5 });
-      for (const side of [-1, 1]) spawn("colossusHand", px + side * 62 - 14, py + 50, { force: 1, body: b.id, side, facing: side, state: "hover", timer: 0 });
+      const floor = floorBelow(px, py), y0 = floor + 6;
+      const b = spawn("boneColossus", px - TYPES.boneColossus.w / 2, y0, { force: 1, facing: 1, atkCd: 1.5, floor, startY: y0, homeX: px - TYPES.boneColossus.w / 2 });
+      for (const side of [-1, 1]) spawn("colossusHand", px + side * 62 - 14, floor + 12, { force: 1, body: b.id, side, facing: side, state: "hover", timer: 0 });
       return b;
     }
 
@@ -594,7 +615,7 @@
         if (m.tp > 0) m.tp -= dt;
         if (auth) think(m, dt);
         else {
-          m.snapT = (m.snapT || 0) + dt;
+          m.snapT = (m.snapT || 0) + dt; m.life = (m.life || 0) + dt;
           const t = TYPES[m.type];
           const ext = t.projectile || t.noclip ? 0.35 : 0.2;
           if (m.snapT < ext) { m.tx += m.vx * dt; if (!m.onGround) m.ty += m.vy * dt * (t.fly ? 1 : 0.5); }
@@ -644,6 +665,7 @@
       const m = mobs.get(id);
       if (!m) return null;
       const t = TYPES[m.type];
+      if (t.boss && emerging()) return null;                         // still climbing out of the ground
       if (m.type === "boneColossus" && handsOf(m.id).length) return null;   // smash the hands first
       m.hp -= dmg; m.hurt = 0.2;
       if (!t.projectile) { m.vx = kx * (t.kb || 1); m.vy = ky * (t.kb || 1); m.kbT = t.noclip ? 0.1 : 0.25; }
@@ -703,8 +725,12 @@
       const cx = Math.round(m.x + m.w / 2), top = Math.round(m.y);
       // the floor under it: skip any rock the skull is passing through, then the first solid tile after open space
       let floor = m.y + m.h + 8 * TS, air = false;
-      for (let ty = Math.floor((m.y + m.h) / TS); ty < Math.floor((m.y + m.h) / TS) + 24; ty++) {
-        const sol = api.isSolid(Math.floor(cx / TS), ty);
+      const ctx0 = Math.floor(cx / TS), bty = Math.floor((m.y + m.h - 1) / TS);
+      if ((m.life || 0) < EMERGE && api.isSolid(ctx0, bty)) {        // still underground: the ground surface above it
+        let ty = bty; while (ty > bty - 24 && api.isSolid(ctx0, ty - 1)) ty--;
+        floor = ty * TS;
+      } else for (let ty = Math.floor((m.y + m.h) / TS); ty < Math.floor((m.y + m.h) / TS) + 24; ty++) {
+        const sol = api.isSolid(ctx0, ty);
         if (!sol) air = true; else if (air) { floor = ty * TS; break; }
       }
       const neck = top + m.h - 6, ribs = images[phase === 3 ? "colossusRibsOpen" : "colossusRibs"];
@@ -726,7 +752,6 @@
         ctx.globalAlpha = 1;
       }
       for (let y = neck; y < ribTop + 2; y += 6) ctx.drawImage(vert, cx - 7, y);   // neck
-      ctx.restore();
       // arms: shoulder -> elbow -> hand
       const bone = images.colossusBone;
       for (const h of handsAlive) {
@@ -742,6 +767,8 @@
         ctx.fillStyle = "#1e1814"; ctx.fillRect(Math.round(sx) - 5, Math.round(sy) - 5, 10, 10);
         ctx.fillStyle = "#d6cdb4"; ctx.fillRect(Math.round(sx) - 4, Math.round(sy) - 4, 8, 8);
       }
+      ctx.save();
+      ctx.beginPath(); ctx.rect(cx - 400, top - 400, 800, floor - (top - 400)); ctx.clip();
       // the head: jaw chatters, gapes wide while diving or enraged
       const skull = images.colossusSkull, jaw = images.colossusJaw;
       const gape = (m.vy > 200 ? 9 : 0) + (phase === 3 ? 5 : 2) + Math.max(0, Math.sin(time * (phase === 3 ? 9 : 3))) * 3;
@@ -756,11 +783,18 @@
         ctx.fillStyle = g; ctx.fillRect(cx + s * 9 - 9, syk + 12, 18, 18);
       }
       ctx.restore();
+      ctx.restore();
+      ctx.restore();
       // rubble where it bursts out of the ground
       ctx.fillStyle = "#4a443c";
       for (let k = -4; k <= 4; k++) ctx.fillRect(cx + k * 6 - 2, floor - 2 - ((k * 7 + 3) % 3), 4, 3);
     }
     function drawHand(ctx, images, m) {
+      const hx = Math.floor((m.x + m.w / 2) / TS), hb = Math.floor((m.y + m.h - 1) / TS);
+      if (api.isSolid(hx, hb)) {                                     // (partly) inside the ground: hide what's below its surface
+        let ty = hb; while (ty > hb - 8 && api.isSolid(hx, ty - 1)) ty--;
+        ctx.beginPath(); ctx.rect(m.x - 40, m.y - 80, m.w + 80, ty * TS - (m.y - 80)); ctx.clip();
+      }
       const img = Math.abs(m.vy) > 250 || Math.abs(m.vx) > 300 ? images.colossusFist : images.colossusHand;
       ctx.translate(Math.round(m.x + m.w / 2), Math.round(m.y + m.h / 2));
       if (m.facing < 0) ctx.scale(-1, 1);
@@ -825,7 +859,7 @@
     }
 
     return {
-      mobs, update, snapshot, applySnapshot, hit, draw, spawn, summonColossus,
+      mobs, update, snapshot, applySnapshot, hit, draw, spawn, summonColossus, emerging,
       remove: (id) => mobs.delete(id),
       all: () => mobs.values()
     };
