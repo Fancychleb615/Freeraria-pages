@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Freeraria – test build</title>
-  <link rel="stylesheet" href="./style.css?v=23">
+  <link rel="stylesheet" href="./style.css?v=24">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -64,6 +64,9 @@
     <label class="small"><input type="checkbox" id="mapReveal"> reveal the whole map (no fog of war)</label>
     <h3>Testing</h3>
     <button id="btnCustomize2">Customize character</button>
+    <h3>Save files</h3>
+    <button id="btnDownloadWorld">Download world (.frworld)</button>
+    <button id="btnDownloadPlayer">Download player inventory (.frplayer)</button>
     <button id="btnTestCabin">Build a test cabin next to me</button>
     <button id="btnTestKit">Give test materials (ores, bars, wood, stone, mob drops)</button>
     <div class="row"><button id="btnNight">Skip to night</button><button id="btnDay">Skip to day</button></div>
@@ -101,6 +104,12 @@
       <button id="btnCustomize" class="custom">Customize character</button>
 
       <label>Your name <input id="nameInput" maxlength="14" placeholder="Player"></label>
+      <section class="fileImport">
+        <h3>Import player inventory</h3>
+        <button id="btnImportPlayer" type="button">Import .frplayer</button>
+        <input id="playerFileInput" type="file" accept=".frplayer,application/gzip" hidden>
+        <span id="playerImportStatus" class="small muted">Use this loadout when joining any world.</span>
+      </section>
       <label>World seed <input id="seedInput" placeholder="random (host / solo only)"></label>
       <label>Room name <input id="roomInput" maxlength="20" placeholder="e.g. CAVE42"></label>
 
@@ -109,6 +118,16 @@
         <button id="btnJoin">Join Room</button>
         <button id="btnSolo" class="solo">Solo Offline Test</button>
       </div>
+      <section class="fileImport">
+        <h3>Import a world</h3>
+        <button id="btnImportWorld" type="button">Import from file</button>
+        <input id="worldFileInput" type="file" accept=".frworld,application/gzip" hidden>
+        <span id="worldImportStatus" class="small muted">Load a .frworld save to continue solo or host it for others.</span>
+        <div id="importedWorldActions" class="buttons hidden">
+          <button id="btnPlayImported" class="solo">Play imported world</button>
+          <button id="btnHostImported">Host imported world</button>
+        </div>
+      </section>
       <p id="status"></p>
       <p class="hint">A/D move · W/Space jump · S drop through platforms · W/S climb rope &amp; chains · 1–0 or wheel pick · left-click use · right-click place / open chests · Q throw item · F grappling hook · E inventory &amp; crafting · M world map · H heal · N mana · Esc settings</p>
     </div>
@@ -123,6 +142,7 @@
     </div>
     <div id="mobileActions">
       <button type="button" id="mobileInventory" aria-label="Toggle inventory and crafting">INV</button>
+      <button type="button" id="mobileSettings" aria-label="Open settings">⚙</button>
       <button type="button" id="mobileJump" aria-label="Jump">JUMP</button>
     </div>
   </div>
@@ -146,27 +166,28 @@
   </script>
 
   <!-- bump ?v= on every update so browsers fetch the new files -->
-  <script src="./config.js?v=23"></script>
-  <script src="./accessories.js?v=23"></script>
-  <script src="./items.js?v=23"></script>
-  <script src="./crafting.js?v=23"></script>
-  <script src="./sprites.js?v=23"></script>
-  <script src="./assets.js?v=23"></script>
-  <script src="./structures.js?v=23"></script>
-  <script src="./biomes.js?v=23"></script>
-  <script src="./worldGen.js?v=23"></script>
-  <script src="./liquids.js?v=23"></script>
-  <script src="./lighting.js?v=23"></script>
-  <script src="./chunks.js?v=23"></script>
-  <script src="./backdrop.js?v=23"></script>
-  <script src="./mapUI.js?v=23"></script>
-  <script src="./character.js?v=23"></script>
-  <script src="./drops.js?v=23"></script>
-  <script src="./storage.js?v=23"></script>
-  <script src="./mobs.js?v=23"></script>
-  <script src="./network.js?v=23"></script>
-  <script src="./audio.js?v=23"></script>
-  <script src="./ui.js?v=23"></script>
-  <script src="./main.js?v=23"></script>
+  <script src="./config.js?v=24"></script>
+  <script src="./accessories.js?v=24"></script>
+  <script src="./items.js?v=24"></script>
+  <script src="./crafting.js?v=24"></script>
+  <script src="./sprites.js?v=24"></script>
+  <script src="./assets.js?v=24"></script>
+  <script src="./structures.js?v=24"></script>
+  <script src="./biomes.js?v=24"></script>
+  <script src="./worldGen.js?v=24"></script>
+  <script src="./liquids.js?v=24"></script>
+  <script src="./lighting.js?v=24"></script>
+  <script src="./chunks.js?v=24"></script>
+  <script src="./backdrop.js?v=24"></script>
+  <script src="./mapUI.js?v=24"></script>
+  <script src="./character.js?v=24"></script>
+  <script src="./drops.js?v=24"></script>
+  <script src="./storage.js?v=24"></script>
+  <script src="./saveFiles.js?v=24"></script>
+  <script src="./mobs.js?v=24"></script>
+  <script src="./network.js?v=24"></script>
+  <script src="./audio.js?v=24"></script>
+  <script src="./ui.js?v=24"></script>
+  <script src="./main.js?v=24"></script>
 </body>
 </html>
