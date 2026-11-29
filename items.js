@@ -191,6 +191,8 @@
     doombringer:  { name: "Doombringer",          icon: "doombringer",  kind: "sword", dmg: 64, speed: 0.6,  size: 2.6, kb: 2.8, giant: 1, fire: 1, glow: "#ffb04a" },
     // the unique reward of a Sword Shrine: pulled from the stone (wakes the Bone Colossus)
     ancientBlade: { name: "Ancient Blade",        icon: "ancientBlade", kind: "sword", dmg: 52, speed: 0.32, size: 2.0, kb: 1.6, giant: 1, beam: 1, ancient: 1, glow: "#aaffe8" },
+    // Eye King boss loot: fires homing mini-eyes
+    eyeStaff:     { name: "Eye Staff",            icon: "eyeStaff",     kind: "staff", dmg: 24, mana: 7, speed: 0.3, proj: "miniEye" },
     grapplingHook:{ name: "Grappling Hook",       icon: "grapplingHook",kind: "hook", range: 340, vel: 980, pull: 440 },
 
     // blocks
@@ -215,6 +217,8 @@
     glowMushroom:{ name: "Glowing Mushroom", icon: "glowMushroom", kind: "tile", tile: T.GLOW_MUSHROOM },
     bookshelf:  { name: "Bookshelf",    icon: "bookshelf",  kind: "tile", tile: T.BOOKSHELF },
     // buckets: left-click a full liquid tile to scoop it, left-click an empty spot to pour
+    // dropped by the Bone Colossus; use it at night to summon the Eye King
+    eyeArtifact:{ name: "Cursed Eye Artifact", icon: "eyeArtifact", kind: "summon", boss: "giantEye" },
     bucket:     { name: "Empty Bucket", icon: "bucket",      kind: "bucket" },
     waterBucket:{ name: "Water Bucket", icon: "waterBucket", kind: "bucket", liquid: "water" },
     lavaBucket: { name: "Lava Bucket",  icon: "lavaBucket",  kind: "bucket", liquid: "lava" },
@@ -321,6 +325,8 @@
     if (it.ancient) lines.push("Ancient: unique blade sealed in a Sword Shrine's stone", "Every swing fires a spectral blade beam that pierces enemies", "Glows with a pale ancient light");
     else if (it.giant) lines.push("Giant sword: slow, long sweeping reach (" + (38 * it.size / 16).toFixed(1) + " tiles), heavy knockback");
     if (it.fire || it.mat === "molten") lines.push("Glows with warm firelight in the dark");
+    if (k === "summon") lines.push("Use it at night to summon the Eye King", "Only opens in the dark: does nothing by day", "Dropped by the Bone Colossus");
+    if (it.proj === "miniEye") lines.push("Fires mini-eyes that home in on enemies");
     if (k === "bucket") lines.push(it.liquid ? "Left-click an empty spot to pour out the " + it.liquid : "Left-click a full tile of water or lava to scoop it up");
     if (k === "hook") lines.push("Press F to fire it at the cursor (just keep it in your inventory)", "Latches onto blocks and reels you in · Space or F lets go");
     if (k === "spear") lines.push(it.dmg + " damage · long thrust (" + Math.round(it.reach / 16 * 10) / 10 + " tiles)");

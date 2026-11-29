@@ -141,7 +141,7 @@ and every part of it is clamped inside that box in every phase, so it can't drif
 bones rain off it, its jaw drops, its eyes go dark and it sinks into the floor, and finally the skull shatters into
 a burst of bone (about 3.6 s, seen by everyone). The boss bar has a gold-trimmed frame with a nameplate, a
 trailing damage fill that catches up a moment after each hit, 10% ticks, gold phase markers and an HP readout.
-It drops nothing yet. Online, the host decides who pulls the sword (so only one player can get it) and runs the
+When it dies it drops a **Cursed Eye Artifact** for every player in the fight. Online, the host decides who pulls the sword (so only one player can get it) and runs the
 boss like any other mob; the phase comes from what's left of it, so it needs no extra network data.
 **Testing:** Settings → *Gear up* (Molten armor, Doombringer, Ancient Blade, Hell Bow, potions, grappling hook) and
 *Go to the boss room* (teleports you next to the nearest Sword Shrine and puts a fresh sword back in the stone).
@@ -255,11 +255,36 @@ shine extra bright down there. Shadows are tinted crimson instead of pitch black
 - The map is a 1-pixel-per-tile picture kept in memory. It's updated tile by tile when blocks or lava change, so
   opening it never lags.
 
+### The Eye King (2nd boss)
+Use a **Cursed Eye Artifact** (dropped by the Bone Colossus) **at night** to summon the Eye King above you; by day
+the artifact stays shut and isn't used up. A huge veined eyeball that flies straight through blocks, always turning
+its pupil toward its target. 3200 HP solo, 30 contact damage, a bit faster than the Colossus.
+1. **Phase 1:** circles above and around you, bursts out **swarms of mini eyes**, and **dashes** at you: before
+   every dash it glows red and shows a dashed aim line, then charges in a straight line (with a motion trail).
+2. **Phase 2 (under half):** spins and flashes while it transforms (can't be hurt for that moment), tears open into a
+   fanged maw and spits out a ring of mini eyes. Then: chains of three faster dashes, **eye-beam sweeps** (the pupil
+   charges up with a growing glow first, then sweeps a stream of bolts across ~80 degrees), aimed bolt fans and
+   more mini eyes (at most 12 alive at once).
+- **Dawn, or nobody left:** it flies off into the sky and despawns (its mini eyes vanish too).
+- **Death:** flash + hit-stop, it shakes and spins while cracks spread and blood sprays, then bursts. It drops an
+  **Eye Staff** (fires mini-eyes that home in on enemies) for every player in the fight. More loot can come later.
+- Online, the host spawns it (EYE_SUMMON) and runs it like any mob; its attack state travels with the mob sync so
+  everyone sees the telegraphs.
+
+### Boss HP scaling
+Both bosses get **+35% HP for every extra player** within about 60 tiles when they appear (2 players = 1.35×,
+5 players = 2.4×).
+
 ## Music
 - A looping **Day theme** and **Night theme** (`./audio/day.mp3`, `./audio/night.mp3`; paths at the top of
   `audio.js`) crossfade over 4 seconds as day turns to night and back.
 - **Boss theme** (`./audio/boss.mp3`): starts from the top the moment the sword is pulled and plays while you're near
   the Bone Colossus (its rise, the fight and its death animation), then fades back to day or night once it's gone.
+- **Eye King theme** (`./audio/eyeboss.mp3`): not made yet; until the file is there the Bone Colossus theme plays
+  in that fight. Drop the file in and it's used automatically.
+- **Sound effect slots** (`SFX` at the top of `audio.js`, silent until you add the files): `./audio/sfx/eye_summon.mp3`,
+  `eye_dash.mp3` (dash telegraph), `eye_beam.mp3` (beam charge), `eye_roar.mp3` (transform), `eye_death.mp3`,
+  `boss_death.mp3` (Colossus). Each is only requested the first time it's needed.
 - **Sword Shrines are silent:** walk into a shrine whose sword is still in the stone and the music fades out.
 - **Seamless loops:** tracks are decoded once with the Web Audio API and looped by the audio engine itself (no gap or
   click at the loop point). Near-silent padding at the start and end of each file is detected and skipped.
@@ -376,7 +401,7 @@ below to `assets/` and push; it's picked up automatically.
 | **Biome mobs** | `Scorpion.png` (16×10), `Vulture.png` (18×12), `Antlion.png` (16×12), `SandBall.png` (8×8), `Mummy.png` (14×28), `ArcticFox.png` (16×10), `Penguin.png` (10×13), `IceSlime.png` (16×16), `Wolf.png` (20×13), `Frog.png` (10×8), `Parrot.png` (12×10), `JungleSlime.png` (16×16), `Hornet.png` (14×12), `StingerShot.png` (8×8, flying right) |
 | **Doors** | `DoorClosed.png` (16×32), `DoorOpen.png` (16×32: the open door seen edge-on at the right side; mirrored for the other side). Generated ones take their colour from your `Wood Door open.png`, which stays the Wooden Door item icon |
 | **Storage chest** | `StorageChest.png` (16×16) |
-| **Underground (v1.9)** | `Spikes.png`, `Cobweb.png`, `CrackedBrick.png`, `GlowingMushroom.png`, `MushroomGrass.png`, `MushroomCap.png`, `MushroomStem.png`, `Bookshelf.png`, `SwordPedestal.png`, `Pedestal.png`, `Icicle.png`, `Bucket.png`, `WaterBucket.png`, `LavaBucket.png`, `ColossusSkull.png` (48×40), `ColossusJaw.png` (34×13), `ColossusRibs.png` (48×42), `ColossusRibsOpen.png` (60×42), `ColossusVertebra.png` (14×9), `ColossusBone.png` (40×10, lying flat), `ColossusHand.png` (32×30), `ColossusFist.png` (30×26), `BoneShard.png` (8×8), `Shockwave.png` (20×14), `FallingBone.png` (10×22), `BoneMark.png` (16×6) |
+| **Underground (v1.9)** | `Spikes.png`, `Cobweb.png`, `CrackedBrick.png`, `GlowingMushroom.png`, `MushroomGrass.png`, `MushroomCap.png`, `MushroomStem.png`, `Bookshelf.png`, `SwordPedestal.png`, `Pedestal.png`, `Icicle.png`, `GiantEye.png` / `GiantEyeMaw.png` (48×48, looking right), `EyeBolt.png` (8×8), `EyeArtifact.png`, `EyeStaff.png`, `Bucket.png`, `WaterBucket.png`, `LavaBucket.png`, `ColossusSkull.png` (48×40), `ColossusJaw.png` (34×13), `ColossusRibs.png` (48×42), `ColossusRibsOpen.png` (60×42), `ColossusVertebra.png` (14×9), `ColossusBone.png` (40×10, lying flat), `ColossusHand.png` (32×30), `ColossusFist.png` (30×26), `BoneShard.png` (8×8), `Shockwave.png` (20×14), `FallingBone.png` (10×22), `BoneMark.png` (16×6) |
 | **Special loot** | `Greatblade.png`, `TitanClaymore.png`, `Doombringer.png` (16×16 icons), `GreatbladeLong.png`, `TitanClaymoreLong.png`, `DoombringerLong.png`, `AncientBladeLong.png` (17×64 swing sprites, tip up, grip at y=56), `GrapplingHook.png` (item), `HookHead.png` (8×8 flying hook, pointing right), `SpelunkerCharm.png` |
 | **Backgrounds** (optional, any size; sky-blue pixels become transparent) | `Background-desert.png`, `Background-snow.png`, `Background-jungle.png` (each biome's main layer, like `Background-plains.png`), `Background-hell.png` (the Underworld's far layer) |
 | Pickaxes | `CopperPicaxe.png`, `GoldPicaxe.png`, `SilverPicaxe.png`, `MythrilPicaxe.png`, `MoltenPicaxe.png` (iron = your `Picaxe.png`) |

@@ -1650,6 +1650,66 @@
       return null;
     }, "#2a2e36");
   }
+  // ================================================================ v1.15: Eye King boss
+  // the Eye King, looking right (rotated toward its target): veined eyeball, red iris, trailing nerves.
+  // maw = the enraged second phase: the iris tears open into a fanged mouth.
+  function giantEye(maw) {
+    const cx = 26, cy = 24, R = 18;
+    return shape((x, y, ix, iy) => {
+      const d = Math.hypot(x - cx, y - cy);
+      if (d > R) {
+        for (const [ty, ph] of [[17, 0], [24, 1.7], [31, 3.1]]) {          // optic nerves trailing behind
+          const yy = ty + Math.sin(x * 0.55 + ph) * 1.6;
+          if (x < cx - 11 && x > 1 && Math.abs(y - yy) < 1.4 - (cx - 11 - x) * 0.04) return ix % 3 ? "#a8203a" : "#6a0e22";
+        }
+        return null;
+      }
+      const fx = cx + 9, df = Math.hypot(x - fx, y - cy);
+      if (!maw) {
+        if (df < 2.8) return "#0c0306";
+        if (df < 3.6) return "#3a0a10";
+        if (df < 7.6) { const a = Math.atan2(y - cy, x - fx); return Math.abs(Math.sin(a * 6)) < 0.25 ? "#ff6a4a" : (df < 5.4 ? "#d8302a" : "#8a1a1a"); }
+        if (df < 8.4) return "#4a0a10";
+      } else {
+        const mx = (x - (cx + 8)) / 8.5, my = (y - cy) / 10, e = mx * mx + my * my;
+        if (e < 1) {
+          const edge = 10 * Math.sqrt(Math.max(0, 1 - mx * mx));
+          if (Math.abs(y - cy) > edge - 3.2 && (ix % 3) !== 0) return iy < cy ? "#fff6e8" : "#e8dcc8";   // fangs
+          return e < 0.45 ? "#160306" : "#4a0a14";
+        }
+        if (e < 1.25) return "#8a1028";
+      }
+      if (d > 8 && Math.abs(Math.sin(Math.atan2(y - cy, x - cx) * 5 + d * 0.45)) < 0.09) return "#c8304a";   // veins
+      const s = (x - cx) * -0.035 + (y - cy) * 0.045 + (d / R) * 0.6;
+      return s < 0.1 ? "#fff4f0" : (s < 0.45 ? "#f0d8d0" : (s < 0.8 ? "#d0a8a8" : "#9a6a70"));
+    }, "#2a0810", 48, 48);
+  }
+  function eyeBolt() {
+    return shape((x, y) => { const d = Math.hypot(x - 4, y - 4); return d < 1.5 ? "#fff0f0" : (d < 3.4 ? "#ff3a4a" : null); }, "#4a0810", 8, 8);
+  }
+  function eyeArtifact() {
+    return shape((x, y) => {
+      const d = Math.hypot(x - 8, y - 8);
+      for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; if (Math.hypot(x - 8 - Math.cos(a) * 7, y - 8 - Math.sin(a) * 7) < 1.1) return "#c8a030"; }
+      if (d < 1.6) return "#ff3a2a";
+      if (d < 3) return "#3a0a20";
+      if (d < 4.6) return x + y < 14 ? "#d8c8e8" : "#a890b8";
+      if (d < 6) return x + y < 14 ? "#f0d060" : "#a87818";
+      return null;
+    }, "#2a1808");
+  }
+  function eyeStaff() {
+    return shape((x, y) => {
+      const d = Math.hypot(x - 11.5, y - 4.5);
+      if (d < 1.4) return "#100408";
+      if (d < 2.4) return "#d8302a";
+      if (d < 3.6) return x + y < 15 ? "#fff4f0" : "#d0a8a8";
+      if (seg(x, y, 2, 14, 9.5, 6.5).d < 0.9) return x < 5 ? "#5a3a1a" : "#8a5a2b";
+      if (seg(x, y, 8.5, 5, 7, 2.5).d < 0.6 || seg(x, y, 10, 8, 13, 9.5).d < 0.6) return "#a8203a";
+      return null;
+    }, "#1a0a08");
+  }
+
   const GIANTS = {
     greatblade:    { d: "#5a6270", m: "#b4bac4", l: "#eef1f6", tip: "#ffffff", fuller: "#3e4654", guard: "#3a2a1e", leaf: "#4a9a34", leafL: "#9ad860", gem: "#3a8ae8", grip: "#4a3424" },
     titanClaymore: { d: "#4a5878", m: "#9aa8c8", l: "#e8f0ff", tip: "#ffffff", fuller: "#34405e", guard: "#8a6a18", leaf: "#d8a830", leafL: "#fff1a6", gem: "#e03a3a", grip: "#3a2a4a" },
@@ -1835,6 +1895,7 @@
     spikes: ["Spikes.png"], cobweb: ["Cobweb.png"], crumbleBrick: ["CrackedBrick.png"], glowMushroom: ["GlowingMushroom.png"],
     mushroomGrass: ["MushroomGrass.png"], mushroomCap: ["MushroomCap.png"], mushroomStem: ["MushroomStem.png"],
     bookshelf: ["Bookshelf.png"], swordPedestal: ["SwordPedestal.png"], pedestal: ["Pedestal.png"], icicle: ["Icicle.png"],
+    giantEye: ["GiantEye.png"], giantEyeMaw: ["GiantEyeMaw.png"], eyeBolt: ["EyeBolt.png"], eyeArtifact: ["EyeArtifact.png"], eyeStaff: ["EyeStaff.png"],
     bucket: ["Bucket.png"], waterBucket: ["WaterBucket.png"], lavaBucket: ["LavaBucket.png"],
     colossusSkull: ["ColossusSkull.png"], colossusHand: ["ColossusHand.png"], colossusFist: ["ColossusFist.png"], boneShard: ["BoneShard.png"],
     colossusJaw: ["ColossusJaw.png"], colossusRibs: ["ColossusRibs.png"], colossusRibsOpen: ["ColossusRibsOpen.png"],
@@ -1914,6 +1975,7 @@
       grapplingHook, hookHead, spelunkerCharm, storageChest,
       // v1.9
       spikes, cobweb, crumbleBrick, glowMushroom, mushroomGrass, mushroomCap, mushroomStem, bookshelf, swordPedestal, pedestal, icicle,
+      giantEye: () => giantEye(false), giantEyeMaw: () => giantEye(true), eyeBolt, eyeArtifact, eyeStaff,
       bucket: () => bucketIcon(null), waterBucket: () => bucketIcon("#2f6fd8", "#8ac4ff"), lavaBucket: () => bucketIcon("#ff6a1e", "#ffd04a"),
       colossusSkull, colossusHand, colossusFist, boneShard, colossusJaw, colossusRibs: () => colossusRibs(false),
       colossusRibsOpen: () => colossusRibs(true), colossusVert, colossusBone, shockwave, fallingBone, boneMark
