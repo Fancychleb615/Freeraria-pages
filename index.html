@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Freeraria – test build</title>
-  <link rel="stylesheet" href="./style.css?v=11">
+  <link rel="stylesheet" href="./style.css?v=12">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -35,7 +35,11 @@
 
   <div id="invPanel" class="hidden">
     <div class="invLeft">
-      <h3>Inventory <span class="muted">(top row = hotbar · click to pick up / place)</span></h3>
+      <div id="chestBox" class="hidden">
+        <h3><span id="chestTitle">Chest</span> <button id="chestLootAll" title="Take everything">Loot all</button><button id="chestDeposit" title="Put in everything except the hotbar">Deposit all</button></h3>
+        <div id="chestGrid"></div>
+      </div>
+      <h3>Inventory <span class="muted">(top row = hotbar · shift-click: chest / trash · Q or click outside: throw)</span></h3>
       <div id="invGrid"></div>
       <h3>Equipment</h3>
       <div id="equip"></div>
@@ -102,7 +106,7 @@
         <button id="btnSolo" class="solo">Solo Offline Test</button>
       </div>
       <p id="status"></p>
-      <p class="hint">A/D move · W/Space jump · S drop through platforms · W/S climb rope &amp; chains · 1–0 or wheel pick · left-click use · right-click place · F grappling hook · E inventory &amp; crafting · M world map · H heal · N mana · Esc settings</p>
+      <p class="hint">A/D move · W/Space jump · S drop through platforms · W/S climb rope &amp; chains · 1–0 or wheel pick · left-click use · right-click place / open chests · Q throw item · F grappling hook · E inventory &amp; crafting · M world map · H heal · N mana · Esc settings</p>
     </div>
   </div>
 
@@ -125,24 +129,26 @@
   </script>
 
   <!-- bump ?v= on every update so browsers fetch the new files -->
-  <script src="./config.js?v=11"></script>
-  <script src="./accessories.js?v=11"></script>
-  <script src="./items.js?v=11"></script>
-  <script src="./crafting.js?v=11"></script>
-  <script src="./sprites.js?v=11"></script>
-  <script src="./assets.js?v=11"></script>
-  <script src="./structures.js?v=11"></script>
-  <script src="./biomes.js?v=11"></script>
-  <script src="./worldGen.js?v=11"></script>
-  <script src="./liquids.js?v=11"></script>
-  <script src="./lighting.js?v=11"></script>
-  <script src="./chunks.js?v=11"></script>
-  <script src="./backdrop.js?v=11"></script>
-  <script src="./mapUI.js?v=11"></script>
-  <script src="./character.js?v=11"></script>
-  <script src="./mobs.js?v=11"></script>
-  <script src="./network.js?v=11"></script>
-  <script src="./ui.js?v=11"></script>
-  <script src="./main.js?v=11"></script>
+  <script src="./config.js?v=12"></script>
+  <script src="./accessories.js?v=12"></script>
+  <script src="./items.js?v=12"></script>
+  <script src="./crafting.js?v=12"></script>
+  <script src="./sprites.js?v=12"></script>
+  <script src="./assets.js?v=12"></script>
+  <script src="./structures.js?v=12"></script>
+  <script src="./biomes.js?v=12"></script>
+  <script src="./worldGen.js?v=12"></script>
+  <script src="./liquids.js?v=12"></script>
+  <script src="./lighting.js?v=12"></script>
+  <script src="./chunks.js?v=12"></script>
+  <script src="./backdrop.js?v=12"></script>
+  <script src="./mapUI.js?v=12"></script>
+  <script src="./character.js?v=12"></script>
+  <script src="./drops.js?v=12"></script>
+  <script src="./storage.js?v=12"></script>
+  <script src="./mobs.js?v=12"></script>
+  <script src="./network.js?v=12"></script>
+  <script src="./ui.js?v=12"></script>
+  <script src="./main.js?v=12"></script>
 </body>
 </html>

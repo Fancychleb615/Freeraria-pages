@@ -259,6 +259,9 @@
     }
 
     // ---- structures ----
+    // Spacing (in tiles) kept between structures, and how many of each per 1000 columns of world.
+    // Fewer and further apart than before, so they don't end up right next to each other.
+    const GAP = { surface: 70, desert: 45, under: 26, hell: 34 };
     const chests = [], spawners = [], structures = [];
     const used = [];                         // [x0, x1, y0, y1] rects already built (plus the spawn area)
     const built = [];                        // only real buildings: no trees grow on them
@@ -289,7 +292,7 @@
           const cx = d0 + 30 + Math.floor(rng() * (d1 - d0 - 60));
           if (nearMouth(cx - 23, cx + 23)) continue;
           const gy = groundAt(cx - 22, cx + 22);
-          if (!free(cx - 22, cx + 22, gy - 20, gy + 8, 12)) continue;
+          if (!free(cx - 22, cx + 22, gy - 20, gy + 8, GAP.desert)) continue;
           S.buildPyramid(api, rng, cx, gy, chests);
           for (let x = cx - 22; x <= cx + 22; x++) surface[x] = gy;
           for (let x = cx - 20; x <= cx + 20; x++) surface[x] = gy + 4 - (20 - Math.abs(x - cx));
@@ -298,11 +301,11 @@
         }
       }
       let ruins = 0;
-      for (let tries = 0; ruins < Math.max(1, Math.round((d1 - d0) / 120)) && tries < 60; tries++) {
+      for (let tries = 0; ruins < Math.max(1, Math.round((d1 - d0) / 220)) && tries < 80; tries++) {
         const x0 = d0 + 5 + Math.floor(rng() * Math.max(1, d1 - d0 - 25));
         if (x0 + 15 > d1 || nearMouth(x0, x0 + 14)) continue;
         const gy = groundAt(x0 - 1, x0 + 14);
-        if (!free(x0 - 1, x0 + 14, gy - 10, gy + 2, 14)) continue;
+        if (!free(x0 - 1, x0 + 14, gy - 10, gy + 2, GAP.desert)) continue;
         S.buildRuins(api, rng, x0, gy, chests);
         for (let x = x0 - 1; x <= x0 + 14; x++) surface[x] = gy;
         mark("Desert ruins", x0 - 1, x0 + 14, gy - 10, gy + 2);
@@ -311,15 +314,15 @@
     }
 
     // surface structures, spaced well apart
-    const SURFACE = [["Watchtower", 3, 8, S.buildWatchtower], ["Camp", 3, 13, S.buildCamp],
-                     ["Wooden shrine", 2, 10, S.buildWoodShrine], ["Loot cache", 5, 5, S.buildCache]];
+    const SURFACE = [["Watchtower", 2, 8, S.buildWatchtower], ["Camp", 2, 13, S.buildCamp],
+                     ["Wooden shrine", 1.5, 10, S.buildWoodShrine], ["Loot cache", 2.5, 5, S.buildCache]];
     for (const [name, count, width, fn] of SURFACE) {
       let made = 0;
-      for (let tries = 0; made < scaleN(count) && tries < 200 * W / 1000; tries++) {
+      for (let tries = 0; made < scaleN(count) && tries < 300 * W / 1000; tries++) {
         const x0 = 10 + Math.floor(rng() * (W - 30));
         if (nearMouth(x0, x0 + width)) continue;
         const gy = groundAt(x0 - 1, x0 + width);
-        if (!free(x0 - 1, x0 + width, gy - 24, gy + 3, 32)) continue;
+        if (!free(x0 - 1, x0 + width, gy - 24, gy + 3, GAP.surface)) continue;
         fn(api, rng, x0, gy, chests);
         for (let x = x0 - 1; x <= x0 + width; x++) surface[x] = gy;
         mark(name, x0 - 1, x0 + width, gy - 22, gy + 3);
@@ -335,18 +338,18 @@
       return y < lim - 6 ? y : null;
     };
     const UNDER = [
-      ["Mineshaft", 6, (x0) => { const len = 40 + Math.floor(rng() * 30); const fy = deepY(x0, x0 + len, 30, 120); return fy && [x0 - 1, x0 + len + 1, fy - 3, fy + 14, () => S.buildMineshaft(api, rng, x0, fy, len, chests, spawners)]; }],
-      ["Buried cabin", 6, (x0) => { const fy = deepY(x0, x0 + 13, 30, 140); return fy && [x0 - 4, x0 + 17, fy - 6, fy + 1, () => S.buildUnderCabin(api, rng, x0, fy, chests)]; }],
-      ["Crystal cavern", 4, (x0) => { const rx = 14 + Math.floor(rng() * 8), ry = 7 + Math.floor(rng() * 4); const cy = deepY(x0, x0 + rx * 2, 70, 140); return cy && [x0 - 1, x0 + rx * 2 + 1, cy - ry - 2, cy + ry + 2, () => S.buildCavern(api, rng, x0 + rx, cy, rx, ry, chests)]; }],
-      ["Stone vault", 3, (x0) => { const rooms = 2 + Math.floor(rng() * 2); const fy = deepY(x0, x0 + rooms * 12, 90, 150); return fy && [x0 - 6, x0 + rooms * 12 + 6, fy - 7, fy + 1, () => S.buildVault(api, rng, x0, fy, rooms, chests, spawners)]; }],
-      ["Shrine", 4, (x0) => { const cy = deepY(x0, x0 + 12, 45, 130); return cy && [x0 - 5, x0 + 17, cy - 3, cy + 3, () => S.buildShrine(api, x0 + 6, cy)]; }]
+      ["Mineshaft", 4, (x0) => { const len = 40 + Math.floor(rng() * 30); const fy = deepY(x0, x0 + len, 30, 120); return fy && [x0 - 1, x0 + len + 1, fy - 3, fy + 14, () => S.buildMineshaft(api, rng, x0, fy, len, chests, spawners)]; }],
+      ["Buried cabin", 4, (x0) => { const fy = deepY(x0, x0 + 13, 30, 140); return fy && [x0 - 4, x0 + 17, fy - 6, fy + 1, () => S.buildUnderCabin(api, rng, x0, fy, chests)]; }],
+      ["Crystal cavern", 3, (x0) => { const rx = 14 + Math.floor(rng() * 8), ry = 7 + Math.floor(rng() * 4); const cy = deepY(x0, x0 + rx * 2, 70, 140); return cy && [x0 - 1, x0 + rx * 2 + 1, cy - ry - 2, cy + ry + 2, () => S.buildCavern(api, rng, x0 + rx, cy, rx, ry, chests)]; }],
+      ["Stone vault", 2, (x0) => { const rooms = 2 + Math.floor(rng() * 2); const fy = deepY(x0, x0 + rooms * 12, 90, 150); return fy && [x0 - 6, x0 + rooms * 12 + 6, fy - 7, fy + 1, () => S.buildVault(api, rng, x0, fy, rooms, chests, spawners)]; }],
+      ["Shrine", 2.5, (x0) => { const cy = deepY(x0, x0 + 12, 45, 130); return cy && [x0 - 5, x0 + 17, cy - 3, cy + 3, () => S.buildShrine(api, x0 + 6, cy)]; }]
     ];
     for (const [name, count, plan] of UNDER) {
       let made = 0;
-      for (let tries = 0; made < scaleN(count) && tries < 80 * W / 1000; tries++) {
+      for (let tries = 0; made < scaleN(count) && tries < 150 * W / 1000; tries++) {
         const x0 = 15 + Math.floor(rng() * (W - 100));
         const p = plan(x0);
-        if (!p || !free(p[0], p[1], p[2], p[3], 6)) continue;
+        if (!p || !free(p[0], p[1], p[2], p[3], GAP.under)) continue;
         p[4]();
         mark(name, p[0], p[1], p[2], p[3]);
         made++;
@@ -357,7 +360,9 @@
     for (const l of lakes) {
       if (l.x1 - l.x0 < 18) continue;
       S.buildBridge(api, rng, l.x0 - 3, l.x1 + 3, l.y - 3);
-      mark("Hell bridge", l.x0 - 3, l.x1 + 3, l.y - 5, l.y + l.depth);
+      // bridges sit over lakes (which towers and fortresses avoid anyway), so they don't push other builds away
+      built.push([l.x0 - 3, l.x1 + 3, l.y - 5, l.y + l.depth]);
+      structures.push({ name: "Hell bridge", x: Math.round((l.x0 + l.x1) / 2), y: l.y - 4 });
     }
     const onLake = (x0, x1) => lakes.some((l) => x0 < l.x1 + 3 && x1 > l.x0 - 3);
     const floorAt = (x0, x1) => { let f = 0; for (let x = x0; x <= x1; x++) f = Math.max(f, hellFloor[x]); return f; };
@@ -372,18 +377,18 @@
       const x0 = 20 + Math.floor(rng() * (W - 60));
       if (onLake(x0 - 2, x0 + 36)) continue;
       const gy = floorAt(x0, x0 + 34);
-      if (!free(x0 - 2, x0 + 36, gy - 15, gy, 10)) continue;
+      if (!free(x0 - 2, x0 + 36, gy - 15, gy, GAP.hell)) continue;
       levelHell(x0 - 2, x0 + 36, gy);
       S.buildFortress(api, rng, x0, gy, chests, forts === 0);
       mark("Hell fortress", x0 - 2, x0 + 36, gy - 15, gy);
       forts++;
     }
     let towers = 0;
-    for (let tries = 0; towers < scaleN(6) && tries < 200 * W / 1000; tries++) {
+    for (let tries = 0; towers < scaleN(4) && tries < 200 * W / 1000; tries++) {
       const x0 = 10 + Math.floor(rng() * (W - 30));
       if (onLake(x0 - 1, x0 + 9)) continue;
       const gy = floorAt(x0 - 1, x0 + 8);
-      if (!free(x0 - 1, x0 + 9, gy - 24, gy, 10)) continue;
+      if (!free(x0 - 1, x0 + 9, gy - 24, gy, GAP.hell)) continue;
       levelHell(x0 - 1, x0 + 8, gy);
       S.buildHellTower(api, rng, x0, gy, chests);
       mark("Hell tower", x0 - 1, x0 + 9, gy - 24, gy);

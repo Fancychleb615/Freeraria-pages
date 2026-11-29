@@ -1399,6 +1399,18 @@
       return null;
     }, "#2a2e36", 8, 8);
   }
+  // craftable storage chest: darker wood, iron bands and corners, silver lock (different from loot chests)
+  function storageChest() {
+    return shape((x, y) => {
+      if (x < 1 || x > 15 || y < 4 || y > 15) return null;
+      if (y >= 4 && y < 5.5) return "#4e3418";                                        // lid top edge
+      if (y >= 7.5 && y < 9) return "#5a606b";                                        // iron band
+      if (Math.abs(x - 8) < 1.5 && y >= 8 && y <= 11) return "#e8ecf2";              // lock
+      if ((x < 2.5 || x > 13.5) && (y < 7 || y > 13)) return "#8a909b";               // iron corners
+      if (y < 7.5) return "#7a5228";                                                  // lid
+      return (Math.floor(y) % 3 === 0) ? "#5e3e1e" : "#8a5e30";
+    });
+  }
   function spelunkerCharm() {
     return shape((x, y) => {
       const r = Math.hypot(x - 8, y - 9);
@@ -1541,7 +1553,8 @@
     // ---- v1.5 ----
     doorClosed: ["DoorClosed.png"], doorOpen: ["DoorOpen.png"],
     greatblade: ["Greatblade.png"], titanClaymore: ["TitanClaymore.png"], doombringer: ["Doombringer.png"],
-    grapplingHook: ["GrapplingHook.png"], hookHead: ["HookHead.png"], spelunkerCharm: ["SpelunkerCharm.png"]
+    grapplingHook: ["GrapplingHook.png"], hookHead: ["HookHead.png"], spelunkerCharm: ["SpelunkerCharm.png"],
+    storageChest: ["StorageChest.png"]
   };
   for (const [mat, label] of [["cactus", "Cactus"], ["copper", "Copper"], ["iron", "Iron"], ["silver", "Silver"], ["gold", "Gold"], ["mythril", "Mythril"], ["molten", "Molten"]]) {
     OVERRIDES[mat + "Helmet"] = [label + "Helmet.png"];
@@ -1611,7 +1624,7 @@
       greatblade: () => giantBlade(PAL.iron, "#6a4a2a", "#3a8ae8"),
       titanClaymore: () => giantBlade({ m: "#9aa8c8", l: "#e8f0ff", d: "#4a5878" }, "#c8a030", "#e03a3a"),
       doombringer: () => giantBlade({ m: "#5a2a3a", l: "#c84a3a", d: "#2a0e16" }, "#1a1a1a", "#ff8a1e", true),
-      grapplingHook, hookHead, spelunkerCharm
+      grapplingHook, hookHead, spelunkerCharm, storageChest
     };
     for (const mat of ["cactus", "copper", "iron", "silver", "gold", "mythril", "molten"]) {
       gen[mat + "Helmet"] = () => helmet(PAL[mat]);

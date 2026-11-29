@@ -3,6 +3,7 @@
 // structures.js + biomes.js, lava in liquids.js, mobs in mobs.js and Photon in network.js.
 // Drawing: backdrop.js (sky + parallax), chunks.js (cached tiles), lighting.js, mapUI.js (maps),
 // character.js (your saved look, animation states, layered character drawing).
+// Items on the ground live in drops.js, storage chest contents in storage.js.
 (function () {
   "use strict";
 
@@ -42,6 +43,7 @@
   let useCd = 0, mining = { x: -1, y: -1, layer: 0, dmg: 0, t: 0 };
   let netTimer = 0, time = 0, lightRes = null;
   let chunks = null, mapui = null, days = 0, revealTimer = 0, minimapTimer = 0, mapSaveTimer = 0;
+  let drops = null, chests = null, openBox = -1, trash = null;   // ground items, chest contents, open chest, trash slot
   let profile = Character.load();                        // your saved look (+ name)
   if (!profile.name) profile.name = (localStorage.getItem("freeraria-name") || "").slice(0, 14);
   const remotes = new Map();
@@ -76,7 +78,9 @@
   function getWall(x, y) { return inb(x, y) ? world.walls[y * world.W + x] : 0; }
   function setTile(x, y, id) {
     if (!inb(x, y)) return;
-    const i = y * world.W + x; world.tiles[i] = id; mods.set(i, id);
+    const i = y * world.W + x;
+    if (world.tiles[i] === T.STORAGE_CHEST && id !== T.STORAGE_CHEST && chests) { if (openBox === i) closeBox(); chests.remove(i); }
+    world.tiles[i] = id; mods.set(i, id);
     if (liquids) liquids.touched(x, y);
     if (chunks) chunks.mark(x, y);
     if (mapui) mapui.markTile(x, y);
@@ -246,7 +250,10 @@
     changed();
     return n;
   }
-  function give(id, n) { if (addItem(id, n) > 0) toast("Inventory full!", "full"); }
+  function give(id, n) {
+    const left = addItem(id, n);
+    if (left > 0) { dropItem(id, left, 0); toast("Inventory full: dropped " + left + " " + ITEMS[id].name, "full"); }
+  }
   function count(id) { let c = 0; for (const s of inv) if (s && s.id === id) c += s.n; return c; }
   function removeItem(id, n) {
     if (count(id) < n) return false;
@@ -311,9 +318,68 @@
     return true;
   }
 
+  // ---------------------------------------------------------------- dropped items
+  // dir: -1 / 1 throws it that way, 0 just drops it at your feet. Others see it through a DROP event.
+  function dropItem(id, n, dir, vx, vy) {
+    if (!drops || !ITEMS[id] || n <= 0) return;
+    const me = myActor();
+    const d = drops.add({ id: drops.newId(me), item: id, n, x: player.x + player.w / 2 - Drops.SIZE / 2, y: player.y + 8,
+                          vx: vx !== undefined ? vx : dir * 150, vy: vy !== undefined ? vy : (dir ? -130 : -60), owner: me, cd: 1.5 });
+    if (d && net && net.connected()) net.sendDrop([d.id, d.item, d.n, Math.round(d.x), Math.round(d.y), Math.round(d.vx), Math.round(d.vy), me]);
+  }
+  // Q: throw the selected hotbar stack
+  function dropSelected() {
+    const s = inv[sel];
+    if (!s || player.dead) return;
+    inv[sel] = null; changed();
+    dropItem(s.id, s.n, player.facing);
+    toast("Dropped " + s.n + " " + ITEMS[s.id].name, "drop");
+  }
+  // close enough to pick it up: the host decides who gets it
+  function pickupDrop(d) {
+    if (!net || !net.connected() || net.isMaster()) takeDrop(d.id, myActor());
+    else net.sendDropReq(d.id);
+  }
+  function takeDrop(id, actor) {                 // authority only
+    const d = drops.remove(id);
+    if (!d) return;
+    if (net && net.connected()) net.sendDropTake({ id, a: actor, i: d.item, n: d.n });
+    if (actor === myActor()) gotDrop(d.item, d.n);
+  }
+  function gotDrop(item, n) { give(item, n); particles.push({ x: player.x + 6, y: player.y - 2, vx: 0, vy: -40, life: 0.8, color: "#fff", text: "+" + n + " " + ITEMS[item].name, noGrav: true }); }
+
+  // ---------------------------------------------------------------- storage chests
+  const boxIndex = (x, y) => y * world.W + x;
+  function openStorage(x, y) {
+    const i = boxIndex(x, y);
+    const by = chests.lockedBy(i);
+    if (by && by !== myActor() && remotes.has(by)) { toast(remotes.get(by).name + " is using this chest", "chestbusy"); return; }
+    if (openBox >= 0) closeBox();
+    openBox = i;
+    chests.lock(i, myActor());
+    if (net && net.connected()) net.sendChestLock({ i, o: 1 });
+    UI.openContainer(chests.get(i, true), {
+      title: "Wooden Chest",
+      onSlot: (k) => {                          // a slot changed in the window: tell the room
+        const st = chests.get(i, true)[k];
+        if (net && net.connected()) net.sendChest({ i, s: k, v: st ? [st.id, st.n] : 0 });
+      },
+      onClose: () => closeBox(true)
+    });
+  }
+  function closeBox(fromUI) {
+    if (openBox < 0) return;
+    const i = openBox;
+    openBox = -1;
+    chests.unlock(i, myActor());
+    if (net && net.connected()) net.sendChestLock({ i, o: 0 });
+    if (!fromUI) UI.closeContainer();
+  }
+  const storageHasItems = (x, y) => getTile(x, y) === T.STORAGE_CHEST && !chests.isEmpty(boxIndex(x, y));
+
   // ---------------------------------------------------------------- world
   // W, H: world size (the host's, sent with the world); explored: the host's map fog data
-  function buildWorld(seed, modList, wallList, liquidList, explored, W, H) {
+  function buildWorld(seed, modList, wallList, liquidList, explored, W, H, boxList, dropList) {
     const t0 = performance.now();
     if (mapui) mapui.save();
     chunks = null; mapui = null;
@@ -328,6 +394,15 @@
     (wallList || []).forEach(([x, y, id]) => setWall(x, y, id));
     liquids.loadMods(liquidList);
     chunks = Chunks.create(world, { TS, images });
+    chests = ChestStorage.create(); chests.load(boxList);
+    openBox = -1;
+    drops = Drops.create({
+      isSolid: (x, y) => isSolid(x, y),
+      me: () => (player.dead ? null : player),
+      canHold: (item) => roomFor(item, 1),
+      pickup: (d) => pickupDrop(d)
+    });
+    drops.load(dropList);
     mapui = MapUI.create(world, { minimap: document.getElementById("minimap"), players: mapPlayers, settings });
     mapui.importExplored(explored);
     console.info("[Freeraria] World " + world.W + "x" + world.H + " generated in " + Math.round(performance.now() - t0) + " ms, " + world.structures.length + " structures");
@@ -337,7 +412,7 @@
     mods.forEach((id, i) => m.push([i % world.W, (i / world.W) | 0, id]));
     wmods.forEach((id, i) => w.push([i % world.W, (i / world.W) | 0, id]));
     return { seed: world.seed, W: world.W, H: world.H, mods: m, wmods: w, lmods: liquids ? liquids.forSync() : [],
-             ex: mapui ? mapui.exportExplored() : "" };
+             ex: mapui ? mapui.exportExplored() : "", ct: chests ? chests.forSync() : [], dr: drops ? drops.forSync() : [] };
   }
   // everyone shown on the maps
   function mapPlayers() {
@@ -361,6 +436,7 @@
   // Removes a block and anything that depends on it (door halves, trees, things standing on it, torches).
   function breakTile(x, y, doGive) {
     const changes = [];
+    if (storageHasItems(x, y) || (def(getTile(x, y)).solid && storageHasItems(x, y - 1))) { toast("Empty the chest first", "chestfull"); return changes; }
     const remove = (tx, ty) => {
       const id = getTile(tx, ty);
       if (id === T.AIR) return;
@@ -880,7 +956,7 @@
     for (let y = Math.floor(cy - R); y <= Math.ceil(cy + R); y++) for (let x = Math.floor(cx - R); x <= Math.ceil(cx + R); x++) {
       if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) > R || !inb(x, y) || getTile(x, y) === T.AIR) continue;
       const d = def(getTile(x, y));
-      if (d.chest || (d.minTier || 0) >= 3) continue;  // bombs can't crack obsidian/hellstone/mythril or chests
+      if (d.chest || d.storage || (d.minTier || 0) >= 3) continue;  // bombs can't crack obsidian/hellstone/mythril or chests
       changes.push(...breakTile(x, y, true));
     }
     if (net) net.sendTiles(changes);
@@ -1160,6 +1236,14 @@
       if (r.bn && !r.dead && Math.random() < dt * 20) particles.push({ x: r.x + Math.random() * 12, y: r.y + Math.random() * 26, vx: 0, vy: -50, life: 0.35, color: "#ff6a1e", noGrav: true });
     }
     updateProjectiles(dt);
+    if (drops) {
+      drops.update(dt);
+      if (!net || !net.connected() || net.isMaster()) for (const d of drops.expired()) takeDrop(d.id, 0);
+    }
+    if (openBox >= 0) {
+      const bx = openBox % world.W, byy = (openBox / world.W) | 0;
+      if (player.dead || getTile(bx, byy) !== T.STORAGE_CHEST || Math.hypot((bx + 0.5) * TS - (player.x + 6), (byy + 0.5) * TS - (player.y + 14)) > 7 * TS) closeBox();
+    }
     if (mobs) {
       mobs.update(dt);
       if (!player.dead && player.iframes <= 0) {
@@ -1273,6 +1357,7 @@
       else if ((it.kind === "armor" || it.kind === "accessory") && mouse.leftPressed) quickEquip(sel);
     }
     if (mouse.rightPressed && def(getTile(tx, ty)).chest && inReach(tx, ty)) { openChest(tx, ty); useCd = 0.2; }
+    else if (mouse.rightPressed && def(getTile(tx, ty)).storage && inReach(tx, ty)) { openStorage(tx, ty); useCd = 0.25; return; }
     if (mouse.right && useCd <= 0) {
       let slot = it && (it.kind === "tile" || it.kind === "wall") ? sel : lastPlaceSlot;
       const ps = slot >= 0 ? inv[slot] : null;
@@ -1426,6 +1511,7 @@
 
     for (const r of remotes.values()) drawPlayer(r);
     if (mobs) mobs.draw(ctx, images, { x0: cam.x, y0: cam.y, x1: cam.x + canvas.width / z, y1: cam.y + canvas.height / z });
+    if (drops) drops.draw(ctx, images, { x0: cam.x, y0: cam.y, x1: cam.x + canvas.width / z, y1: cam.y + canvas.height / z });
     drawPlayer(player);
     if (player.hook && !player.dead) { const sh = shoulder(player); drawHook(sh.x, sh.y, player.hook.x, player.hook.y); }
     for (const r of remotes.values()) if (r.hk && !r.dead) drawHook(r.x + 6, r.y + 11, r.hk[0], r.hk[1]);
@@ -1628,7 +1714,7 @@
     ctx.fillStyle = "rgba(255,255,255,0.75)";
     const pos = "X " + Math.floor((player.x + 6) / TS) + " Y " + Math.floor((player.y + 28) / TS) + "  " + fps + " fps  seed " + world.seed + (settings.pvp ? "  PvP ON" : "");
     ctx.fillText(pos, 12, canvas.height - 18);
-    if (settings.help) ctx.fillText("A/D move  W/Space jump  S drop  W/S climb  1-0/wheel pick  LMB use  RMB place  F grappling hook  E inventory+crafting  M map  H heal  N mana  Esc settings", 12, canvas.height - 32);
+    if (settings.help) ctx.fillText("A/D move  W/Space jump  S drop  W/S climb  1-0/wheel pick  LMB use  RMB place/open chest  Q throw item  F hook  E inventory  M map  H heal  N mana  Esc settings", 12, canvas.height - 32);
   }
 
   // ---------------------------------------------------------------- loop
@@ -1663,6 +1749,8 @@
     get sel() { return sel; }, select: (i) => { sel = i; changed(); },
     defense, nearStations, recipeList, count, craft, changed, toast,
     addItem: (id, n) => addItem(id, n), settings,
+    dropItem: (id, n) => dropItem(id, n, player.facing),
+    get trash() { return trash; }, set trash(v) { trash = v; },
     setSetting(k, v) {
       settings[k] = v;
       localStorage.setItem("freeraria-settings", JSON.stringify({ zoom: settings.zoom, help: settings.help, mapReveal: settings.mapReveal }));
@@ -1708,7 +1796,7 @@
         sendLook();
         toast(info.host ? "Room \"" + info.room + "\" created. Click the room code (top right) to copy it." : "Joined room \"" + info.room + "\"");
       },
-      onWorld: (c) => buildWorld(c.seed, c.mods || [], c.wmods || [], c.lmods || [], c.ex || "", c.W, c.H),
+      onWorld: (c) => buildWorld(c.seed, c.mods || [], c.wmods || [], c.lmods || [], c.ex || "", c.W, c.H, c.ct || [], c.dr || []),
       getWorldForSync: worldForSync,
       onState: (actor, d) => {
         if (!running) return;
@@ -1747,7 +1835,30 @@
       onTime: (t) => { setClock(t); toast(isDay() ? "Time skipped to day" : "Time skipped to night"); },
       onPeerJoin: () => { toast("A player is joining..."); sendLook(); },
       onLook: (actor, lk) => { remoteFor(actor).look = Character.fromNet(lk); },
-      onPeerLeave: (actor) => { const r = remotes.get(actor); toast((r ? r.name : "A player") + " left the room"); remotes.delete(actor); },
+      onChest: (c) => {
+        if (!chests || !world) return;
+        chests.setSlot(c.i, c.s, c.v);
+        if (openBox === c.i) UI.refresh();
+      },
+      onChestLock: (c, actor) => {
+        if (!chests) return;
+        if (c.o) {
+          // both opened it at the same moment: the lower actor number keeps it
+          if (openBox === c.i && actor < myActor()) { closeBox(); toast((remotes.get(actor) || {}).name + " opened that chest first", "chestbusy"); }
+          if (openBox !== c.i) chests.lock(c.i, actor);
+        } else chests.unlock(c.i, actor);
+      },
+      onDrop: (d, actor) => {
+        if (!drops || !Array.isArray(d)) return;
+        drops.add({ id: d[0], item: d[1], n: d[2], x: d[3], y: d[4], vx: d[5], vy: d[6], owner: d[7], cd: d[7] === myActor() ? 1.5 : 0.6 });
+      },
+      onDropReq: (id, actor) => { if (drops && net.isMaster()) takeDrop(id, actor); },
+      onDropTake: (t) => {
+        if (!drops) return;
+        drops.remove(t.id);
+        if (t.a === myActor() && ITEMS[t.i] && t.n > 0) gotDrop(t.i, t.n);
+      },
+      onPeerLeave: (actor) => { const r = remotes.get(actor); toast((r ? r.name : "A player") + " left the room"); remotes.delete(actor); if (chests) chests.unlockActor(actor); },
       onDisconnect: () => { if (running) toast("Disconnected from Photon. You can keep playing offline."); else setButtons(true); }
     });
     net.start(mode, room);
@@ -1777,6 +1888,7 @@
     }
     if (e.code === "KeyM" && !e.repeat) G.toggleMap();
     if (e.code === "KeyF" && !e.repeat) fireHook();
+    if (e.code === "KeyQ" && !e.repeat) { if (UI.isInvOpen() && UI.heldStack()) { const h = UI.takeHeld(); dropItem(h.id, h.n, player.facing); } else dropSelected(); }
     if (e.code === "KeyH" && !e.repeat && !player.dead) quickHeal();
     if (e.code === "KeyN" && !e.repeat && !player.dead) quickMana();
     if (e.key === "=" || e.key === "+") { if (mapOpen) mapui.zoom(canvas, 1.25); else G.setSetting("zoom", Math.min(6, settings.zoom + 1)); }
@@ -1790,6 +1902,11 @@
   canvas.addEventListener("mousedown", (e) => {
     mouse.x = e.clientX; mouse.y = e.clientY;
     if (mapui && e.button === 0 && mapui.onMouseDown(e, canvas)) return;   // dragging the big map
+    if (UI.isInvOpen() && UI.heldStack()) {                                // throw the carried stack toward the click
+      const h = UI.takeHeld(), m = mouseWorld();
+      dropItem(h.id, h.n, m.x < player.x + 6 ? -1 : 1);
+      return;
+    }
     if (UI.isSettingsOpen()) UI.setSettings(false);
     if (e.button === 0) { mouse.left = true; mouse.leftPressed = true; }
     if (e.button === 2) { mouse.right = true; mouse.rightPressed = true; }
@@ -1854,7 +1971,8 @@
     get liquids() { return liquids; }, toHell, PROJ, setBonus, dmgMult,
     get map() { return mapui; }, get chunks() { return chunks; }, get days() { return days; }, set days(v) { days = v; },
     biomeAt: (tx) => Biomes.at(world, tx), ingCount, breakTile, tryPlaceTile, setTile, getTile, setDoor, doorBase, updateDoors,
-    fireHook, get profile() { return profile; },
+    fireHook, get profile() { return profile; }, get drops() { return drops; }, get chests() { return chests; },
+    dropItem, dropSelected, openStorage, get openBox() { return openBox; }, get trash() { return trash; },
     spawnMob(type, dx, dy) { return mobs.spawn(type, player.x + (dx || 0) * TS, player.y + (dy || 0) * TS); },
     step(frames) { for (let i = 0; i < (frames || 1); i++) update(1 / 60); render(); }
   };

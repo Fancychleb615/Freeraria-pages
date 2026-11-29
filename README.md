@@ -30,9 +30,10 @@ of its own.
 | W / S on a rope or chain | climb (Space jumps off, A/D + Space jumps sideways). You can swing and shoot while hanging |
 | 1–0 / mouse wheel | pick hotbar slot |
 | Left click | use the held item: swing/thrust, shoot a bow (needs arrows), cast a staff (uses mana), throw a boomerang, place a block or wall, throw, drink/eat, equip |
-| Right click | open a chest · place a block/wall (uses your last placeable when holding a tool) |
+| Right click | open a chest (loot chests, or your own storage chests) · place a block/wall (uses your last placeable when holding a tool) |
 | **F** | **grappling hook** (if you have one anywhere in your inventory): fires toward the mouse, latches onto blocks and reels you in. Space or F lets go |
-| E | inventory, equipment and crafting |
+| E | inventory, equipment, trash slot and crafting |
+| **Q** | **throw** the selected hotbar stack (or the stack you're carrying in the inventory) into the world |
 | **M** | **world map** (or click the minimap). Drag or arrow keys pan, mouse wheel or + / - zoom, M / Esc close |
 | H / N | quick-heal (Healing Potion) / quick mana (Mana Potion) |
 | Esc | settings: PvP toggle, zoom, *reveal the whole map*, and testing tools (test cabin, test materials, skip day/night, teleport to the Underworld) |
@@ -79,20 +80,21 @@ without digging straight down.
 | Obsidian | ash band, around lava | Gold or better |
 | Hellstone | Underworld only: in the ash near lava and in the floor/ceiling (glows) | Gold or better |
 
-**Structures.** All come from the seed. The numbers are for a 2400-wide map and scale with the width.
+**Structures.** All come from the seed. The numbers are for a 2400-wide map and scale with the width. They are
+kept well apart: at least 70 tiles between surface builds, 45 in the desert, 26 underground and 34 in the Underworld.
 - **Surface:**
   - **one starter house** next to spawn
-  - about 7 ruined **stone watchtowers**, 7 **camps**, 5 **wooden shrines** and 12 **loot caches**
+  - about 5 ruined **stone watchtowers**, 5 **camps**, 4 **wooden shrines** and 1–4 **loot caches**
 - **Desert:**
   - a sandstone **pyramid** in each big desert. A corridor leads to a dark chamber, and a rope shaft drops into a
     buried treasure room. Its 3 chests use the pyramid loot table.
-  - broken **desert ruins**
+  - one or two broken **desert ruins** per desert
 - **Underground:**
-  - about 14 **mineshafts** and 14 **buried cabins**
-  - 10 **moss & crystal caverns**, 7 **stone vaults** and 10 brick **shrines**
+  - about 10 **mineshafts** and 10 **buried cabins**
+  - 7 **moss & crystal caverns**, 5 **stone vaults** and 6 brick **shrines**
 - **Underworld:**
   - a **hell-brick bridge** over every big lava lake
-  - about 14 **hell towers**
+  - about 10 **hell towers**
   - 4–5 **fortresses**, one of them with a free **Hellforge**
 
 **Chests** open with right-click. Loot is rolled from the seed plus the chest's position, so everyone gets the same
@@ -103,6 +105,30 @@ chest, and whoever opens it first gets the loot. The loot tables are:
 - *pyramid*: gold and silver bars, antlion mandibles, ancient cloth, a good chance of the Mandible Blade, Cloud Charm
   or Swift Boots
 - *Shadow Chest*: hellstone bars, obsidian, and Underworld weapons and charms
+
+## Dropped items, trash and storage chests
+- **Dropping items:**
+  - Press **Q** to throw the selected hotbar stack.
+  - Or, with the inventory open, pick a stack up and click anywhere in the game area.
+  - Dropped items fall, land on blocks, and fly to whoever walks within ~3.5 tiles and has room for them.
+  - **Cooldowns:** your own throw can't be picked up again for 1.5 s; anyone else can grab it after 0.6 s.
+  - **Full inventory:** chest loot, mob drops and crafting overflow land at your feet instead of being lost.
+  - **Clean-up:** items are removed after 10 minutes on the ground.
+- **Dropping online:**
+  - Everyone sees dropped items, and players who join get them with the world.
+  - Picking up goes through the room's host, so two players can never both get the same stack.
+- **Trash slot** (next to your equipment):
+  - Drop a stack on it, or **Shift-click** a stack, to throw it away.
+  - Putting something new in deletes what was there before.
+  - Clicking the trash with an empty hand takes the last trashed item back, in case you made a mistake.
+- **Wooden Chest:** craft it at a workbench from 8 any Wood + 2 Iron Bars and place it like a block.
+  - **Using it:** right-click to open its 20 slots above your inventory. **Shift-click** moves stacks between the
+    chest and your inventory, **Loot all** takes everything, and **Deposit all** stores everything except your hotbar.
+  - **Closing:** walking more than 7 tiles away, or closing the inventory, closes it.
+  - **Online:** every slot change is sent to the room, and joiners get every chest's contents with the world.
+    Only one player can have a chest open at a time, so items can't be duplicated.
+  - **Breaking:** a chest with items in it can't be broken (and neither can the block under it), and bombs don't
+    hurt it. Empty it first.
 
 ## Doors
 - Doors are **1×2 tiles**, about the same height as your character. Place one on its bottom tile; it needs 2 free
@@ -242,7 +268,7 @@ Each also makes its own planks and walls. *Cactus* makes Cactus Blocks and cactu
 | Station | Makes |
 | --- | --- |
 | by hand | Torch ×4 (×8 with gel), Wood Plank ×2, Workbench, Campfire |
-| Workbench | Platforms, Door, Rope, walls, Stone Brick, wooden tools, Wooden Bow, arrows, Wooden Boomerang, Spark Wand, potions, Glowsticks, Furnace, Anvil, copper tools and armor · **Boreal Plank ×2 (1 boreal wood), Mahogany Plank ×2 (1 rich mahogany), Cactus Block (1 cactus), Sandstone Brick (2 sandstone)** · **walls ×4: boreal, mahogany, sandstone, sandstone brick, snow, ice, mud** · **Cactus Pickaxe (15 cactus), Cactus Sword (10), Cactus Helmet/Chestplate/Leggings (15/25/20)** |
+| Workbench | **Wooden Chest (8 any wood + 2 iron bars)**, Platforms, Door, Rope, walls, Stone Brick, wooden tools, Wooden Bow, arrows, Wooden Boomerang, Spark Wand, potions, Glowsticks, Furnace, Anvil, copper tools and armor · **Boreal Plank ×2 (1 boreal wood), Mahogany Plank ×2 (1 rich mahogany), Cactus Block (1 cactus), Sandstone Brick (2 sandstone)** · **walls ×4: boreal, mahogany, sandstone, sandstone brick, snow, ice, mud** · **Cactus Pickaxe (15 cactus), Cactus Sword (10), Cactus Helmet/Chestplate/Leggings (15/25/20)** |
 | Furnace | Copper/Iron/Silver/Gold/Mythril Bars, Hell Brick, Obsidian/Hell Brick walls, Obsidian Skull |
 | Anvil | Iron, silver, gold and mythril tools, weapons and armor · Chain ×10 · Hellforge · lantern, bombs, knives, accessories · **Mandible Blade (4 antlion mandibles + 2 ancient cloth + 6 copper bars)** · **Ice Blade (2 frost cores + 4 fur + 8 silver bars + 10 ice)** · **Jungle Spear (6 stingers + 6 vines + 10 rich mahogany + 4 iron bars)** |
 | Hellforge | Hellstone Bar, Molten Pickaxe, Molten armor, Fiery Greatsword, Hell Bow, Flamarang, Lava Charm, Brazier |
@@ -273,6 +299,7 @@ below to `assets/` and push; it's picked up automatically.
 | **Biome items** | `BorealWood.png`, `RichMahogany.png`, `CactusItem.png`, `VineItem.png`, `Stinger.png`, `AntlionMandible.png`, `AncientCloth.png`, `Fur.png`, `FrostCore.png`, `CactusPickaxe.png`, `CactusSword.png`, `MandibleBlade.png`, `IceBlade.png`, `JungleSpear.png`, `CactusHelmet.png`, `CactusChestplate.png`, `CactusLeggings.png` |
 | **Biome mobs** | `Scorpion.png` (16×10), `Vulture.png` (18×12), `Antlion.png` (16×12), `SandBall.png` (8×8), `Mummy.png` (14×28), `ArcticFox.png` (16×10), `Penguin.png` (10×13), `IceSlime.png` (16×16), `Wolf.png` (20×13), `Frog.png` (10×8), `Parrot.png` (12×10), `JungleSlime.png` (16×16), `Hornet.png` (14×12), `StingerShot.png` (8×8, flying right) |
 | **Doors** | `DoorClosed.png` (16×32), `DoorOpen.png` (16×32: the open door seen edge-on at the right side; mirrored for the other side). Generated ones take their colour from your `Wood Door open.png`, which stays the Wooden Door item icon |
+| **Storage chest** | `StorageChest.png` (16×16) |
 | **Special loot** | `Greatblade.png`, `TitanClaymore.png`, `Doombringer.png`, `GrapplingHook.png` (item), `HookHead.png` (8×8 flying hook, pointing right), `SpelunkerCharm.png` |
 | **Backgrounds** (optional, any size; sky-blue pixels become transparent) | `Background-desert.png`, `Background-snow.png`, `Background-jungle.png` (each biome's main layer, like `Background-plains.png`), `Background-hell.png` (the Underworld's far layer) |
 | Pickaxes | `CopperPicaxe.png`, `GoldPicaxe.png`, `SilverPicaxe.png`, `MythrilPicaxe.png`, `MoltenPicaxe.png` (iron = your `Picaxe.png`) |
@@ -317,9 +344,11 @@ the game checks for each optional file and uses the drawn sprite when it isn't t
 - `mapUI.js`: the map picture, fog of war (saved and shared), the minimap and the M world map.
 - `character.js`: your saved look (`localStorage`, versioned key, safe defaults), the customization panel, the animation
   state machine and the layered character drawing.
+- `drops.js`: dropped items lying in the world (physics, magnet, pickup, sync data).
+- `storage.js`: storage chest contents and the one-player-at-a-time lock.
 - `mobs.js`: mob types and AI (walkers, slimes, flyers, turrets, shots), biome spawning, snapshots, drawing.
 - `network.js`: Photon rooms and events (edits incl. doors, swings, damage, projectiles, mobs, time, lava, world sync,
-  `LOOK` appearance). `STATE` also carries the animation state and the grappling hook position..
+  `LOOK` appearance, `CHEST` / `CHEST_LOCK` storage chests, `DROP` / `DROP_REQ` / `DROP_TAKE` dropped items). `STATE` also carries the animation state and the grappling hook position..
 - `ui.js`: hotbar, inventory, equipment, crafting, settings, room code, HP/mana/status.
 - `main.js`: player, physics (climbing, lava, ice, grappling hook), doors, items, weapons (incl. giant swords),
   day/night, chests, rendering order, trees and props, input, network glue.
@@ -345,6 +374,6 @@ Open http://localhost:8000. For multiplayer, open it in two tabs: create a room 
 Settings → *Give test materials* and *Teleport to the Underworld* help you try content quickly.
 
 ## Deploy to GitHub Pages
-1. Bump the `?v=` numbers in `index.html` (now `?v=11`) so players get the new files.
-2. If you changed what goes over the network or the world generation, bump `APP_VERSION` in `config.js` (now `1.6`).
+1. Bump the `?v=` numbers in `index.html` (now `?v=12`) so players get the new files.
+2. If you changed what goes over the network or the world generation, bump `APP_VERSION` in `config.js` (now `1.7`).
 3. Commit and push to `main`. Pages serves the repo root at https://fancychleb615.github.io/Freeraria-pages/ within a few minutes.
