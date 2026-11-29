@@ -345,6 +345,6 @@ Open http://localhost:8000. For multiplayer, open it in two tabs: create a room 
 Settings → *Give test materials* and *Teleport to the Underworld* help you try content quickly.
 
 ## Deploy to GitHub Pages
-1. Bump the `?v=` numbers in `index.html` (now `?v=10`) so players get the new files.
+1. Bump the `?v=` numbers in `index.html` (now `?v=11`) so players get the new files.
 2. If you changed what goes over the network or the world generation, bump `APP_VERSION` in `config.js` (now `1.6`).
 3. Commit and push to `main`. Pages serves the repo root at https://fancychleb615.github.io/Freeraria-pages/ within a few minutes.
