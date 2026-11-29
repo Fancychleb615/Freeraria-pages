@@ -311,6 +311,10 @@
         }
       }
       moveBody(m, dt);
+      if (t.boss) {                                                 // the Colossus never leaves its arena
+        const body = m.type === "boneColossus" ? m : mobs.get(m.body);
+        if (body && body.arena && (body.life || 0) >= EMERGE && !(body.hp <= 0)) keepInArena(m, body.arena, m.type === "colossusHand" ? 8 : 0);
+      }
       if (Math.abs(m.vx) > 5 && m.type !== "fireImp" && t.ai !== "turret" && !t.boss) m.facing = m.vx > 0 ? 1 : -1;
       // lava burns everything that isn't from the Underworld
       if (!t.fireImmune && inLava(m)) {
@@ -325,6 +329,25 @@
 
     // ---------------- Bone Colossus (authority only) ----------------
     const EMERGE = 3;                                                // seconds it spends rising out of the floor
+    const DEATH = 3.6;                                               // seconds of death animation before it's gone
+    // The arena: measured once when it wakes (walls at mid height, so doorways don't count; ceiling; floor).
+    // Every boss part is clamped inside it in every phase, so nothing can drift, dash or slam out of the room.
+    function measureArena(px, floor) {
+      const tx = Math.floor(px / TS), fy = Math.floor(floor / TS), row = fy - 5;
+      let l = tx, r = tx, top = fy - 1;
+      while (l > tx - 22 && !api.isSolid(l - 1, row)) l--;
+      while (r < tx + 22 && !api.isSolid(r + 1, row)) r++;
+      while (top > fy - 16 && !api.isSolid(tx, top - 1)) top--;
+      const roomFloor = Math.max(floor, floorBelow((l + 2) * TS, floor - 2 * TS), floorBelow((r - 1) * TS, floor - 2 * TS));
+      return { x0: l * TS, x1: (r + 1) * TS, y0: top * TS, y1: Math.min(roomFloor, floor + 3 * TS) };
+    }
+    function keepInArena(m, a, below) {
+      if (!a) return;
+      if (m.x < a.x0) { m.x = a.x0; if (m.vx < 0) m.vx = 0; }
+      if (m.x + m.w > a.x1) { m.x = a.x1 - m.w; if (m.vx > 0) m.vx = 0; }
+      if (m.y < a.y0) { m.y = a.y0; if (m.vy < 0) m.vy = 0; }
+      if (m.y + m.h > a.y1 + (below || 0)) { m.y = a.y1 + (below || 0) - m.h; if (m.vy > 0) m.vy = 0; }
+    }
     const emerging = () => [...mobs.values()].some((b) => b.type === "boneColossus" && (b.life || 0) < EMERGE);
     const handsOf = (bodyId) => [...mobs.values()].filter((h) => h.type === "colossusHand" && h.body === bodyId);
     const phaseOf = (m, hands) => (hands.length ? 1 : (m.hp > TYPES.boneColossus.hp / 2 ? 2 : 3));
@@ -353,6 +376,14 @@
       const hands = handsOf(m.id), phase = phaseOf(m, hands), t = TYPES.boneColossus;
       const n = nearest(m, 80);
       if (!m.floor) m.floor = floorBelow(m.x + m.w / 2, m.y + m.h);
+      if (m.hp <= 0) {                                               // death animation (everyone sees it from hp 0)
+        m.vx = 0; m.vy = 10;
+        if ((m.deathT || 0) >= DEATH) {
+          mobs.delete(m.id);
+          api.killed({ id: m.id, type: m.type, x: Math.round(m.x + m.w / 2), y: Math.round(m.y + m.h / 2), drops: [], lava: 0 });
+        }
+        return;
+      }
       if (m.life < EMERGE) {                                         // rising out of the ground
         const k = Math.min(1, m.life / (EMERGE - 0.4)), e = k * k * (3 - 2 * k);
         const goal = m.floor - 7 * TS - m.h;
@@ -479,7 +510,7 @@
     function summonColossus(px, py) {
       if ([...mobs.values()].some((m) => m.type === "boneColossus")) return null;
       const floor = floorBelow(px, py), y0 = floor + 6;
-      const b = spawn("boneColossus", px - TYPES.boneColossus.w / 2, y0, { force: 1, facing: 1, atkCd: 1.5, floor, startY: y0, homeX: px - TYPES.boneColossus.w / 2 });
+      const b = spawn("boneColossus", px - TYPES.boneColossus.w / 2, y0, { force: 1, facing: 1, atkCd: 1.5, floor, startY: y0, homeX: px - TYPES.boneColossus.w / 2, arena: measureArena(px, floor) });
       for (const side of [-1, 1]) spawn("colossusHand", px + side * 62 - 14, floor + 12, { force: 1, body: b.id, side, facing: side, state: "hover", timer: 0 });
       return b;
     }
@@ -612,6 +643,7 @@
       const auth = api.isAuthority();
       for (const m of [...mobs.values()]) {
         if (m.hurt > 0) m.hurt -= dt;
+        if (m.type === "boneColossus" && m.hp <= 0) m.deathT = (m.deathT || 0) + dt;   // everyone runs the death animation
         if (m.tp > 0) m.tp -= dt;
         if (auth) think(m, dt);
         else {
@@ -666,11 +698,13 @@
       if (!m) return null;
       const t = TYPES[m.type];
       if (t.boss && emerging()) return null;                         // still climbing out of the ground
+      if (m.type === "boneColossus" && m.hp <= 0) return null;       // already dying
       if (m.type === "boneColossus" && handsOf(m.id).length) return null;   // smash the hands first
       m.hp -= dmg; m.hurt = 0.2;
       if (!t.projectile) { m.vx = kx * (t.kb || 1); m.vy = ky * (t.kb || 1); m.kbT = t.noclip ? 0.1 : 0.25; }
       if (t.passive) { m.flee = 5; m.dir = kx > 0 ? 1 : -1; if (t.move === "bird") m.flying = 2.5; }
       if (m.hp > 0) return null;
+      if (m.type === "boneColossus") { m.hp = 0; m.deathT = 0; m.vx = m.vy = 0; return null; }   // dies slowly (death animation)
       mobs.delete(id);
       const drops = [];
       for (const [item, a, b, chance] of t.drops) if (rng() < chance) drops.push([item, a + Math.floor(rng() * (b - a + 1))]);
@@ -722,7 +756,11 @@
     function drawColossus(ctx, images, m) {
       const handsAlive = [...mobs.values()].filter((h) => h.type === "colossusHand");
       const phase = handsAlive.length ? 1 : (m.hp > TYPES.boneColossus.hp / 2 ? 2 : 3);
-      const cx = Math.round(m.x + m.w / 2), top = Math.round(m.y);
+      const dying = m.hp <= 0, dT = m.deathT || 0;
+      const quake = dying ? (dT < 2.8 ? (1 - dT / 3) * 3 : 0) : 0;
+      const cx = Math.round(m.x + m.w / 2 + (quake ? (Math.random() - 0.5) * quake * 2 : 0)), top = Math.round(m.y);
+      if (dying && dT >= 2.8) return;                                // the skull has shattered: only particles are left
+      if (dying && dT > 2.1) ctx.globalAlpha = Math.max(0, 1 - (dT - 2.1) / 0.7);
       // the floor under it: skip any rock the skull is passing through, then the first solid tile after open space
       let floor = m.y + m.h + 8 * TS, air = false;
       const ctx0 = Math.floor(cx / TS), bty = Math.floor((m.y + m.h - 1) / TS);
@@ -771,7 +809,7 @@
       ctx.beginPath(); ctx.rect(cx - 400, top - 400, 800, floor - (top - 400)); ctx.clip();
       // the head: jaw chatters, gapes wide while diving or enraged
       const skull = images.colossusSkull, jaw = images.colossusJaw;
-      const gape = (m.vy > 200 ? 9 : 0) + (phase === 3 ? 5 : 2) + Math.max(0, Math.sin(time * (phase === 3 ? 9 : 3))) * 3;
+      const gape = dying ? Math.min(16, 4 + dT * 6) : (m.vy > 200 ? 9 : 0) + (phase === 3 ? 5 : 2) + Math.max(0, Math.sin(time * (phase === 3 ? 9 : 3))) * 3;
       const sxk = cx - skull.width / 2, syk = top + m.h - skull.height + 2;
       ctx.drawImage(jaw, cx - jaw.width / 2, syk + 33 + gape);
       ctx.drawImage(skull, sxk, syk);
@@ -779,7 +817,8 @@
       ctx.save(); ctx.globalCompositeOperation = "lighter";
       for (const s of [-1, 1]) {
         const g = ctx.createRadialGradient(cx + s * 9, syk + 21, 0, cx + s * 9, syk + 21, 9);
-        g.addColorStop(0, phase === 3 ? "rgba(255,90,40,0.7)" : "rgba(255,70,40,0.45)"); g.addColorStop(1, "rgba(255,40,20,0)");
+        const eye = dying ? Math.max(0, 1 - dT / 1.6) : 1;
+        g.addColorStop(0, "rgba(255,80,40," + ((phase === 3 ? 0.7 : 0.45) * eye).toFixed(3) + ")"); g.addColorStop(1, "rgba(255,40,20,0)");
         ctx.fillStyle = g; ctx.fillRect(cx + s * 9 - 9, syk + 12, 18, 18);
       }
       ctx.restore();

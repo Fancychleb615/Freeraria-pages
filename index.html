@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Freeraria – test build</title>
-  <link rel="stylesheet" href="./style.css?v=17">
+  <link rel="stylesheet" href="./style.css?v=18">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -29,6 +29,7 @@
         <button id="btnInventory" title="Inventory & crafting (E)">Inventory [E]</button>
         <button id="btnMap" title="World map (M)">Map [M]</button>
         <button id="btnSettings" title="Settings (Esc)">⚙ Settings</button>
+        <button id="btnMusic" title="Music on / off">♪</button>
       </div>
     </div>
   </div>
@@ -58,6 +59,8 @@
     <p class="small muted">PvP only hurts players who also have it on. Your name shows red while it's on.</p>
     <label>Zoom <input type="range" id="zoomRange" min="1" max="6" step="1"></label>
     <label class="small"><input type="checkbox" id="showHelp"> show controls at the bottom</label>
+    <label class="small">Music volume <input type="range" id="musicVol" min="0" max="100" step="1"> <span id="musicVolText"></span></label>
+    <label class="small"><input type="checkbox" id="musicMute"> mute music</label>
     <label class="small"><input type="checkbox" id="mapReveal"> reveal the whole map (no fog of war)</label>
     <h3>Testing</h3>
     <button id="btnCustomize2">Customize character</button>
@@ -130,26 +133,27 @@
   </script>
 
   <!-- bump ?v= on every update so browsers fetch the new files -->
-  <script src="./config.js?v=17"></script>
-  <script src="./accessories.js?v=17"></script>
-  <script src="./items.js?v=17"></script>
-  <script src="./crafting.js?v=17"></script>
-  <script src="./sprites.js?v=17"></script>
-  <script src="./assets.js?v=17"></script>
-  <script src="./structures.js?v=17"></script>
-  <script src="./biomes.js?v=17"></script>
-  <script src="./worldGen.js?v=17"></script>
-  <script src="./liquids.js?v=17"></script>
-  <script src="./lighting.js?v=17"></script>
-  <script src="./chunks.js?v=17"></script>
-  <script src="./backdrop.js?v=17"></script>
-  <script src="./mapUI.js?v=17"></script>
-  <script src="./character.js?v=17"></script>
-  <script src="./drops.js?v=17"></script>
-  <script src="./storage.js?v=17"></script>
-  <script src="./mobs.js?v=17"></script>
-  <script src="./network.js?v=17"></script>
-  <script src="./ui.js?v=17"></script>
-  <script src="./main.js?v=17"></script>
+  <script src="./config.js?v=18"></script>
+  <script src="./accessories.js?v=18"></script>
+  <script src="./items.js?v=18"></script>
+  <script src="./crafting.js?v=18"></script>
+  <script src="./sprites.js?v=18"></script>
+  <script src="./assets.js?v=18"></script>
+  <script src="./structures.js?v=18"></script>
+  <script src="./biomes.js?v=18"></script>
+  <script src="./worldGen.js?v=18"></script>
+  <script src="./liquids.js?v=18"></script>
+  <script src="./lighting.js?v=18"></script>
+  <script src="./chunks.js?v=18"></script>
+  <script src="./backdrop.js?v=18"></script>
+  <script src="./mapUI.js?v=18"></script>
+  <script src="./character.js?v=18"></script>
+  <script src="./drops.js?v=18"></script>
+  <script src="./storage.js?v=18"></script>
+  <script src="./mobs.js?v=18"></script>
+  <script src="./network.js?v=18"></script>
+  <script src="./audio.js?v=18"></script>
+  <script src="./ui.js?v=18"></script>
+  <script src="./main.js?v=18"></script>
 </body>
 </html>

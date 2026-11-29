@@ -49,7 +49,7 @@
     function colorAt(x, y) {
       const i = y * W + x, t = world.tiles[i];
       if (tileOn[t]) return tileCol[t];
-      if (world.liquid[i]) return world.liquid[i] >= 16 ? WATER : LAVA;
+      if (world.liquid[i]) return world.liquid[i] & 16 ? WATER : LAVA;
       const w = world.walls[i];
       if (w) return wallCol[w];
       if (y <= world.surface[x]) return skyCols[y];

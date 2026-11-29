@@ -86,8 +86,8 @@
     if (mapui) mapui.markTile(x, y);
   }
   const liquidAt = (x, y) => (inb(x, y) ? world.liquid[y * world.W + x] : 0);   // raw: 0, 1-8 lava, 17-24 water
-  const lavaAt = (x, y) => { const v = liquidAt(x, y); return v && v < 16 ? v : 0; };
-  const waterAt = (x, y) => { const v = liquidAt(x, y); return v >= 16 ? v & 15 : 0; };
+  const lavaAt = (x, y) => { const v = liquidAt(x, y); return v && !(v & 16) ? v & 15 : 0; };   // lava or slime lava
+  const waterAt = (x, y) => { const v = liquidAt(x, y); return v & 16 ? v & 15 : 0; };
   function setWall(x, y, id) {
     if (!inb(x, y)) return;
     const i = y * world.W + x; world.walls[i] = id; wmods.set(i, id);
@@ -173,7 +173,7 @@
     const msg = { id: res.id, t: res.type, x: res.x, y: res.y, k: killer, d: res.drops };
     if (res.lava && liquids) {                // lava slimes leave a puddle of lava behind
       const tx = Math.floor(res.x / TS), ty = Math.floor(res.y / TS);
-      if (!isSolid(tx, ty) && liquidAt(tx, ty) < 4) liquids.set(tx, ty, 4);
+      if (!isSolid(tx, ty) && !liquidAt(tx, ty)) liquids.set(tx, ty, Liquids.TEMP | 4);   // evaporates after 60 s
     }
     if (net && net.connected()) net.sendMobDie(msg);
     onMobDie(msg);
@@ -407,6 +407,9 @@
     liquids = Liquids.create(world, {
       isSolid: (x, y) => isSolid(x, y), isAuthority: mobAuthority,
       players: () => mobApi.players(),
+      fizzle: (x, y) => {                       // slime lava evaporated: a puff of steam
+        for (let i = 0; i < 5; i++) particles.push({ x: x * TS + Math.random() * TS, y: y * TS + 10, vx: (Math.random() - 0.5) * 20, vy: -30 - Math.random() * 30, life: 0.9, color: "rgba(220,220,230,0.6)", noGrav: true });
+      },
       solidify: (x, y) => {                     // water met lava (authority only): obsidian for everyone
         if (isSolid(x, y)) return;
         setTile(x, y, T.OBSIDIAN); burst(x, y, "#5a4a7a", 6);
@@ -1284,26 +1287,68 @@
     lights.push({ x: g.x + 0.5, y: g.y, s: 2.2, t: 1.2 });
     for (let i = 0; i < 24; i++) particles.push({ x: (g.x + 0.5) * TS, y: g.y * TS + 4, vx: (Math.random() - 0.5) * 160, vy: -Math.random() * 200, life: 0.9, color: i % 2 ? "#eef4ff" : "#ffd04a" });
   }
-  // boss health bar while a Colossus is near you: hands + skull together, with the current phase
+  // Boss bar: framed bar with a nameplate, a trailing "recent damage" fill that catches up after a
+  // moment, tick marks every 10%, gold phase markers, a numeric readout and the current phase.
+  const bossTrail = { v: -1, hold: 0, last: 0, id: 0, t: 0 };
   function drawBossBar() {
     if (!mobs || player.dead) return;
-    let body = null, hands = 0, handHp = 0;
+    let body = null, handHp = 0, hands = 0;
     for (const m of mobs.all()) {
       if (m.type === "boneColossus" && Math.hypot(m.x - player.x, m.y - player.y) < 70 * TS) body = m;
       else if (m.type === "colossusHand") { hands++; handHp += Math.max(0, m.hp); }
     }
-    if (!body) return;
+    if (!body) { bossTrail.v = -1; return; }
     const HT = Mobs.TYPES.colossusHand.hp, ST = Mobs.TYPES.boneColossus.hp, max = 2 * HT + ST;
-    const hp = handHp + Math.max(0, body.hp);
-    const phase = hands ? 1 : (body.hp > ST / 2 ? 2 : 3);
-    const w = Math.min(420, canvas.width - 40), x = Math.round((canvas.width - w) / 2), y = canvas.height - 92;
-    ctx.fillStyle = "rgba(10,8,14,0.8)"; ctx.fillRect(x - 3, y - 3, w + 6, 16);
-    ctx.fillStyle = "#3a1014"; ctx.fillRect(x, y, w, 10);
-    ctx.fillStyle = phase === 3 ? "#ff5a2a" : "#d8303a"; ctx.fillRect(x, y, Math.round(w * hp / max), 10);
-    ctx.fillStyle = "rgba(255,255,255,0.5)";                      // phase markers
-    ctx.fillRect(x + Math.round(w * ST / max), y, 1, 10); ctx.fillRect(x + Math.round(w * ST / 2 / max), y, 1, 10);
-    ctx.fillStyle = "#fff"; ctx.font = "12px monospace"; ctx.textAlign = "center";
-    ctx.fillText("Bone Colossus · " + ["", "smash its hands!", "the skull is exposed!", "ENRAGED!"][phase], canvas.width / 2, y + 26);
+    const rising = Math.min(1, (body.life || 0) / 3);
+    const hp = (handHp + Math.max(0, body.hp)) * rising;              // the bar fills up while it rises
+    const phase = body.hp <= 0 ? 4 : hands ? 1 : (body.hp > ST / 2 ? 2 : 3);
+    // trailing damage bar
+    if (bossTrail.id !== body.id || bossTrail.v < 0) { bossTrail.id = body.id; bossTrail.v = hp; bossTrail.last = hp; }
+    const bdt = Math.min(0.1, Math.max(0, time - bossTrail.t)); bossTrail.t = time;
+    if (hp < bossTrail.last - 0.5) bossTrail.hold = 0.45;              // just took damage: hold the trail for a moment
+    bossTrail.last = hp;
+    if (bossTrail.hold > 0) bossTrail.hold -= bdt; else bossTrail.v += (hp - bossTrail.v) * Math.min(1, bdt * 4);
+    if (bossTrail.v < hp) bossTrail.v = hp;
+    const W = Math.min(560, canvas.width - 80), H = 14, x = Math.round((canvas.width - W) / 2), y = canvas.height - 104;
+    const fx = (v) => Math.round(W * Math.max(0, Math.min(1, v / max)));
+    // nameplate
+    const title = "BONE COLOSSUS", pw = 220, px = Math.round(canvas.width / 2 - pw / 2), py = y - 30;
+    ctx.fillStyle = "#0b0810"; ctx.fillRect(px - 2, py - 2, pw + 4, 22);
+    ctx.fillStyle = "#8a6a2a"; ctx.fillRect(px, py, pw, 18);
+    ctx.fillStyle = "#1c1218"; ctx.fillRect(px + 2, py + 2, pw - 4, 14);
+    const sk = images.colossusSkull;
+    if (sk) { ctx.imageSmoothingEnabled = false; ctx.drawImage(sk, px + 6, py + 1, 19, 16); ctx.drawImage(sk, px + pw - 25, py + 1, 19, 16); }
+    ctx.font = "bold 12px monospace"; ctx.textAlign = "center";
+    ctx.fillStyle = "#000"; ctx.fillText(title, canvas.width / 2 + 1, py + 14);
+    ctx.fillStyle = "#f0d080"; ctx.fillText(title, canvas.width / 2, py + 13);
+    // frame
+    ctx.fillStyle = "#0b0810"; ctx.fillRect(x - 6, y - 6, W + 12, H + 12);
+    ctx.fillStyle = "#8a6a2a"; ctx.fillRect(x - 4, y - 4, W + 8, H + 8);
+    ctx.fillStyle = "#c8a050"; ctx.fillRect(x - 4, y - 4, W + 8, 1);
+    ctx.fillStyle = "#2a0a0e"; ctx.fillRect(x, y, W, H);
+    // trailing damage, then current health
+    ctx.fillStyle = "#ffe9a0"; ctx.fillRect(x, y, fx(bossTrail.v), H);
+    const g = ctx.createLinearGradient(0, y, 0, y + H);
+    g.addColorStop(0, phase === 3 ? "#ff8a4a" : "#ff5a4a"); g.addColorStop(0.5, phase === 3 ? "#e8401a" : "#c8202a"); g.addColorStop(1, "#6a0a12");
+    ctx.fillStyle = g; ctx.fillRect(x, y, fx(hp), H);
+    ctx.fillStyle = "rgba(255,255,255,0.25)"; ctx.fillRect(x, y + 1, fx(hp), 2);
+    // ticks every 10%, gold markers where the phases change (hands gone, skull at half)
+    ctx.fillStyle = "rgba(0,0,0,0.35)";
+    for (let k = 1; k < 10; k++) ctx.fillRect(x + Math.round(W * k / 10), y, 1, H);
+    for (const v of [ST, ST / 2]) {
+      const mx = x + fx(v);
+      ctx.fillStyle = "#0b0810"; ctx.fillRect(mx - 2, y - 6, 4, H + 12);
+      ctx.fillStyle = "#f0d080"; ctx.fillRect(mx - 1, y - 5, 2, H + 10);
+    }
+    // numbers + phase
+    ctx.font = "bold 11px monospace";
+    const txt = Math.ceil(hp) + " / " + max;
+    ctx.fillStyle = "#000"; ctx.fillText(txt, canvas.width / 2 + 1, y + 11);
+    ctx.fillStyle = "#fff"; ctx.fillText(txt, canvas.width / 2, y + 10);
+    ctx.font = "12px monospace";
+    const label = rising < 1 ? "it rises..." : ["", "Phase 1 · smash its hands!", "Phase 2 · the skull is exposed!", "Phase 3 · ENRAGED!", "Defeated!"][phase];
+    ctx.fillStyle = "#000"; ctx.fillText(label, canvas.width / 2 + 1, y + H + 19);
+    ctx.fillStyle = phase === 3 ? "#ff9a6a" : "#f2f0e0"; ctx.fillText(label, canvas.width / 2, y + H + 18);
     ctx.textAlign = "left";
   }
 
@@ -1406,6 +1451,7 @@
     updateHazards(dt);
     updateTraps(dt);
     updateEmerge(dt);
+    if (music) music.update(dt, isDay());
     Character.animate(player, dt, player.hook && player.hook.state === "latched"
       ? { state: "jump", vx: player.vx, vy: player.vy }
       : { onGround: player.onGround, vx: player.vx, vy: player.vy, climbing: player.climbing });
@@ -1444,7 +1490,7 @@
       if (!player.dead && player.iframes <= 0) {
         for (const m of mobs.all()) {
           const t = Mobs.TYPES[m.type];
-          if (!t.dmg || (t.boss && (m.life || 0) < 3)) continue;     // the Colossus is harmless while it rises
+          if (!t.dmg || (t.boss && ((m.life || 0) < 3 || m.hp <= 0))) continue;   // harmless while it rises or dies
           const touching = Mobs.boxes(m).some(([x, y, w, h]) => overlap(player.x, player.y, player.w, player.h, x + 1, y + 1, w - 2, h - 2));
           if (touching) {
             applyDamage(t.dmg, (player.x + 6 < m.x + m.w / 2 ? -1 : 1) * 230, -220, t.name, t.burn);
@@ -1550,7 +1596,7 @@
     if (!it.liquid) {
       if ((v & 15) < 6) { toast("Find a deeper spot of water or lava to fill the bucket", "bucket"); return; }
       liquidEdit(tx, ty, 0);
-      inv[slot] = { id: v >= 16 ? "waterBucket" : "lavaBucket", n: 1 };
+      inv[slot] = { id: v & 16 ? "waterBucket" : "lavaBucket", n: 1 };
     } else {
       if (isSolid(tx, ty) || v) return;
       liquidEdit(tx, ty, it.liquid === "water" ? Liquids.WATER | 8 : 8);
@@ -1708,18 +1754,46 @@
   }
 
   // the ground shakes and spits rubble while the Bone Colossus claws its way out
-  let shakeT = 0;
+  let shakeT = 0, shakeAmp = 3, flashT = 0, hitStop = 0;
+  const music = window.Music ? Music.create() : null;              // day/night themes (audio.js)
   function updateEmerge(dt) {
     shakeT = Math.max(0, shakeT - dt);
+    flashT = Math.max(0, flashT - dt);
     if (!mobs) return;
+    for (const m of mobs.all()) {
+      if (m.type === "boneColossus" && m.hp <= 0) bossDeathFx(m, dt);
+    }
     for (const m of mobs.all()) {
       if (m.type !== "boneColossus" || (m.life || 0) >= 3) continue;
       if (Math.hypot(m.x - player.x, m.y - player.y) > 40 * TS) continue;
-      shakeT = 0.15;
+      shakeT = Math.max(shakeT, 0.15);
       const cx = m.x + m.w / 2, tx = Math.floor(cx / TS);
       let fy = Math.floor((m.y - 4 * TS) / TS);
       for (let k = 0; k < 20 && !(isSolid(tx, fy) && !isSolid(tx, fy - 1)); k++) fy++;
       if (Math.random() < dt * 40) particles.push({ x: cx + (Math.random() - 0.5) * 70, y: fy * TS - 2, vx: (Math.random() - 0.5) * 140, vy: -80 - Math.random() * 200, life: 0.9, color: Math.random() < 0.5 ? "#6a6a74" : "#8d8d96" });
+    }
+  }
+
+  // Bone Colossus death: hit-stop + white flash, then bones rain off it as it sinks, then the skull shatters
+  function bossDeathFx(m, dt) {
+    const d = m.deathT || 0, cx = m.x + m.w / 2, near = Math.hypot(m.x - player.x, m.y - player.y) < 50 * TS;
+    if (!m.fxStart) {
+      m.fxStart = 1;
+      if (near) { hitStop = 0.18; flashT = 0.35; shakeT = 0.9; shakeAmp = 6; }
+      toast("The Bone Colossus is breaking apart!");
+    }
+    if (d < 2.8 && Math.random() < dt * 45) {
+      const bone = Math.random() < 0.5 ? "#ece4cf" : "#b3a88e";
+      particles.push({ x: cx + (Math.random() - 0.5) * 60, y: m.y + m.h + Math.random() * 60, vx: (Math.random() - 0.5) * 120, vy: -60 - Math.random() * 140, life: 1.1, color: bone });
+    }
+    if (d < 2.8 && near) { shakeT = Math.max(shakeT, 0.1); shakeAmp = Math.max(2, shakeAmp * 0.98); }
+    if (d >= 2.8 && !m.fxShatter) {
+      m.fxShatter = 1;
+      if (near) { flashT = 0.25; shakeT = 0.5; shakeAmp = 7; }
+      for (let i = 0; i < 70; i++) {
+        const a = Math.random() * Math.PI * 2, sp = 60 + Math.random() * 260;
+        particles.push({ x: cx, y: m.y + m.h / 2, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 80, life: 1.4, color: i % 4 ? "#ece4cf" : (i % 8 ? "#8f846c" : "#ff4a26") });
+      }
     }
   }
 
@@ -1730,7 +1804,8 @@
     Backdrop.draw(ctx, { world, cam, zoom: z, hours: hours(), day: daylight(), time, days });
 
     let ox = Math.round(cam.x * z), oy = Math.round(cam.y * z);
-    if (shakeT > 0) { ox += Math.round((Math.random() - 0.5) * 6 * z); oy += Math.round((Math.random() - 0.5) * 6 * z); }
+    if (shakeT > 0) { ox += Math.round((Math.random() - 0.5) * 2 * shakeAmp * z); oy += Math.round((Math.random() - 0.5) * 2 * shakeAmp * z); }
+    if (shakeT <= 0) shakeAmp = 3;
     ctx.setTransform(z, 0, 0, z, -ox, -oy);
     ctx.imageSmoothingEnabled = false;
 
@@ -1758,9 +1833,9 @@
     const liq = world.liquid, lavaImg = images.lava;
     for (let y = vy0; y <= vy1; y++) for (let x = vx0; x <= vx1; x++) {
       const l = liq[y * Wd + x];
-      if (!l || l >= 16 || def(tiles[y * Wd + x]).solid) continue;
-      const above = y > 0 ? liq[(y - 1) * Wd + x] : 0, full = above > 0 && above < 16;
-      const h = full ? TS : Math.max(2, l * 2);
+      if (!l || (l & 16) || def(tiles[y * Wd + x]).solid) continue;
+      const above = y > 0 ? liq[(y - 1) * Wd + x] : 0, full = above > 0 && !(above & 16);
+      const h = full ? TS : Math.max(2, (l & 15) * 2);
       const top = y * TS + TS - h;
       ctx.drawImage(lavaImg, 0, TS - h, TS, h, x * TS, top, TS, h);
       if (!full) { ctx.fillStyle = "rgba(255,236,140," + (0.35 + 0.3 * Math.sin(time * 3 + x * 0.7)).toFixed(2) + ")"; ctx.fillRect(x * TS, top, TS, 1); }
@@ -1851,8 +1926,8 @@
     const liq = world.liquid, tiles = world.tiles, Wd = world.W;
     for (let y = Math.max(0, vy0); y <= Math.min(world.H - 1, vy1); y++) for (let x = Math.max(0, vx0); x <= Math.min(Wd - 1, vx1); x++) {
       const v = liq[y * Wd + x];
-      if (v < 16 || def(tiles[y * Wd + x]).solid) continue;
-      const l = v & 15, full = y > 0 && liq[(y - 1) * Wd + x] >= 16;
+      if (!(v & 16) || def(tiles[y * Wd + x]).solid) continue;
+      const l = v & 15, full = y > 0 && (liq[(y - 1) * Wd + x] & 16) > 0;
       const h = full ? TS : Math.max(2, l * 2), top = y * TS + TS - h;
       ctx.fillStyle = "rgba(38,104,214,0.55)"; ctx.fillRect(x * TS, top, TS, h);
       if (!full) { ctx.fillStyle = "rgba(170,220,255," + (0.45 + 0.25 * Math.sin(time * 2.5 + x * 0.9)).toFixed(2) + ")"; ctx.fillRect(x * TS, top, TS, 1); }
@@ -2039,6 +2114,7 @@
     const pos = "X " + Math.floor((player.x + 6) / TS) + " Y " + Math.floor((player.y + 28) / TS) + "  " + fps + " fps  seed " + world.seed + (settings.pvp ? "  PvP ON" : "");
     ctx.fillText(pos, 12, canvas.height - 18);
     drawBossBar();
+    if (flashT > 0) { ctx.fillStyle = "rgba(255,255,255," + Math.min(0.85, flashT * 2.6).toFixed(3) + ")"; ctx.fillRect(0, 0, canvas.width, canvas.height); }
     if (settings.help) ctx.fillText("A/D move  W/Space jump  S drop  W/S climb  1-0/wheel pick  LMB use  RMB place/open chest  Q throw item  F hook  E inventory  M map  H heal  N mana  Esc settings", 12, canvas.height - 32);
   }
 
@@ -2049,7 +2125,10 @@
     lastTime = now;
     fpsAcc += dt; fpsFrames++;
     if (fpsAcc >= 0.5) { fps = Math.round(fpsFrames / fpsAcc); fpsAcc = 0; fpsFrames = 0; }
-    if (running) { update(dt); render(); }
+    // hit-stop: the world nearly freezes for a split second on big impacts (local only)
+    let sdt = dt;
+    if (hitStop > 0) { hitStop -= dt; sdt = dt * 0.08; }
+    if (running) { update(sdt); render(); }
     requestAnimationFrame(frame);
   }
   function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; ctx.imageSmoothingEnabled = false; }
@@ -2082,6 +2161,7 @@
       if (k === "pvp") { toast(v ? "PvP is ON. You can hurt (and be hurt by) other PvP players." : "PvP is OFF"); if (net) net.sendMsg(player.name + (v ? " turned PvP on" : " turned PvP off")); }
     },
     testCabin, testKit, skipTime, toHell, testGear, testBossRoom, customize: () => Character.openEditor(),
+    get music() { return music; },
     toggleMap: () => { if (mapui && running) mapui.toggle(playerCenter(), canvas); }
   };
 
@@ -2300,7 +2380,7 @@
     get net() { return net; }, get images() { return images; }, projectiles,
     give, count, craft: (id) => craft(RECIPES.find((r) => r.out === id)), nearStations, defense,
     get mobs() { return mobs; }, get tod() { return tod; }, set tod(v) { tod = v; }, isDay: () => isDay(), openChest: (x, y) => openChest(x, y),
-    get liquids() { return liquids; }, toHell, PROJ, setBonus, dmgMult, pullSword,
+    get liquids() { return liquids; }, toHell, PROJ, setBonus, dmgMult, pullSword, get music() { return music; },
     get map() { return mapui; }, get chunks() { return chunks; }, get days() { return days; }, set days(v) { days = v; },
     biomeAt: (tx) => Biomes.at(world, tx), ingCount, breakTile, tryPlaceTile, setTile, getTile, setDoor, doorBase, updateDoors,
     fireHook, get profile() { return profile; }, get drops() { return drops; }, get chests() { return chests; },

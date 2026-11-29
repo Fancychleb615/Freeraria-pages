@@ -151,6 +151,16 @@
     el.onmouseleave = () => { $("tooltip").style.display = "none"; };
   }
 
+  // music controls (settings slider, mute box and the ♪ button on the HUD)
+  function syncMusic() {
+    const m = G.music;
+    if (!m) return;
+    $("musicVol").value = Math.round(m.volume * 100);
+    $("musicVolText").textContent = Math.round(m.volume * 100) + "%";
+    $("musicMute").checked = m.muted;
+    $("btnMusic").classList.toggle("off", m.muted || m.volume === 0);
+  }
+
   // ---------- inventory clicks ----------
   // put as much of a stack as fits into an array of slots (same items first, then empty slots)
   function stackInto(slots, st, from, to) {
@@ -295,6 +305,7 @@
       $("pvpToggle").classList.toggle("on", G.settings.pvp);
       $("zoomRange").value = G.settings.zoom;
       $("showHelp").checked = G.settings.help;
+      syncMusic();
       $("mapReveal").checked = !!G.settings.mapReveal;
     }
   }
@@ -340,6 +351,10 @@
     $("pvpToggle").onclick = () => { G.setSetting("pvp", !G.settings.pvp); setSettings(true); };
     $("zoomRange").oninput = (e) => G.setSetting("zoom", +e.target.value);
     $("showHelp").onchange = (e) => G.setSetting("help", e.target.checked);
+    $("musicVol").oninput = (e) => { if (G.music) { G.music.setVolume(e.target.value / 100); syncMusic(); } };
+    $("musicMute").onchange = (e) => { if (G.music) { G.music.setMuted(e.target.checked); syncMusic(); } };
+    $("btnMusic").onclick = () => { if (G.music) { G.music.toggleMute(); syncMusic(); } };
+    syncMusic();
     $("btnTestCabin").onclick = () => { G.testCabin(); setSettings(false); };
     $("btnTestKit").onclick = () => { G.testKit(); };
     $("btnNight").onclick = () => { G.skipTime(true); };

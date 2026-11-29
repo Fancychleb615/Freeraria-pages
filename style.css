@@ -242,3 +242,8 @@ input[type=checkbox] { display: inline; width: auto; margin: 0 4px 0 0; }
 #chestGrid { display: grid; grid-template-columns: repeat(10, 44px); gap: 4px; }
 .eq.trash span { color: #ff9a8a; }
 .slot.trashslot { background: rgba(80, 20, 20, 0.55); border-color: #7a3030; }
+
+/* music button on the HUD */
+#btnMusic { min-width: 34px; }
+#btnMusic.off { opacity: 0.5; text-decoration: line-through; }
+#musicVol { vertical-align: middle; width: 140px; }
