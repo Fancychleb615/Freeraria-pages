@@ -114,24 +114,24 @@ kept well apart: at least 70 tiles between surface builds, 45 in the desert, 26 
 
 ### Sword Shrines and the Bone Colossus (mini boss)
 Right-click the sword in the stone to pull it out. You get the sword (a Greatblade, Mandible Blade or Ice Blade;
-deeper shrines can hold a Titan Claymore), and the **Bone Colossus** wakes up: a giant floating skull that can't
-be hurt, with two huge bony hands. The hands either rise above you and **slam** down (they're stuck in the floor
-for a moment afterwards: hit them!) or pull back beside you and **sweep** across. The skull spits bone shards. Kill
-both hands (260 HP each) to destroy it; the last hand gets faster. It drops nothing yet. Online, the host decides
-who pulls the sword (so only one player can get it) and runs the boss like any other mob.
-- **Underworld:**
-  - a **hell-brick bridge** over every big lava lake
-  - about 10 **hell towers**
-  - 4–5 **fortresses**, one of them with a free **Hellforge**
+deeper shrines can hold a Titan Claymore), and the **Bone Colossus** wakes: a giant skeleton rising out of the floor
+(skull with a moving jaw and glowing eyes, spine, ribcage and long two-bone arms; its legs stay buried). About
+**2500 HP** over three phases; the health bar at the bottom shows the phase:
+1. **Smash its hands** (500 HP each; the skull is immune). The skull directs them:
+   - **Slam:** a hand rises over you and crashes down (stuck in the floor for a moment afterwards: hit it!).
+   - **Sweep:** a hand pulls back beside you and swipes across.
+   - **Crush:** both hands line up on either side of you and clap together. Jump!
+   - **Double slam:** both fists slam at once and send **shockwaves** rolling along the floor. Jump over them.
+   - The skull spits fans of bone shards. With one hand left, that hand gets faster and its slams make shockwaves.
+2. **The skull is exposed** (1500 HP): it drops lower, calls down **bone rain** (red warning marks on the floor, then
+   bones fall from the ceiling) and **dives** onto you, staying stuck on the floor for a moment afterwards.
+3. **Enraged** (under half): the ribcage bursts open around a glowing core and fires bone shards in every direction,
+   with more bone rain and faster attacks.
 
-**Chests** open with right-click. Loot is rolled from the seed plus the chest's position, so everyone gets the same
-chest, and whoever opens it first gets the loot. The loot tables are:
-- *surface*: copper, arrows, building materials
-- *underground*: iron, silver, gold, potions, chains, bombs
-- *deep*: gold, mythril, mana potions, flaming arrows
-- *pyramid*: gold and silver bars, antlion mandibles, ancient cloth, a good chance of the Mandible Blade, Cloud Charm
-  or Swift Boots
-- *Shadow Chest*: hellstone bars, obsidian, and Underworld weapons and charms
+It drops nothing yet. Online, the host decides who pulls the sword (so only one player can get it) and runs the
+boss like any other mob; the phase comes from what's left of it, so it needs no extra network data.
+**Testing:** Settings → *Gear up* (Molten armor, Doombringer, Titan Claymore, Hell Bow, potions, grappling hook) and
+*Go to the boss room* (teleports you next to the nearest Sword Shrine and puts a fresh sword back in the stone).
 
 ## Dropped items, trash and storage chests
 - **Dropping items:**
@@ -348,7 +348,7 @@ below to `assets/` and push; it's picked up automatically.
 | **Biome mobs** | `Scorpion.png` (16×10), `Vulture.png` (18×12), `Antlion.png` (16×12), `SandBall.png` (8×8), `Mummy.png` (14×28), `ArcticFox.png` (16×10), `Penguin.png` (10×13), `IceSlime.png` (16×16), `Wolf.png` (20×13), `Frog.png` (10×8), `Parrot.png` (12×10), `JungleSlime.png` (16×16), `Hornet.png` (14×12), `StingerShot.png` (8×8, flying right) |
 | **Doors** | `DoorClosed.png` (16×32), `DoorOpen.png` (16×32: the open door seen edge-on at the right side; mirrored for the other side). Generated ones take their colour from your `Wood Door open.png`, which stays the Wooden Door item icon |
 | **Storage chest** | `StorageChest.png` (16×16) |
-| **Underground (v1.9)** | `Spikes.png`, `Cobweb.png`, `CrackedBrick.png`, `GlowingMushroom.png`, `MushroomGrass.png`, `MushroomCap.png`, `MushroomStem.png`, `Bookshelf.png`, `SwordPedestal.png`, `Pedestal.png`, `Icicle.png`, `Bucket.png`, `WaterBucket.png`, `LavaBucket.png`, `ColossusSkull.png` (40×36), `ColossusHand.png` / `ColossusFist.png` (24×22), `BoneShard.png` (8×8) |
+| **Underground (v1.9)** | `Spikes.png`, `Cobweb.png`, `CrackedBrick.png`, `GlowingMushroom.png`, `MushroomGrass.png`, `MushroomCap.png`, `MushroomStem.png`, `Bookshelf.png`, `SwordPedestal.png`, `Pedestal.png`, `Icicle.png`, `Bucket.png`, `WaterBucket.png`, `LavaBucket.png`, `ColossusSkull.png` (48×40), `ColossusJaw.png` (34×13), `ColossusRibs.png` (48×42), `ColossusRibsOpen.png` (60×42), `ColossusVertebra.png` (14×9), `ColossusBone.png` (40×10, lying flat), `ColossusHand.png` (32×30), `ColossusFist.png` (30×26), `BoneShard.png` (8×8), `Shockwave.png` (20×14), `FallingBone.png` (10×22), `BoneMark.png` (16×6) |
 | **Special loot** | `Greatblade.png`, `TitanClaymore.png`, `Doombringer.png` (16×16 icons), `GreatbladeLong.png`, `TitanClaymoreLong.png`, `DoombringerLong.png` (17×64 swing sprites, tip up, grip at y=56), `GrapplingHook.png` (item), `HookHead.png` (8×8 flying hook, pointing right), `SpelunkerCharm.png` |
 | **Backgrounds** (optional, any size; sky-blue pixels become transparent) | `Background-desert.png`, `Background-snow.png`, `Background-jungle.png` (each biome's main layer, like `Background-plains.png`), `Background-hell.png` (the Underworld's far layer) |
 | Pickaxes | `CopperPicaxe.png`, `GoldPicaxe.png`, `SilverPicaxe.png`, `MythrilPicaxe.png`, `MoltenPicaxe.png` (iron = your `Picaxe.png`) |

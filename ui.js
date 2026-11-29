@@ -345,6 +345,8 @@
     $("btnNight").onclick = () => { G.skipTime(true); };
     $("btnDay").onclick = () => { G.skipTime(false); };
     $("btnHell").onclick = () => { G.toHell(); setSettings(false); };
+    $("btnGear").onclick = () => { G.testGear(); };
+    $("btnBoss").onclick = () => { G.testBossRoom(); setSettings(false); };
     $("mapReveal").onchange = (e) => G.setSetting("mapReveal", e.target.checked);
     $("btnMap").onclick = () => G.toggleMap();
     $("btnCustomize2").onclick = () => { setSettings(false); G.customize(); };
