@@ -42,6 +42,8 @@ of its own.
 | Esc | settings: PvP toggle, zoom, *reveal the whole map*, and testing tools (test cabin, test materials, skip day/night, teleport to the Underworld) |
 | + / - | zoom · R = unstuck (back to spawn) |
 
+When slain, use the on-screen arrows to spectate living players in the room while the respawn timer counts down.
+
 On Android and iOS, touch controls appear in-game: hold the left pad to move and climb, use the right
 buttons to jump or toggle inventory, and tap the hotbar to select an item. Touching the world aims and uses
 the selected item; a long press keeps using it. Double-tap an interactive block to open or interact with it.
