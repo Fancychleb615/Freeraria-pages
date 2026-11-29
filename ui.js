@@ -177,7 +177,9 @@
         const left = stackInto(box.slots, st, 0, box.slots.length);
         G.inv[i] = left > 0 ? { id: slot.id, n: left } : null;
         boxChanged(before);
-      } else { G.trash = slot; G.inv[i] = null; G.toast("Trashed " + slot.n + " " + Items.ITEMS[slot.id].name + " (click the trash slot to undo)", "trash"); }
+      } else {
+        if (G.trash) G.toast("Deleted " + G.trash.n + " " + Items.ITEMS[G.trash.id].name + " for good", "trash2");
+        G.trash = slot; G.inv[i] = null; G.toast("Trashed " + slot.n + " " + Items.ITEMS[slot.id].name + " (click the trash slot to undo)", "trash"); }
       G.changed();
       return;
     }
@@ -236,7 +238,11 @@
   }
   // trash: whatever goes in replaces (deletes) the previous item; an empty hand takes it back out
   function clickTrash() {
-    if (held) { G.trash = held; held = null; }
+    if (held) {
+      if (G.trash) G.toast("Deleted " + G.trash.n + " " + Items.ITEMS[G.trash.id].name + " for good", "trash2");
+      G.trash = held; held = null;                 // the whole stack in one click
+      G.toast("Trashed " + G.trash.n + " " + Items.ITEMS[G.trash.id].name + " (click the trash slot to undo)", "trash");
+    }
     else if (G.trash) { held = G.trash; heldFrom = { trash: 1 }; G.trash = null; }
     G.changed();
   }

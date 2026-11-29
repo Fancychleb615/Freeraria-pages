@@ -1366,22 +1366,69 @@
       return ix === 11 ? l : (ix === 13 ? d : m);
     }, "#3a2412", 16, 32);
   }
-  // giant swords: very broad blade with a fuller, big cross-guard, gem in the hilt
-  function giantBlade(p, guard, gem, fire) {
+  // giant swords: long and slender. A thin glowing blade with a dark fuller, an organic vine
+  // cross-guard with leaves around a round gem, a long grip and a gem pommel.
+  // Each has a 16x16 inventory icon and a tall 17x64 sprite (tip up) used while swinging.
+  const hexRgb = (h) => [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16));
+  const hexMix = (a, b, t) => { const A = hexRgb(a), B = hexRgb(b); return "#" + A.map((v, k) => Math.round(v + (B[k] - v) * t).toString(16).padStart(2, "0")).join(""); };
+  const sparkle = (x, y, k) => { const n = Math.sin(x * 127.1 + y * 311.7 + k * 74.7) * 43758.5453; return n - Math.floor(n); };
+  // g: { d, m, l, tip, fuller, guard, leaf, leafL, gem, grip, fire }
+  function giantBlade(g) {
     return shape((x, y, ix, iy) => {
-      const b = seg(x, y, 4.2, 11.8, 15.2, 0.8);
-      if (b.d <= 2.3 - b.t * 1.2) {
-        if (b.side > 0.9) return p.d;
-        if (b.side < -0.9) return p.l;
-        if (fire && b.t > 0.4 && hp(ix, iy, 122) > 0.65) return "#ffd04a";
-        return Math.abs(b.side) < 0.35 && b.t < 0.85 ? p.d : p.m;
+      const b = seg(x, y, 14.6, 1.4, 5.8, 10.2);                   // blade: tip top-right
+      if (b.d <= 0.95) {
+        const c = hexMix(g.m, g.tip, Math.max(0, 0.7 - b.t) * 1.2);
+        if (g.fire && b.t < 0.6 && sparkle(ix, iy, 3) > 0.7) return "#ffd04a";
+        return b.side > 0.3 ? g.l : (b.side < -0.3 ? g.d : c);
       }
-      if (seg(x, y, 1.2, 8.4, 7.6, 14.8).d <= 1.05) return guard;
-      if (Math.hypot(x - 4.4, y - 11.6) < 1.1) return gem;
-      if (seg(x, y, 0.8, 15.2, 3.4, 12.6).d <= 0.85) return HANDLE.d;
+      if (Math.hypot(x - 5, y - 11) < 1.05) return g.gem;
+      if (seg(x, y, 2.4, 8.4, 7.6, 13.6).d <= 0.7) return g.guard;  // vine guard
+      if (Math.hypot(x - 2, y - 7.6) < 1.0 || Math.hypot(x - 8.4, y - 14) < 1.0) return g.leaf;
+      if (seg(x, y, 4.4, 11.6, 2.4, 13.6).d <= 0.7) return g.grip;  // grip
+      if (Math.hypot(x - 1.6, y - 14.4) < 1.0) return g.gem;        // pommel
       return null;
-    }, "#1b1822");
+    }, "#141020");
   }
+  const LONG_W = 17, LONG_H = 64, LONG_GRIP = 56;                 // grip point of the tall sprite
+  function giantBladeLong(g) {
+    const cx = 8.5, top = 0.5, base = 46;
+    return shape((x, y, ix, iy) => {
+      const dx = x - cx, ax = Math.abs(dx);
+      // blade: 3 px wide near the tip, widening slowly to 5 px at the guard, with a sharp point
+      if (y >= top && y <= base) {
+        const t = (y - top) / (base - top);                         // 0 = tip, 1 = guard
+        const hw = t < 0.1 ? 0.3 + 1.7 * (t / 0.1) : 2.0 + 0.6 * ((t - 0.1) / 0.9);
+        if (ax <= hw) {
+          const glowT = Math.max(0, 1 - t * 1.7);                   // brighter toward the tip
+          if (g.fire && t < 0.7 && sparkle(ix, iy, 9) > 0.86) return "#ffe07a";
+          if (!g.fire && t < 0.5 && sparkle(ix, iy, 5) > 0.93) return g.tip;
+          if (ax < 0.6 && t > 0.1 && t < 0.93) return hexMix(g.fuller, g.m, glowT * 0.4);   // dark fuller groove
+          if (dx < -1.4) return hexMix(g.l, g.tip, glowT);
+          if (dx > 1.4) return hexMix(g.d, g.m, glowT * 0.6);
+          return hexMix(dx < 0 ? g.l : g.m, g.tip, glowT * 0.85);
+        }
+      }
+      // guard: round gem in a dark ring
+      const r = Math.hypot(dx, y - 49);
+      if (r < 1.3) return ix === 8 && iy === 48 ? "#ffffff" : g.gem;
+      if (r < 2.5) return g.guard;
+      // vines curling out and up on both sides, with leaves
+      const vine = [[2, 48.2, 5, 46.6], [5, 46.6, 6.8, 44], [6.8, 44, 6, 42.4], [2, 50, 5, 51.4], [5, 51.4, 7.4, 50.2], [4.2, 46.9, 3.6, 44.6]];
+      for (const v of vine) if (seg(ax, y, v[0], v[1], v[2], v[3]).d < 0.72) return g.guard;
+      const leaves = [[7.6, 41.4], [8, 49.4], [3.2, 43.6], [6.2, 52.6], [5.4, 44.6]];
+      for (const [lx, ly] of leaves) { const d = Math.hypot(ax - lx, y - ly); if (d < 1.15) return d < 0.6 || dx * (lx - 4) < 0 ? g.leafL : g.leaf; }
+      // grip with wraps, then the pommel gem
+      if (y > 51 && y < 60 && ax < 1.2) return iy % 3 === 0 ? hexMix(g.grip, "#ffffff", 0.2) : (ax < 0.6 ? g.grip : hexMix(g.grip, "#000000", 0.35));
+      const pr = Math.hypot(dx, y - 61.6);
+      if (pr < 1.9) return y < 61.6 ? g.gem : hexMix(g.gem, "#000000", 0.45);
+      return null;
+    }, "#141020", LONG_W, LONG_H);
+  }
+  const GIANTS = {
+    greatblade:    { d: "#5a6270", m: "#b4bac4", l: "#eef1f6", tip: "#ffffff", fuller: "#3e4654", guard: "#3a2a1e", leaf: "#4a9a34", leafL: "#9ad860", gem: "#3a8ae8", grip: "#4a3424" },
+    titanClaymore: { d: "#4a5878", m: "#9aa8c8", l: "#e8f0ff", tip: "#ffffff", fuller: "#34405e", guard: "#8a6a18", leaf: "#d8a830", leafL: "#fff1a6", gem: "#e03a3a", grip: "#3a2a4a" },
+    doombringer:   { d: "#5a1a14", m: "#c84a2a", l: "#ff9a4a", tip: "#fff2a0", fuller: "#2a0e10", guard: "#1e1416", leaf: "#e8501e", leafL: "#ffc04a", gem: "#ff8a1e", grip: "#2a1a1a", fire: true }
+  };
   function grapplingHook() {
     return shape((x, y) => {
       const r = Math.hypot(x - 11, y - 5);
@@ -1553,6 +1600,7 @@
     // ---- v1.5 ----
     doorClosed: ["DoorClosed.png"], doorOpen: ["DoorOpen.png"],
     greatblade: ["Greatblade.png"], titanClaymore: ["TitanClaymore.png"], doombringer: ["Doombringer.png"],
+    greatbladeLong: ["GreatbladeLong.png"], titanClaymoreLong: ["TitanClaymoreLong.png"], doombringerLong: ["DoombringerLong.png"],
     grapplingHook: ["GrapplingHook.png"], hookHead: ["HookHead.png"], spelunkerCharm: ["SpelunkerCharm.png"],
     storageChest: ["StorageChest.png"]
   };
@@ -1621,9 +1669,10 @@
       iceSlime: () => slimeOf("#a8e0f8", "#5aa8d8", "#1a3a5a"),
       jungleSlime: () => slimeOf("#5ab040", "#2f7a2a", "#0e2a10", (x, y) => (seg(x, y, 8, 5, 11, 1.5).d < 1.1 ? "#7ad04a" : null)),
       // v1.5
-      greatblade: () => giantBlade(PAL.iron, "#6a4a2a", "#3a8ae8"),
-      titanClaymore: () => giantBlade({ m: "#9aa8c8", l: "#e8f0ff", d: "#4a5878" }, "#c8a030", "#e03a3a"),
-      doombringer: () => giantBlade({ m: "#5a2a3a", l: "#c84a3a", d: "#2a0e16" }, "#1a1a1a", "#ff8a1e", true),
+      greatblade: () => giantBlade(GIANTS.greatblade), titanClaymore: () => giantBlade(GIANTS.titanClaymore),
+      doombringer: () => giantBlade(GIANTS.doombringer),
+      greatbladeLong: () => giantBladeLong(GIANTS.greatblade), titanClaymoreLong: () => giantBladeLong(GIANTS.titanClaymore),
+      doombringerLong: () => giantBladeLong(GIANTS.doombringer),
       grapplingHook, hookHead, spelunkerCharm, storageChest
     };
     for (const mat of ["cactus", "copper", "iron", "silver", "gold", "mythril", "molten"]) {

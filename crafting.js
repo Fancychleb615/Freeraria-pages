@@ -79,6 +79,7 @@
     R("ironChest", 1, [["ironBar", 15]], "anvil"),
     R("ironLegs", 1, [["ironBar", 12]], "anvil"),
     R("chain", 10, [["ironBar", 1]], "anvil"),
+    R("grapplingHook", 1, [["ironBar", 3], ["chain", 20]], "anvil"),
     R("lantern", 1, [["ironBar", 2], ["torch", 1]], "anvil"),
     R("bomb", 3, [["ironBar", 1], ["torch", 2]], "anvil"),
     R("knife", 12, [["ironBar", 1]], "anvil"),

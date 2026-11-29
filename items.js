@@ -131,7 +131,7 @@
     silverPick:  { name: "Silver Pickaxe",  icon: "silverPick",  kind: "pickaxe", power: 2.6, tier: 2, speed: 0.20, mat: "silver" },
     goldPick:    { name: "Gold Pickaxe",    icon: "goldPick",    kind: "pickaxe", power: 3.5, tier: 3, speed: 0.16, mat: "gold" },
     mythrilPick: { name: "Mythril Pickaxe", icon: "mythrilPick", kind: "pickaxe", power: 5,   tier: 4, speed: 0.14, mat: "mythril" },
-    moltenPick:  { name: "Molten Pickaxe",  icon: "moltenPick",  kind: "pickaxe", power: 7,   tier: 5, speed: 0.12, mat: "molten" },
+    moltenPick:  { name: "Molten Pickaxe",  icon: "moltenPick",  kind: "pickaxe", power: 7,   tier: 5, speed: 0.12, mat: "molten", fire: 1 },
     woodHammer:  { name: "Wooden Hammer",   icon: "woodHammer",  kind: "hammer",  power: 1,   speed: 0.32 },
     ironHammer:  { name: "Iron Hammer",     icon: "ironHammer",  kind: "hammer",  power: 2.5, speed: 0.24 },
     goldHammer:  { name: "Gold Hammer",     icon: "goldHammer",  kind: "hammer",  power: 4,   speed: 0.2 },
@@ -167,10 +167,11 @@
     iceBlade:     { name: "Ice Blade",            icon: "iceBlade",     kind: "sword", dmg: 21, speed: 0.22, size: 1.15 },
     jungleSpear:  { name: "Jungle Spear",         icon: "jungleSpear",  kind: "spear", dmg: 18, speed: 0.32, reach: 60 },
 
-    // special chest loot: giant swords (slow, huge sweep, heavy knockback) and the grappling hook
-    greatblade:   { name: "Greatblade",           icon: "greatblade",   kind: "sword", dmg: 27, speed: 0.5,  size: 1.9, kb: 2.0, giant: 1 },
-    titanClaymore:{ name: "Titan Claymore",       icon: "titanClaymore",kind: "sword", dmg: 44, speed: 0.55, size: 2.1, kb: 2.4, giant: 1 },
-    doombringer:  { name: "Doombringer",          icon: "doombringer",  kind: "sword", dmg: 64, speed: 0.6,  size: 2.3, kb: 2.8, giant: 1, fire: 1 },
+    // special chest loot: giant swords (long slender blades: slow, long sweeping reach, heavy knockback)
+    // size sets the reach: 38 px x size (the long sprite is scaled to match). glow = slash trail colour.
+    greatblade:   { name: "Greatblade",           icon: "greatblade",   kind: "sword", dmg: 27, speed: 0.5,  size: 2.2, kb: 2.0, giant: 1, glow: "#e8f4ff" },
+    titanClaymore:{ name: "Titan Claymore",       icon: "titanClaymore",kind: "sword", dmg: 44, speed: 0.55, size: 2.4, kb: 2.4, giant: 1, glow: "#fff1a6" },
+    doombringer:  { name: "Doombringer",          icon: "doombringer",  kind: "sword", dmg: 64, speed: 0.6,  size: 2.6, kb: 2.8, giant: 1, fire: 1, glow: "#ffb04a" },
     grapplingHook:{ name: "Grappling Hook",       icon: "grapplingHook",kind: "hook", range: 340, vel: 980, pull: 440 },
 
     // blocks
@@ -291,7 +292,8 @@
     if (k === "pickaxe") lines.push("Mines blocks · power " + it.power + " · tier " + it.tier);
     if (k === "hammer") lines.push("Breaks background walls · power " + it.power);
     if (k === "sword") lines.push(it.dmg + " melee damage" + (it.fire ? " · fiery" : ""));
-    if (it.giant) lines.push("Giant sword: slow, very wide sweep, heavy knockback");
+    if (it.giant) lines.push("Giant sword: slow, long sweeping reach (" + (38 * it.size / 16).toFixed(1) + " tiles), heavy knockback");
+    if (it.fire || it.mat === "molten") lines.push("Glows with warm firelight in the dark");
     if (k === "hook") lines.push("Press F to fire it at the cursor (just keep it in your inventory)", "Latches onto blocks and reels you in · Space or F lets go");
     if (k === "spear") lines.push(it.dmg + " damage · long thrust (" + Math.round(it.reach / 16 * 10) / 10 + " tiles)");
     if (k === "bow") lines.push("+" + it.dmg + " arrow damage · uses arrows" + (it.fire ? " · turns arrows into fire arrows" : ""));
