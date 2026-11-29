@@ -59,11 +59,15 @@
                 drops: [["stinger", 1, 1, 0.7]] },
     stingerShot:{ name: "Stinger",     w: 6,  h: 6,  hp: 1,  dmg: 10, hostile: 1, fly: 1, projectile: 1, draw: "rot", sprite: "stingerShot", drops: [] },
     // ---- mini boss (no drops yet) ----
-    boneColossus: { name: "Bone Colossus", w: 44, h: 40, hp: 1500, dmg: 26, hostile: 1, fly: 1, noclip: 1, boss: 1, sprite: "colossusSkull", light: 0.6, kb: 0, drops: [] },
+    boneColossus: { name: "Bone Colossus", w: 44, h: 40, hp: 1500, dmg: 26, hostile: 1, fly: 1, noclip: 1, boss: 1, slowDeath: 1, sprite: "colossusSkull", light: 0.6, kb: 0, drops: [] },
     colossusHand: { name: "Colossus Hand", w: 28, h: 26, hp: 500, dmg: 24, hostile: 1, fly: 1, noclip: 1, boss: 1, sprite: "colossusHand", kb: 0.05, drops: [] },
     boneShard:  { name: "Bone Shard",    w: 6,  h: 6,  hp: 1,  dmg: 14, hostile: 1, fly: 1, projectile: 1, draw: "rot", sprite: "boneShard", drops: [] },
     shockwave:  { name: "Shockwave",     w: 16, h: 12, hp: 1,  dmg: 18, hostile: 1, fly: 1, projectile: 1, draw: "rot", sprite: "shockwave", life: 2.2, ground: 1, drops: [] },
     fallingBone:{ name: "Falling Bone",  w: 8,  h: 18, hp: 1,  dmg: 18, hostile: 1, fly: 1, projectile: 1, sprite: "fallingBone", grav: 900, drops: [] },
+    // ---- 2nd boss: the Eye King (summoned at night with a Cursed Eye Artifact) ----
+    giantEye:   { name: "Eye King",     w: 40, h: 40, hp: 3200, dmg: 30, hostile: 1, fly: 1, noclip: 1, boss: 1, slowDeath: 1, eyeBoss: 1, sprite: "giantEye", light: 0.5, kb: 0.04, drops: [] },
+    servantEye: { name: "Servant Eye",   w: 14, h: 12, hp: 24, dmg: 12, hostile: 1, fly: 1, ai: "flyer", speed: 175, minion: 1, draw: "rot", sprite: "eye", drops: [] },
+    eyeBolt:    { name: "Eye Bolt",      w: 8,  h: 8,  hp: 1,  dmg: 18, hostile: 1, fly: 1, projectile: 1, draw: "rot", sprite: "eyeBolt", light: 0.5, drops: [] },
     boneMark:   { name: "Bone Mark",     w: 14, h: 6,  hp: 1,  dmg: 0,  hostile: 1, fly: 1, projectile: 1, sprite: "boneMark", life: 0.9, mark: 1, drops: [] }
   };
   const TYPE_LIST = Object.keys(TYPES);
@@ -163,6 +167,7 @@
     function think(m, dt) {
       const t = TYPES[m.type];
       m.timer -= dt; m.flee -= dt; m.kbT -= dt; m.lungeCd -= dt; m.life += dt;
+      if (t.minion && !eyeAlive()) { mobs.delete(m.id); return; }
       const day = api.isDay();
       if (t.passive) {
         const n = nearest(m, 12);
@@ -268,6 +273,8 @@
         ang += clamp(diff, -2.4 * dt, 2.4 * dt);
         const sp = n && n.d < 6 * TS ? 210 : 165;
         if (m.kbT <= 0) { m.vx = Math.cos(ang) * sp; m.vy = Math.sin(ang) * sp; }
+      } else if (m.type === "giantEye") {
+        thinkEye(m, dt);
       } else if (m.type === "boneColossus") {
         thinkColossus(m, dt);
       } else if (m.type === "colossusHand") {
@@ -350,7 +357,7 @@
     }
     const emerging = () => [...mobs.values()].some((b) => b.type === "boneColossus" && (b.life || 0) < EMERGE);
     const handsOf = (bodyId) => [...mobs.values()].filter((h) => h.type === "colossusHand" && h.body === bodyId);
-    const phaseOf = (m, hands) => (hands.length ? 1 : (m.hp > TYPES.boneColossus.hp / 2 ? 2 : 3));
+    const phaseOf = (m, hands) => (hands.length ? 1 : (m.hp > m.maxHp / 2 ? 2 : 3));
     // top of the first solid tile at or below pixel (px, py)
     function floorBelow(px, py) {
       const tx = Math.floor(px / TS);
@@ -509,10 +516,106 @@
     // It claws its way up out of the floor first (EMERGE seconds: harmless and can't be hurt yet).
     function summonColossus(px, py) {
       if ([...mobs.values()].some((m) => m.type === "boneColossus")) return null;
-      const floor = floorBelow(px, py), y0 = floor + 6;
-      const b = spawn("boneColossus", px - TYPES.boneColossus.w / 2, y0, { force: 1, facing: 1, atkCd: 1.5, floor, startY: y0, homeX: px - TYPES.boneColossus.w / 2, arena: measureArena(px, floor) });
-      for (const side of [-1, 1]) spawn("colossusHand", px + side * 62 - 14, floor + 12, { force: 1, body: b.id, side, facing: side, state: "hover", timer: 0 });
+      const floor = floorBelow(px, py), y0 = floor + 6, k = hpScale(px, py);
+      const bhp = Math.round(TYPES.boneColossus.hp * k), hhp = Math.round(TYPES.colossusHand.hp * k);
+      const b = spawn("boneColossus", px - TYPES.boneColossus.w / 2, y0, { force: 1, facing: 1, atkCd: 1.5, floor, startY: y0, homeX: px - TYPES.boneColossus.w / 2, arena: measureArena(px, floor), hp: bhp, maxHp: bhp });
+      for (const side of [-1, 1]) spawn("colossusHand", px + side * 62 - 14, floor + 12, { force: 1, body: b.id, side, facing: side, state: "hover", timer: 0, hp: hhp, maxHp: hhp });
       return b;
+    }
+
+    // ---------------- boss HP scaling ----------------
+    // +35% HP for every extra player in the fight (players within ~60 tiles when it appears)
+    function hpScale(px, py) {
+      const n = api.players().filter((p) => Math.hypot(p.x + p.w / 2 - px, p.y + p.h / 2 - py) < 60 * TS).length;
+      return 1 + 0.35 * Math.max(0, n - 1);
+    }
+
+    // ---------------- Eye King (authority only) ----------------
+    // st (synced, so everyone sees the telegraphs): 0 hover/circle, 1 dash wind-up, 2 dash, 3 beam charge,
+    // 4 beam sweep, 5 transform (phase 2 starts), 6 flying away, 7 dying
+    const EYE_DEATH = 3;
+    const MAX_SERVANTS = 12;                                         // mini eyes alive at once
+    const eyeAlive = () => { for (const m of mobs.values()) if (m.type === "giantEye") return true; return false; };
+    function summonEye(px, py) {
+      if (eyeAlive()) return null;
+      const k = hpScale(px, py), hp = Math.round(TYPES.giantEye.hp * k);
+      return spawn("giantEye", px - TYPES.giantEye.w / 2, py, { force: 1, hp, maxHp: hp, st: 0, atkCd: 2.5, orbit: rng() * 6 });
+    }
+    function thinkEye(m, dt) {
+      const cx = m.x + m.w / 2, cy = m.y + m.h / 2;
+      if (m.hp <= 0) {                                              // death animation, then gone
+        m.st = 7; m.vx *= 0.9; m.vy = 18;
+        if ((m.deathT || 0) >= EYE_DEATH) { mobs.delete(m.id); api.killed({ id: m.id, type: m.type, x: Math.round(cx), y: Math.round(cy), drops: [], lava: 0 }); }
+        return;
+      }
+      const n = nearest(m, 90);
+      if (m.st === 6 || api.isDay() || !n) {                       // daylight or nobody left: fly off into the sky
+        if (m.st !== 6) { m.st = 6; m.leaveT = 0; }
+        m.leaveT += dt; m.vx *= 0.96; m.vy = Math.max(m.vy - 900 * dt, -460);
+        if (m.leaveT > 3) mobs.delete(m.id);
+        return;
+      }
+      const enraged = m.hp <= m.maxHp / 2;
+      const pcx = n.p.x + n.p.w / 2, pcy = n.p.y + n.p.h / 2;
+      const steer = (tx, ty, sp, k) => { const a = Math.min(1, dt * k); m.vx += (clamp((tx - m.x) * 2.5, -sp, sp) - m.vx) * a; m.vy += (clamp((ty - m.y) * 2.5, -sp, sp) - m.vy) * a; };
+      const bolt = (a, sp) => spawn("eyeBolt", cx - 4 + Math.cos(a) * 22, cy - 4 + Math.sin(a) * 22, { vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, owner: m.id });
+      if (enraged && !m.transformed) {                              // transforms, spitting out a big ring of mini eyes
+        m.transformed = 1; m.st = 5; m.stT = 1.6;
+        const have = [...mobs.values()].filter((e) => e.type === "servantEye").length;
+        for (let i = 0; i < Math.min(8, MAX_SERVANTS - have); i++) { const a = (i / 8) * Math.PI * 2; spawn("servantEye", cx - 7, cy - 6, { force: 1, vx: Math.cos(a) * 220, vy: Math.sin(a) * 220 }); }
+      }
+      m.stT = (m.stT || 0) - dt;
+      if (m.st === 5) { m.vx *= 0.9; m.vy *= 0.9; if (m.stT <= 0) { m.st = 0; m.atkCd = 0.8; } return; }
+      if (m.st === 1) {                                             // dash wind-up: back off a little, eye locked on
+        const dx = m.aimX - cx, dy = m.aimY - cy, d = Math.hypot(dx, dy) || 1;
+        m.vx += (-dx / d * 60 - m.vx) * Math.min(1, dt * 6); m.vy += (-dy / d * 60 - m.vy) * Math.min(1, dt * 6);
+        if (m.stT <= 0) { m.st = 2; m.stT = 0.55; const sp = enraged ? 600 : 520; m.vx = dx / d * sp; m.vy = dy / d * sp; }
+        return;
+      }
+      if (m.st === 2) {                                             // the dash itself (straight line, through blocks)
+        if (m.stT <= 0) {
+          m.dashes--;
+          if (m.dashes > 0) { m.st = 1; m.stT = enraged ? 0.42 : 0.55; m.aimX = pcx; m.aimY = pcy; }
+          else { m.st = 0; m.atkCd = enraged ? 1.1 : 1.7; m.vx *= 0.4; m.vy *= 0.4; }
+        }
+        return;
+      }
+      if (m.st === 3) {                                             // eye-beam charge: hover, tracking you
+        m.vx *= 0.88; m.vy *= 0.88; m.aim = Math.atan2(pcy - cy, pcx - cx);
+        if (m.stT <= 0) { m.st = 4; m.stT = 1.2; m.sweep = m.aim - 0.7 * m.sweepDir; m.fireT = 0; }
+        return;
+      }
+      if (m.st === 4) {                                             // sweep a stream of eye bolts across ~80 degrees
+        m.vx *= 0.88; m.vy *= 0.88; m.sweep += m.sweepDir * 1.4 * dt / 1.2;
+        m.fireT -= dt;
+        if (m.fireT <= 0) { m.fireT = 0.085; bolt(m.sweep, 330); }
+        if (m.stT <= 0) { m.st = 0; m.atkCd = 1.4; }
+        return;
+      }
+      // hover: circle around and above the player
+      m.st = 0;
+      m.orbit += dt * (enraged ? 1.1 : 0.8);
+      steer(pcx + Math.cos(m.orbit) * 9 * TS - m.w / 2, pcy - 6 * TS + Math.sin(m.orbit * 2) * 2 * TS - m.h / 2, enraged ? 250 : 210, 2.5);
+      m.atkCd -= dt;
+      if (m.atkCd > 0) return;
+      const r = rng(), minions = [...mobs.values()].filter((e) => e.type === "servantEye").length;
+      const swarm = (count) => {                                    // a ring of servant eyes bursts out of it
+        const n2 = Math.min(count, MAX_SERVANTS - minions);
+        for (let i = 0; i < n2; i++) { const a = (i / n2) * Math.PI * 2 + rng() * 0.3; spawn("servantEye", cx - 7, cy - 6, { force: 1, vx: Math.cos(a) * 190, vy: Math.sin(a) * 190 }); }
+      };
+      const dash = (count, wind) => { m.st = 1; m.stT = wind; m.dashes = count; m.aimX = pcx; m.aimY = pcy; };
+      if (!enraged) {
+        if (r < 0.4 && minions < MAX_SERVANTS - 2) { swarm(4 + Math.floor(rng() * 3)); m.atkCd = 2.4; }   // a swarm of mini eyes
+        else dash(rng() < 0.4 ? 2 : 1, 0.7);
+      } else if (r < 0.35) dash(3, 0.5);
+      else if (r < 0.65) { m.st = 3; m.stT = 0.8; m.sweepDir = rng() < 0.5 ? -1 : 1; }
+      else if (r < 0.85 && minions < MAX_SERVANTS - 2) { swarm(6); m.atkCd = 2; }
+      else {                                                        // aimed fan of bolts (+ a couple of servants)
+        const a = Math.atan2(pcy - cy, pcx - cx);
+        for (const s of [-0.25, 0, 0.25]) bolt(a + s, 300);
+        swarm(2);
+        m.atkCd = 1.3;
+      }
     }
 
     // ---------------- spawning (authority only) ----------------
@@ -643,7 +746,7 @@
       const auth = api.isAuthority();
       for (const m of [...mobs.values()]) {
         if (m.hurt > 0) m.hurt -= dt;
-        if (m.type === "boneColossus" && m.hp <= 0) m.deathT = (m.deathT || 0) + dt;   // everyone runs the death animation
+        if (TYPES[m.type].slowDeath && m.hp <= 0) m.deathT = (m.deathT || 0) + dt;      // everyone runs the death animation
         if (m.tp > 0) m.tp -= dt;
         if (auth) think(m, dt);
         else {
@@ -671,13 +774,17 @@
 
     function snapshot() {
       const out = [];
-      for (const m of mobs.values()) out.push([m.id, TYPE_LIST.indexOf(m.type), Math.round(m.x), Math.round(m.y), Math.round(m.vx), Math.round(m.vy), Math.ceil(m.hp), m.facing, m.onGround ? 1 : 0]);
+      for (const m of mobs.values()) {
+        const e = [m.id, TYPE_LIST.indexOf(m.type), Math.round(m.x), Math.round(m.y), Math.round(m.vx), Math.round(m.vy), Math.ceil(m.hp), m.facing, m.onGround ? 1 : 0];
+        if (TYPES[m.type].boss) e.push(m.st || 0, m.maxHp);           // bosses: attack state + scaled max HP
+        out.push(e);
+      }
       return out;
     }
 
     function applySnapshot(list) {
       const seen = new Set();
-      for (const [id, ti, x, y, vx, vy, hp, facing, og] of list) {
+      for (const [id, ti, x, y, vx, vy, hp, facing, og, st, mh] of list) {
         seen.add(id);
         let m = mobs.get(id);
         if (!m) {
@@ -688,6 +795,8 @@
         }
         if (hp < m.hp) m.hurt = 0.2;
         m.tx = x; m.ty = y; m.vx = vx; m.vy = vy; m.hp = hp; m.facing = facing; m.onGround = !!og; m.snapT = 0;
+        if (st !== undefined) m.st = st;
+        if (mh) m.maxHp = mh;
       }
       for (const id of [...mobs.keys()]) if (!seen.has(id)) mobs.delete(id);
     }
@@ -698,13 +807,14 @@
       if (!m) return null;
       const t = TYPES[m.type];
       if (t.boss && emerging()) return null;                         // still climbing out of the ground
-      if (m.type === "boneColossus" && m.hp <= 0) return null;       // already dying
+      if (t.slowDeath && m.hp <= 0) return null;                     // already dying
+      if (m.type === "giantEye" && (m.st === 5 || m.st === 6)) return null;   // transforming / fleeing
       if (m.type === "boneColossus" && handsOf(m.id).length) return null;   // smash the hands first
       m.hp -= dmg; m.hurt = 0.2;
       if (!t.projectile) { m.vx = kx * (t.kb || 1); m.vy = ky * (t.kb || 1); m.kbT = t.noclip ? 0.1 : 0.25; }
       if (t.passive) { m.flee = 5; m.dir = kx > 0 ? 1 : -1; if (t.move === "bird") m.flying = 2.5; }
       if (m.hp > 0) return null;
-      if (m.type === "boneColossus") { m.hp = 0; m.deathT = 0; m.vx = m.vy = 0; return null; }   // dies slowly (death animation)
+      if (t.slowDeath) { m.hp = 0; m.deathT = 0; m.vx = m.vy = 0; if (m.type === "giantEye") m.st = 7; return null; }   // dies slowly (death animation)
       mobs.delete(id);
       const drops = [];
       for (const [item, a, b, chance] of t.drops) if (rng() < chance) drops.push([item, a + Math.floor(rng() * (b - a + 1))]);
@@ -755,7 +865,7 @@
     // long two-bone arms out to each hand, and the skull with a working jaw and glowing eyes.
     function drawColossus(ctx, images, m) {
       const handsAlive = [...mobs.values()].filter((h) => h.type === "colossusHand");
-      const phase = handsAlive.length ? 1 : (m.hp > TYPES.boneColossus.hp / 2 ? 2 : 3);
+      const phase = handsAlive.length ? 1 : (m.hp > m.maxHp / 2 ? 2 : 3);
       const dying = m.hp <= 0, dT = m.deathT || 0;
       const quake = dying ? (dT < 2.8 ? (1 - dT / 3) * 3 : 0) : 0;
       const cx = Math.round(m.x + m.w / 2 + (quake ? (Math.random() - 0.5) * quake * 2 : 0)), top = Math.round(m.y);
@@ -828,6 +938,71 @@
       ctx.fillStyle = "#4a443c";
       for (let k = -4; k <= 4; k++) ctx.fillRect(cx + k * 6 - 2, floor - 2 - ((k * 7 + 3) % 3), 4, 3);
     }
+    // Eye King: turns its pupil toward the nearest player (or along its dash), motion trail while dashing,
+    // a red glow + aim line before a dash, a growing charge at the pupil before the eye-beam,
+    // a spin + flash when it transforms, and cracks / shaking / a burst when it dies.
+    const lerpAngle = (a, b, k) => a + (((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * k;
+    function drawEye(ctx, images, m) {
+      const dying = m.hp <= 0, dT = m.deathT || 0;
+      if (dying && dT >= 2.4) return;                              // burst: only particles left
+      const cx = m.x + m.w / 2, cy = m.y + m.h / 2;
+      let target = null, best = Infinity;
+      for (const p of api.players()) { const d = Math.hypot(p.x + p.w / 2 - cx, p.y + p.h / 2 - cy); if (d < best) { best = d; target = p; } }
+      let want = target ? Math.atan2(target.y + target.h / 2 - cy, target.x + target.w / 2 - cx) : (m.drawA || 0);
+      if (m.st === 2 || Math.hypot(m.vx, m.vy) > 380) want = Math.atan2(m.vy, m.vx);
+      m.drawA = m.drawA === undefined ? want : lerpAngle(m.drawA, want, 0.18);
+      let a = m.drawA;
+      if (m.st === 5) { m.spin = (m.spin || 0) + 0.55; a += m.spin; }
+      if (dying) a += dT * dT * 2.2;
+      const enraged = m.hp <= m.maxHp / 2 && !(m.st === 5 && (m.spin || 0) < 25);
+      const img = images[enraged ? "giantEyeMaw" : "giantEye"];
+      const shake = dying ? (Math.random() - 0.5) * 4 * Math.min(1, dT) : 0;
+      // motion trail during dashes
+      const sp = Math.hypot(m.vx, m.vy);
+      if (sp > 300 && !dying) {
+        for (let k = 4; k >= 1; k--) {
+          ctx.globalAlpha = 0.07 * (5 - k);
+          drawRotated(ctx, img, cx - m.vx * 0.025 * k, cy - m.vy * 0.025 * k, a);
+        }
+        ctx.globalAlpha = 1;
+      }
+      // telegraphs
+      if (m.st === 1 && target) {
+        ctx.save(); ctx.globalCompositeOperation = "lighter";
+        const pulse = 0.35 + 0.25 * Math.sin(time * 30);
+        const g = ctx.createRadialGradient(cx, cy, 10, cx, cy, 34);
+        g.addColorStop(0, "rgba(255,40,40," + pulse.toFixed(2) + ")"); g.addColorStop(1, "rgba(255,0,0,0)");
+        ctx.fillStyle = g; ctx.fillRect(cx - 34, cy - 34, 68, 68);
+        ctx.restore();
+        ctx.save(); ctx.strokeStyle = "rgba(255,60,60,0.55)"; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(m.drawA) * 160, cy + Math.sin(m.drawA) * 160); ctx.stroke();
+        ctx.restore();
+      }
+      if (dying) ctx.globalAlpha = Math.max(0.2, 1 - dT / 2.6);
+      drawRotated(ctx, img, cx + shake, cy + shake * 0.6, a);
+      ctx.globalAlpha = 1;
+      if (m.st === 3 || m.st === 4) {                               // charging / firing eye-beam at the pupil
+        const fx = cx + Math.cos(a) * 18, fy = cy + Math.sin(a) * 18, r = m.st === 3 ? 4 + Math.sin(time * 25) * 2 + 4 : 7;
+        ctx.save(); ctx.globalCompositeOperation = "lighter";
+        const g = ctx.createRadialGradient(fx, fy, 0, fx, fy, r * 2);
+        g.addColorStop(0, "rgba(255,240,240,0.9)"); g.addColorStop(0.4, "rgba(255,60,60,0.7)"); g.addColorStop(1, "rgba(255,0,0,0)");
+        ctx.fillStyle = g; ctx.fillRect(fx - r * 2, fy - r * 2, r * 4, r * 4);
+        ctx.restore();
+      }
+      if (m.st === 5) {                                             // transformation flash
+        ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = 0.4 + 0.4 * Math.abs(Math.sin(time * 12));
+        ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.arc(cx, cy, 20, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      }
+      if (dying) {                                                  // cracks spreading over it
+        ctx.strokeStyle = "#5a0010"; ctx.lineWidth = 1;
+        const cracks = Math.min(8, Math.floor(dT * 4));
+        for (let k = 0; k < cracks; k++) {
+          const ca = k * 2.39 + m.id, len = 6 + (k % 3) * 5;
+          ctx.beginPath(); ctx.moveTo(cx + Math.cos(ca) * 6, cy + Math.sin(ca) * 6);
+          ctx.lineTo(cx + Math.cos(ca + 0.3) * (6 + len), cy + Math.sin(ca + 0.3) * (6 + len)); ctx.stroke();
+        }
+      }
+    }
     function drawHand(ctx, images, m) {
       const hx = Math.floor((m.x + m.w / 2) / TS), hb = Math.floor((m.y + m.h - 1) / TS);
       if (api.isSolid(hx, hb)) {                                     // (partly) inside the ground: hide what's below its surface
@@ -857,7 +1032,7 @@
         ctx.save();
         if (m.hurt > 0) ctx.globalAlpha = 0.5;
         if (m.tp > 0) ctx.globalAlpha = 1 - m.tp / 0.4 * 0.8;
-        if (t.boss) { if (m.type === "boneColossus") drawColossus(ctx, images, m); else drawHand(ctx, images, m); ctx.restore(); continue; }
+        if (t.boss) { if (m.type === "giantEye") drawEye(ctx, images, m); else if (m.type === "boneColossus") drawColossus(ctx, images, m); else drawHand(ctx, images, m); ctx.restore(); continue; }
         if (m.type === "skeleton" && !images.skeleton) drawSkeleton(ctx, m);
         else if (t.segments) {
           const pts = segmentPoints(m);
@@ -898,7 +1073,7 @@
     }
 
     return {
-      mobs, update, snapshot, applySnapshot, hit, draw, spawn, summonColossus, emerging,
+      mobs, update, snapshot, applySnapshot, hit, draw, spawn, summonColossus, emerging, summonEye, eyeAlive,
       remove: (id) => mobs.delete(id),
       all: () => mobs.values()
     };

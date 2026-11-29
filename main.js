@@ -184,6 +184,8 @@
   }
   function mobDied(res, killer) {           // authority only
     const msg = { id: res.id, t: res.type, x: res.x, y: res.y, k: killer, d: res.drops };
+    if (res.type === "boneColossus") lootForFighters("eyeArtifact", res.x, res.y);   // the 2nd boss's summoning item
+    if (res.type === "giantEye") lootForFighters("eyeStaff", res.x, res.y);
     if (res.lava && liquids) {                // lava slimes leave a puddle of lava behind
       const tx = Math.floor(res.x / TS), ty = Math.floor(res.y / TS);
       if (!isSolid(tx, ty) && !liquidAt(tx, ty)) liquids.set(tx, ty, Liquids.TEMP | 4);   // evaporates after 60 s
@@ -829,11 +831,12 @@
     fireArrow:   { grav: 300, stick: 1, life: 5, size: 12, img: "flamingArrow", rot: "vel", light: 0.75, fire: 1, trail: "#ff8a1e" },
     spark:       { grav: 0, life: 0.55, size: 4, color: "#ffd04a", core: "#fff6c0", light: 0.6, trail: "#ff8a1e" },
     mythrilBolt: { grav: 0, life: 1.0, size: 5, color: "#3fd0b0", core: "#e0fff8", light: 0.8, pierce: 3, trail: "#b6fff0" },
+    miniEye:     { grav: 0, life: 1.6, size: 6, color: "#ff5a6a", core: "#fff0f0", light: 0.5, home: 1, trail: "#ff9aa8" },
     ancientBeam: { grav: 0, life: 0.55, size: 7, color: "#5affd8", core: "#eafff8", light: 0.9, pierce: 4, trail: "#a8fff0" },
     infernoBolt: { grav: 0, life: 0.9, size: 6, color: "#ff7a1e", core: "#fff6c0", light: 1.0, blast: 2.6, fire: 1, trail: "#ff4a1e" },
     boomerang:   { grav: 0, life: 6, size: 14, rot: "spin", returns: 1, pierce: 99 }
   };
-  const SPELL_SPEED = { spark: 420, mythrilBolt: 520, infernoBolt: 380 };
+  const SPELL_SPEED = { spark: 420, mythrilBolt: 520, infernoBolt: 380, miniEye: 300 };
 
   function fireProjectile(kind, aim, speed, dmg, icon, extra) {
     const s = shoulder(player);
@@ -948,6 +951,21 @@
         if (p.fire && Math.random() < 0.6) particles.push({ x: p.x, y: p.y, vx: (Math.random() - 0.5) * 30, vy: -30, life: 0.3, color: "#ff8a1e", noGrav: true });
       } else {
         const d = PROJ[p.k] || PROJ.knife;
+        if (d.home && mobs) {                                   // homing: turn toward the nearest enemy
+          let best = null, bd = 14 * TS;
+          for (const m of mobs.all()) {
+            const t = Mobs.TYPES[m.type];
+            if (t.projectile || t.passive) continue;
+            const dd = Math.hypot(m.x + m.w / 2 - p.x, m.y + m.h / 2 - p.y);
+            if (dd < bd) { bd = dd; best = m; }
+          }
+          if (best) {
+            const cur = Math.atan2(p.vy, p.vx), wantA = Math.atan2(best.y + best.h / 2 - p.y, best.x + best.w / 2 - p.x);
+            const diff = ((wantA - cur + Math.PI * 3) % (Math.PI * 2)) - Math.PI, sp = Math.hypot(p.vx, p.vy);
+            const na = cur + clamp(diff, -5 * dt, 5 * dt);
+            p.vx = Math.cos(na) * sp; p.vy = Math.sin(na) * sp;
+          }
+        }
         if (!p.stuck) {
           p.vy += (d.grav || 0) * dt;
           const steps = Math.ceil(Math.hypot(p.vx, p.vy) * dt / 4) || 1;
@@ -1304,21 +1322,35 @@
   }
   // Boss bar: framed bar with a nameplate, a trailing "recent damage" fill that catches up after a
   // moment, tick marks every 10%, gold phase markers, a numeric readout and the current phase.
+  // Works for both bosses (Bone Colossus: hands + skull; Eye King: one body).
   const bossTrail = { v: -1, hold: 0, last: 0, id: 0, t: 0 };
+  function bossInfo() {
+    let body = null, eye = null, handHp = 0, handMax = 0, hands = 0;
+    for (const m of mobs.all()) {
+      const near = Math.hypot(m.x - player.x, m.y - player.y) < 70 * TS;
+      if (m.type === "boneColossus" && near) body = m;
+      else if (m.type === "giantEye" && near) eye = m;
+      else if (m.type === "colossusHand") { hands++; handHp += Math.max(0, m.hp); handMax += m.maxHp; }
+    }
+    if (eye) {
+      const half = eye.maxHp / 2, enr = eye.hp <= half;
+      const label = eye.hp <= 0 ? "Defeated!" : eye.st === 6 ? "It flees into the sky..." : eye.st === 5 ? "It's transforming!" :
+                    enr ? "Phase 2 · ENRAGED: dashes and eye-beams!" : "Phase 1 · watch for its charge!";
+      return { id: eye.id, title: "EYE KING", icon: images.giantEye, hp: Math.max(0, eye.hp) * Math.min(1, (eye.life || 0) / 1), max: eye.maxHp, marks: [half], label, hot: enr };
+    }
+    if (!body) return null;
+    const handsMax = hands ? Math.max(handMax, 2 * (handMax / hands)) : 2 * body.maxHp / 3;   // hands are 1/3 of the skull each
+    const max = handsMax + body.maxHp, rising = Math.min(1, (body.life || 0) / 3);
+    const phase = body.hp <= 0 ? 4 : hands ? 1 : (body.hp > body.maxHp / 2 ? 2 : 3);
+    const label = rising < 1 ? "it rises..." : ["", "Phase 1 · smash its hands!", "Phase 2 · the skull is exposed!", "Phase 3 · ENRAGED!", "Defeated!"][phase];
+    return { id: body.id, title: "BONE COLOSSUS", icon: images.colossusSkull, hp: (handHp + Math.max(0, body.hp)) * rising, max, marks: [body.maxHp, body.maxHp / 2], label, hot: phase === 3 };
+  }
   function drawBossBar() {
     if (!mobs || player.dead) return;
-    let body = null, handHp = 0, hands = 0;
-    for (const m of mobs.all()) {
-      if (m.type === "boneColossus" && Math.hypot(m.x - player.x, m.y - player.y) < 70 * TS) body = m;
-      else if (m.type === "colossusHand") { hands++; handHp += Math.max(0, m.hp); }
-    }
-    if (!body) { bossTrail.v = -1; return; }
-    const HT = Mobs.TYPES.colossusHand.hp, ST = Mobs.TYPES.boneColossus.hp, max = 2 * HT + ST;
-    const rising = Math.min(1, (body.life || 0) / 3);
-    const hp = (handHp + Math.max(0, body.hp)) * rising;              // the bar fills up while it rises
-    const phase = body.hp <= 0 ? 4 : hands ? 1 : (body.hp > ST / 2 ? 2 : 3);
-    // trailing damage bar
-    if (bossTrail.id !== body.id || bossTrail.v < 0) { bossTrail.id = body.id; bossTrail.v = hp; bossTrail.last = hp; }
+    const b = bossInfo();
+    if (!b) { bossTrail.v = -1; return; }
+    const hp = b.hp, max = b.max;
+    if (bossTrail.id !== b.id || bossTrail.v < 0) { bossTrail.id = b.id; bossTrail.v = hp; bossTrail.last = hp; }
     const bdt = Math.min(0.1, Math.max(0, time - bossTrail.t)); bossTrail.t = time;
     if (hp < bossTrail.last - 0.5) bossTrail.hold = 0.45;              // just took damage: hold the trail for a moment
     bossTrail.last = hp;
@@ -1327,15 +1359,14 @@
     const W = Math.min(560, canvas.width - 80), H = 14, x = Math.round((canvas.width - W) / 2), y = canvas.height - 104;
     const fx = (v) => Math.round(W * Math.max(0, Math.min(1, v / max)));
     // nameplate
-    const title = "BONE COLOSSUS", pw = 220, px = Math.round(canvas.width / 2 - pw / 2), py = y - 30;
+    const pw = 220, px = Math.round(canvas.width / 2 - pw / 2), py = y - 30;
     ctx.fillStyle = "#0b0810"; ctx.fillRect(px - 2, py - 2, pw + 4, 22);
     ctx.fillStyle = "#8a6a2a"; ctx.fillRect(px, py, pw, 18);
     ctx.fillStyle = "#1c1218"; ctx.fillRect(px + 2, py + 2, pw - 4, 14);
-    const sk = images.colossusSkull;
-    if (sk) { ctx.imageSmoothingEnabled = false; ctx.drawImage(sk, px + 6, py + 1, 19, 16); ctx.drawImage(sk, px + pw - 25, py + 1, 19, 16); }
+    if (b.icon) { ctx.imageSmoothingEnabled = false; ctx.drawImage(b.icon, px + 6, py + 1, 19, 16); ctx.drawImage(b.icon, px + pw - 25, py + 1, 19, 16); }
     ctx.font = "bold 12px monospace"; ctx.textAlign = "center";
-    ctx.fillStyle = "#000"; ctx.fillText(title, canvas.width / 2 + 1, py + 14);
-    ctx.fillStyle = "#f0d080"; ctx.fillText(title, canvas.width / 2, py + 13);
+    ctx.fillStyle = "#000"; ctx.fillText(b.title, canvas.width / 2 + 1, py + 14);
+    ctx.fillStyle = "#f0d080"; ctx.fillText(b.title, canvas.width / 2, py + 13);
     // frame
     ctx.fillStyle = "#0b0810"; ctx.fillRect(x - 6, y - 6, W + 12, H + 12);
     ctx.fillStyle = "#8a6a2a"; ctx.fillRect(x - 4, y - 4, W + 8, H + 8);
@@ -1344,38 +1375,35 @@
     // trailing damage, then current health
     ctx.fillStyle = "#ffe9a0"; ctx.fillRect(x, y, fx(bossTrail.v), H);
     const g = ctx.createLinearGradient(0, y, 0, y + H);
-    g.addColorStop(0, phase === 3 ? "#ff8a4a" : "#ff5a4a"); g.addColorStop(0.5, phase === 3 ? "#e8401a" : "#c8202a"); g.addColorStop(1, "#6a0a12");
+    g.addColorStop(0, b.hot ? "#ff8a4a" : "#ff5a4a"); g.addColorStop(0.5, b.hot ? "#e8401a" : "#c8202a"); g.addColorStop(1, "#6a0a12");
     ctx.fillStyle = g; ctx.fillRect(x, y, fx(hp), H);
     ctx.fillStyle = "rgba(255,255,255,0.25)"; ctx.fillRect(x, y + 1, fx(hp), 2);
-    // ticks every 10%, gold markers where the phases change (hands gone, skull at half)
     ctx.fillStyle = "rgba(0,0,0,0.35)";
     for (let k = 1; k < 10; k++) ctx.fillRect(x + Math.round(W * k / 10), y, 1, H);
-    for (const v of [ST, ST / 2]) {
+    for (const v of b.marks) {
       const mx = x + fx(v);
       ctx.fillStyle = "#0b0810"; ctx.fillRect(mx - 2, y - 6, 4, H + 12);
       ctx.fillStyle = "#f0d080"; ctx.fillRect(mx - 1, y - 5, 2, H + 10);
     }
-    // numbers + phase
     ctx.font = "bold 11px monospace";
-    const txt = Math.ceil(hp) + " / " + max;
+    const txt = Math.ceil(hp) + " / " + Math.round(max);
     ctx.fillStyle = "#000"; ctx.fillText(txt, canvas.width / 2 + 1, y + 11);
     ctx.fillStyle = "#fff"; ctx.fillText(txt, canvas.width / 2, y + 10);
     ctx.font = "12px monospace";
-    const label = rising < 1 ? "it rises..." : ["", "Phase 1 · smash its hands!", "Phase 2 · the skull is exposed!", "Phase 3 · ENRAGED!", "Defeated!"][phase];
-    ctx.fillStyle = "#000"; ctx.fillText(label, canvas.width / 2 + 1, y + H + 19);
-    ctx.fillStyle = phase === 3 ? "#ff9a6a" : "#f2f0e0"; ctx.fillText(label, canvas.width / 2, y + H + 18);
+    ctx.fillStyle = "#000"; ctx.fillText(b.label, canvas.width / 2 + 1, y + H + 19);
+    ctx.fillStyle = b.hot ? "#ff9a6a" : "#f2f0e0"; ctx.fillText(b.label, canvas.width / 2, y + H + 18);
     ctx.textAlign = "left";
   }
 
   // ---------------------------------------------------------------- test buttons: gear up, boss room
   function testGear() {
     for (const [slot, id] of [["head", "moltenHelmet"], ["chest", "moltenChest"], ["legs", "moltenLegs"]]) equip[slot] = { id, n: 1 };
-    for (const [id, n] of [["doombringer", 1], ["ancientBlade", 1], ["moltenPick", 1], ["hellBow", 1], ["flamingArrow", 200], ["healPotion", 10], ["manaPotion", 5], ["grapplingHook", 1]]) {
+    for (const [id, n] of [["doombringer", 1], ["ancientBlade", 1], ["eyeArtifact", 1], ["moltenPick", 1], ["hellBow", 1], ["flamingArrow", 200], ["healPotion", 10], ["manaPotion", 5], ["grapplingHook", 1]]) {
       if (ITEMS[id] && !inv.some((s) => s && s.id === id && ITEMS[id].max === 1)) give(id, n);
     }
     player.hp = player.maxHp = Math.max(player.maxHp, 100);
     changed();
-    toast("Geared up: Molten armor, Doombringer, Ancient Blade, Hell Bow, potions and a grappling hook");
+    toast("Geared up: Molten armor, Doombringer, Ancient Blade, Cursed Eye Artifact, Hell Bow, potions and a grappling hook");
   }
   // teleport next to the nearest Sword Shrine and put a fresh sword back in its stone
   function testBossRoom() {
@@ -1505,7 +1533,7 @@
       if (!player.dead && player.iframes <= 0) {
         for (const m of mobs.all()) {
           const t = Mobs.TYPES[m.type];
-          if (!t.dmg || (t.boss && ((m.life || 0) < 3 || m.hp <= 0))) continue;   // harmless while it rises or dies
+          if (!t.dmg || (t.boss && ((m.life || 0) < (t.eyeBoss ? 1 : 3) || m.hp <= 0 || m.st >= 5))) continue;   // harmless while it rises, transforms, leaves or dies
           const touching = Mobs.boxes(m).some(([x, y, w, h]) => overlap(player.x, player.y, player.w, player.h, x + 1, y + 1, w - 2, h - 2));
           if (touching) {
             applyDamage(t.dmg, (player.x + 6 < m.x + m.w / 2 ? -1 : 1) * 230, -220, t.name, t.burn);
@@ -1599,6 +1627,36 @@
     mouse.leftPressed = false; mouse.rightPressed = false;
   }
 
+  // Cursed Eye Artifact: only works at night; the host spawns the Eye King above you
+  function useSummon(slot) {
+    if (isDay()) { toast("The artifact's eye stays shut... it only opens at night.", "summonday"); useCd = 0.5; return; }
+    if (mobs && mobs.eyeAlive()) { toast("The Eye King is already hunting you!", "summonbusy"); useCd = 0.5; return; }
+    inv[slot].n--; if (inv[slot].n <= 0) inv[slot] = null;
+    changed();
+    const x = Math.round(player.x + 6), y = Math.round(player.y - 12 * TS);
+    if (!net || !net.connected() || net.isMaster()) summonEye(x, y);
+    else net.sendEyeSummon({ x, y });
+    useCd = 0.8;
+  }
+  function summonEye(x, y) {                     // authority only
+    if (!mobs || isDay()) return;
+    if (mobs.summonEye(x, y)) {
+      const msg = "The Eye King has awoken!";
+      toast(msg);
+      if (net && net.connected()) net.sendMsg(msg);
+    }
+  }
+  // boss loot: one drop for every player in the fight, scattered on the ground (picked up through the host)
+  function lootForFighters(item, x, y) {
+    if (!drops || !ITEMS[item]) return;
+    const n = Math.max(1, mobApi.players().filter((p) => Math.hypot(p.x - x, p.y - y) < 70 * TS).length);
+    for (let i = 0; i < n; i++) {
+      const d = drops.add({ id: drops.newId(myActor()), item, n: 1, x: x - Drops.SIZE / 2 + (i - (n - 1) / 2) * 14, y: y - 10,
+                            vx: (Math.random() - 0.5) * 120, vy: -200, owner: 0, cd: 0.8 });
+      if (d && net && net.connected()) net.sendDrop([d.id, d.item, d.n, Math.round(d.x), Math.round(d.y), Math.round(d.vx), Math.round(d.vy), 0]);
+    }
+  }
+
   // buckets: scoop a full tile of water or lava, or pour one out
   function liquidEdit(x, y, v) {
     if (!net || !net.connected() || net.isMaster()) liquids.set(x, y, v);
@@ -1636,6 +1694,7 @@
       else if (it.kind === "wall" && useCd <= 0) { if (tryPlaceWall(sel, tx, ty)) { useCd = 0.05; lastPlaceSlot = sel; } }
       else if (it.kind === "throw" && useCd <= 0) throwItem(sel);
       else if (it.kind === "bucket" && mouse.leftPressed) useBucket(sel, tx, ty);
+      else if (it.kind === "summon" && mouse.leftPressed && useCd <= 0) useSummon(sel);
       else if (it.kind === "potion" && mouse.leftPressed) drinkPotion(sel);
       else if (it.kind === "food" && mouse.leftPressed) eat(sel);
       else if ((it.kind === "armor" || it.kind === "accessory") && mouse.leftPressed) quickEquip(sel);
@@ -1830,6 +1889,7 @@
     if (!mobs) return;
     for (const m of mobs.all()) {
       if (m.type === "boneColossus" && m.hp <= 0) bossDeathFx(m, dt);
+      if (m.type === "giantEye") eyeFx(m, dt);
     }
     for (const m of mobs.all()) {
       if (m.type !== "boneColossus" || (m.life || 0) >= 3) continue;
@@ -1848,7 +1908,11 @@
   const shrinePedestal = new WeakMap();      // shrine structure -> [x, y] of its pedestal
   function musicMode() {
     if (!world || !mobs || player.dead) return "";
-    for (const m of mobs.all()) if (m.type === "boneColossus" && Math.hypot(m.x - player.x, m.y - player.y) < 70 * TS) return "boss";
+    for (const m of mobs.all()) {
+      if (Math.hypot(m.x - player.x, m.y - player.y) > 70 * TS) continue;
+      if (m.type === "giantEye" && m.st !== 6) return "eyeBoss";
+      if (m.type === "boneColossus") return "boss";
+    }
     const px = (player.x + 6) / TS, py = (player.y + 14) / TS;
     for (const st of world.structures) {
       if (st.name !== "Sword shrine" || Math.abs(px - st.x) > 15 || Math.abs(py - st.y) > 8) continue;
@@ -1866,6 +1930,30 @@
     return "";
   }
 
+  // Eye King: react to its state changes (sound slots, messages) and run its death effects
+  function eyeFx(m, dt) {
+    const near = Math.hypot(m.x - player.x, m.y - player.y) < 60 * TS;
+    if (m._seenSt === undefined) { m._seenSt = m.st; if (near && music) music.sfx("eyeSummon"); }
+    if (m.st !== m._seenSt) {
+      m._seenSt = m.st;
+      if (near && music) music.sfx({ 1: "eyeDash", 3: "eyeBeam", 5: "eyeRoar", 7: "eyeDeath" }[m.st] || "");
+      if (m.st === 5 && near) { toast("The Eye King tears open and unleashes its brood!"); flashT = 0.2; shakeT = 0.6; shakeAmp = 4; }
+      if (m.st === 6) toast("The Eye King flees into the sky...");
+    }
+    if (m.hp > 0) return;
+    const d = m.deathT || 0, cx = m.x + m.w / 2, cy = m.y + m.h / 2;
+    if (!m.fxStart) { m.fxStart = 1; if (near) { hitStop = 0.15; flashT = 0.3; shakeT = 0.7; shakeAmp = 5; } toast("The Eye King is bursting!"); }
+    if (d < 2.4 && Math.random() < dt * 40) particles.push({ x: cx + (Math.random() - 0.5) * 30, y: cy + (Math.random() - 0.5) * 30, vx: (Math.random() - 0.5) * 100, vy: -40 - Math.random() * 120, life: 0.8, color: Math.random() < 0.6 ? "#c8202a" : "#f0d8d0" });
+    if (d >= 2.4 && !m.fxShatter) {
+      m.fxShatter = 1;
+      if (near) { flashT = 0.3; shakeT = 0.5; shakeAmp = 7; }
+      for (let i = 0; i < 80; i++) {
+        const a = Math.random() * Math.PI * 2, s = 60 + Math.random() * 280;
+        particles.push({ x: cx, y: cy, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 60, life: 1.3, color: i % 3 ? "#c8202a" : (i % 2 ? "#f0d8d0" : "#6a0e22") });
+      }
+    }
+  }
+
   // Bone Colossus death: hit-stop + white flash, then bones rain off it as it sinks, then the skull shatters
   function bossDeathFx(m, dt) {
     const d = m.deathT || 0, cx = m.x + m.w / 2, near = Math.hypot(m.x - player.x, m.y - player.y) < 50 * TS;
@@ -1873,6 +1961,7 @@
       m.fxStart = 1;
       if (near) { hitStop = 0.18; flashT = 0.35; shakeT = 0.9; shakeAmp = 6; }
       toast("The Bone Colossus is breaking apart!");
+      if (near && music) music.sfx("bossDeath");
     }
     if (d < 2.8 && Math.random() < dt * 45) {
       const bone = Math.random() < 0.5 ? "#ece4cf" : "#b3a88e";
@@ -2353,6 +2442,7 @@
       onDropReq: (id, actor) => { if (drops && net.isMaster()) takeDrop(id, actor); },
       onShrinePull: (p, actor) => { if (world && net.isMaster()) shrinePull(p.x | 0, p.y | 0, actor); },
       onShrineGive: (g) => { if (world) onShrineGive(g); },
+      onEyeSummon: (p) => { if (world && net.isMaster()) summonEye(p.x | 0, p.y | 0); },
       onLiquidEdit: (e) => {
         if (!liquids || !net.isMaster() || !inb(e.x | 0, e.y | 0)) return;
         const v = e.v | 0;
@@ -2582,7 +2672,7 @@
     get net() { return net; }, get images() { return images; }, projectiles,
     give, count, craft: (id) => craft(RECIPES.find((r) => r.out === id)), nearStations, defense,
     get mobs() { return mobs; }, get tod() { return tod; }, set tod(v) { tod = v; }, isDay: () => isDay(), openChest: (x, y) => openChest(x, y),
-    get liquids() { return liquids; }, toHell, PROJ, setBonus, dmgMult, pullSword, get music() { return music; },
+    get liquids() { return liquids; }, toHell, PROJ, setBonus, dmgMult, pullSword, get music() { return music; }, summonEye: (x, y) => summonEye(x, y),
     get map() { return mapui; }, get chunks() { return chunks; }, get days() { return days; }, set days(v) { days = v; },
     biomeAt: (tx) => Biomes.at(world, tx), ingCount, breakTile, tryPlaceTile, setTile, getTile, setDoor, doorBase, updateDoors,
     fireHook, get profile() { return profile; }, get drops() { return drops; }, get chests() { return chests; },

@@ -11,9 +11,20 @@
   const TRACKS = {
     day: "./audio/day.mp3",
     night: "./audio/night.mp3",
-    boss: "./audio/boss.mp3"        // Bone Colossus fight
+    boss: "./audio/boss.mp3",       // Bone Colossus fight
+    eyeBoss: "./audio/eyeboss.mp3"  // Eye King fight: until this file exists the Bone Colossus theme plays instead
   };
-  const FADE = { day: 4, night: 4, boss: 1.5 };   // seconds to fade a track fully in or out
+  const FADE = { day: 4, night: 4, boss: 1.5, eyeBoss: 1.5 };   // seconds to fade a track fully in or out
+  // Sound effect slots: drop files at these paths and they play; missing ones are simply silent.
+  // Each is only requested the first time it's needed.
+  const SFX = {
+    eyeSummon: "./audio/sfx/eye_summon.mp3",   // the Eye King is summoned
+    eyeDash: "./audio/sfx/eye_dash.mp3",       // dash wind-up (telegraph)
+    eyeBeam: "./audio/sfx/eye_beam.mp3",       // eye-beam charge-up (telegraph)
+    eyeRoar: "./audio/sfx/eye_roar.mp3",       // transforms into its second phase
+    eyeDeath: "./audio/sfx/eye_death.mp3",     // bursts on death
+    bossDeath: "./audio/sfx/boss_death.mp3"    // the Bone Colossus shatters
+  };
   const SILENT_FADE = 2;                           // seconds to fade to silence (e.g. walking into a Sword Shrine)
   const SILENCE = 0.003;                           // samples quieter than this at either end are trimmed
   const STORE = "freeraria-music";
@@ -71,6 +82,7 @@
       t.source.disconnect(); t.source = null;
     }
 
+    const sfxCache = {};                             // name -> AudioBuffer | "loading" | "missing"
     function unlock() { if (ctx && ctx.state === "suspended") ctx.resume().catch(() => {}); }
     window.addEventListener("pointerdown", unlock);
     window.addEventListener("keydown", unlock);
@@ -79,7 +91,8 @@
       // call every frame: day = daytime in the game; mode = "boss" (in a boss fight), "silent" (no music,
       // e.g. inside a Sword Shrine before the fight) or "" (normal day / night music)
       update(dt, day, mode) {
-        want = mode === "boss" ? "boss" : (mode === "silent" ? "" : (day ? "day" : "night"));
+        if (mode === "eyeBoss") mode = tracks.eyeBoss && tracks.eyeBoss.buffer ? "eyeBoss" : "boss";   // fallback until the file exists
+        want = mode === "boss" || mode === "eyeBoss" ? mode : (mode === "silent" ? "" : (day ? "day" : "night"));
         if (!ctx) return;
         master.gain.setTargetAtTime(muted ? 0 : volume, ctx.currentTime, 0.05);
         for (const [name, t] of Object.entries(tracks)) {
@@ -91,6 +104,24 @@
           if (t.gain) t.gain.gain.setTargetAtTime(t.mix * t.mix, ctx.currentTime, 0.03);   // squared: smoother fades
           if (t.mix <= 0 && t.source && !target) stopSource(t);                              // fully faded out: free it
         }
+      },
+      // play a sound effect slot (silently does nothing if its file isn't there)
+      sfx(name, vol) {
+        if (!ctx || muted || !SFX[name]) return;
+        const s = sfxCache[name];
+        if (s === "missing" || s === "loading") return;
+        const play = (buf) => {
+          const src = ctx.createBufferSource(), g = ctx.createGain();
+          g.gain.value = vol === undefined ? 1 : vol;
+          src.buffer = buf; src.connect(g); g.connect(master); src.start();
+        };
+        if (s) { play(s); return; }
+        sfxCache[name] = "loading";
+        fetch(SFX[name])
+          .then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+          .then((data) => new Promise((ok, fail) => ctx.decodeAudioData(data, ok, fail)))
+          .then((buf) => { sfxCache[name] = buf; play(buf); })
+          .catch(() => { sfxCache[name] = "missing"; });
       },
       setVolume(v) { volume = Math.max(0, Math.min(1, +v || 0)); if (volume > 0) muted = false; save(); },
       setMuted(m) { muted = !!m; save(); },
@@ -104,5 +135,5 @@
     };
   }
 
-  window.Music = { create, TRACKS };
+  window.Music = { create, TRACKS, SFX };
 })();
