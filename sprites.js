@@ -1764,6 +1764,15 @@
   }
 
   // ================================================================ v1.19: Hell Sanctum + the Abyssal Wall
+  function coin() {
+    return shape((x, y) => {
+      const d = Math.hypot((x - 8) / 1.0, (y - 8) / 1.1);
+      if (d > 6) return null;
+      if (d > 4.9) return x + y < 16 ? "#ffe08a" : "#a87818";
+      if (Math.abs(x - 8) < 0.6 && y > 5 && y < 11) return "#c8941a";              // a stamped mark
+      return x + y < 15 ? "#fff1a6" : "#f0c040";
+    }, "#5a3a08");
+  }
   function abyssSeal() {
     return tex((x, y) => {
       const rune = (x === 3 && y > 2 && y < 13) || (x === 12 && y > 2 && y < 13) || (y === 3 && x > 3 && x < 12) || (y === 12 && x > 3 && x < 12) ||
@@ -2109,7 +2118,7 @@
     mushroomGrass: ["MushroomGrass.png"], mushroomCap: ["MushroomCap.png"], mushroomStem: ["MushroomStem.png"],
     bookshelf: ["Bookshelf.png"], swordPedestal: ["SwordPedestal.png"], pedestal: ["Pedestal.png"], icicle: ["Icicle.png"],
     lavaRock: ["LavaRock.png"], ancientBone: ["AncientBone.png"], cursedFragment: ["CursedEyeFragment.png"], ancientSkull: ["AncientSkull.png"], ancientCompass: ["AncientCompass.png"],
-    abyssSeal: ["AbyssSeal.png"], hellPlatform: ["HellbrickBridge.png"], relicOfBones: ["RelicOfBones.png"], cursedVoidIris: ["CursedVoidIris.png"],
+    coin: ["GoldCoin.png"], abyssSeal: ["AbyssSeal.png"], hellPlatform: ["HellbrickBridge.png"], relicOfBones: ["RelicOfBones.png"], cursedVoidIris: ["CursedVoidIris.png"],
     moltenAbyssCore: ["MoltenAbyssCore.png"], abyssalCompass: ["AbyssalCompass.png"], abyssalRepeater: ["AbyssalRepeater.png"],
     infernalEye: ["InfernalEye.png"], wallBody: ["WallBody.png"], wallBodyEnraged: ["WallBodyEnraged.png"], fleshMass: ["FleshMass.png"],
     wallMouth0: ["WallMouthClosed.png"], wallMouth1: ["WallMouthHalf.png"], wallMouth2: ["WallMouthOpen.png"], abyssLeech: ["AbyssLeech.png"], hellBolt: ["HellBolt.png"],
@@ -2195,7 +2204,7 @@
       // v1.9
       spikes, cobweb, crumbleBrick, glowMushroom, mushroomGrass, mushroomCap, mushroomStem, bookshelf, swordPedestal, pedestal, icicle,
       lavaRock, ancientBone, cursedFragment, ancientSkull, ancientCompass,
-      abyssSeal, hellPlatform, relicOfBones, cursedVoidIris, moltenAbyssCore, abyssalCompass, abyssalRepeater, infernalEye, abyssLeech, hellBolt,
+      coin, abyssSeal, hellPlatform, relicOfBones, cursedVoidIris, moltenAbyssCore, abyssalCompass, abyssalRepeater, infernalEye, abyssLeech, hellBolt,
       wallBody: () => wallBody(false), wallBodyEnraged: () => wallBody(true), fleshMass,
       wallMouth0: () => wallMouth(0), wallMouth1: () => wallMouth(1), wallMouth2: () => wallMouth(2),
       altarEmptyB: () => altarTile(relicOfBones(), false), altarEmptyI: () => altarTile(cursedVoidIris(), false), altarEmptyC: () => altarTile(moltenAbyssCore(), false),

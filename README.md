@@ -285,6 +285,27 @@ its pupil toward its target. 3200 HP solo, 30 contact damage, a bit faster than 
 - Online, the host spawns it (EYE_SUMMON) and runs it like any mob; its attack state travels with the mob sync so
   everyone sees the telegraphs.
 
+### Shopkeepers, houses and coins
+- **Coins:** enemies drop a few for whoever kills them (more for tougher ones), and bosses drop a pile for every
+  fighter (Colossus 80-120, Eye King 150-200, Abyssal Wall 300-400). Shopkeepers also buy your items.
+- **Valid house** (right-click a workbench, bookshelf, anvil or furnace to check): enclosed by blocks/doors with
+  30-360 tiles of space inside, a background wall behind every tile (built walls like planks/bricks, or any wall
+  you placed), a **door**, a **light** (torch, lantern, campfire...), **furniture** (workbench, bookshelf, anvil,
+  furnace or wooden chest) and floor to stand on. The starter house already counts.
+- **Three shopkeepers** move into vacant valid houses near players (the host checks every few seconds):
+  1. **Pip the Supply Merchant:** torches, rope, platforms, arrows, bombs, glowsticks, potions, a bucket, lanterns.
+  2. **Wren the Explorer:** grappling hook, Ancient Compass, chain, mobility and utility accessories (the Abyssal
+     Compass once the Eye King is beaten).
+  3. **Bruna the Armorer** (moves in after the Bone Colossus is beaten): ore bars, knives, flaming arrows,
+     shield and regen charms.
+- They wander inside their house by day, stay home at night, stop and face you when you come close, and can't be
+  hurt. Break a house (e.g. remove its door) and its shopkeeper leaves until there's a valid one again.
+- **Trading:** press **E** next to a shopkeeper (or right-click them). Click an item to buy it; **shift-click** your
+  own items (or drop one on the $ slot) to sell. They won't buy blocks, ammo, summons or ritual items. Purchases
+  are your own (unlimited stock), so nothing can be duplicated between players.
+- Online: shopkeepers are run by the host like any mob (everyone sees them, joiners included); "boss beaten"
+  flags travel as BOSS_FLAG and with the world (bd), and are kept in world saves.
+
 ### The Hell Sanctum and the Abyssal Wall (final boss)
 - **The Sanctum:** one per world, generated from the seed on the Underworld floor: a sealed hellbrick corridor
   150 tiles long and 20 tall, with three levels of one-way bridges, obsidian pillars, braziers and torches. You enter
@@ -480,7 +501,7 @@ below to `assets/` and push; it's picked up automatically.
 | **Biome mobs** | `Scorpion.png` (16×10), `Vulture.png` (18×12), `Antlion.png` (16×12), `SandBall.png` (8×8), `Mummy.png` (14×28), `ArcticFox.png` (16×10), `Penguin.png` (10×13), `IceSlime.png` (16×16), `Wolf.png` (20×13), `Frog.png` (10×8), `Parrot.png` (12×10), `JungleSlime.png` (16×16), `Hornet.png` (14×12), `StingerShot.png` (8×8, flying right) |
 | **Doors** | `DoorClosed.png` (16×32), `DoorOpen.png` (16×32: the open door seen edge-on at the right side; mirrored for the other side). Generated ones take their colour from your `Wood Door open.png`, which stays the Wooden Door item icon |
 | **Storage chest** | `StorageChest.png` (16×16) |
-| **Underground (v1.9)** | `Spikes.png`, `Cobweb.png`, `CrackedBrick.png`, `GlowingMushroom.png`, `MushroomGrass.png`, `MushroomCap.png`, `MushroomStem.png`, `Bookshelf.png`, `SwordPedestal.png`, `Pedestal.png`, `Icicle.png`, `GiantEye.png` / `GiantEyeMaw.png` (48×48, looking right), `InfernalEye.png` (36×36, looking right), `AbyssLeech.png`, `HellBolt.png`, `AbyssSeal.png`, `HellbrickBridge.png`, `WallBody.png` / `WallBodyEnraged.png` (96×320: the whole creature with its eye sockets and mouth built in; its front edge is at x=80), `FleshMass.png` (32×32 tile behind it), `WallMouthClosed.png` / `WallMouthHalf.png` / `WallMouthOpen.png` (32×44, drawn into the mouth), `RelicOfBones.png`, `CursedVoidIris.png`, `MoltenAbyssCore.png`, `AbyssalCompass.png`, `AbyssalRepeater.png`, `EyeBolt.png` (8×8), `EyeArtifact.png`, `EyeStaff.png`, `Bucket.png`, `WaterBucket.png`, `LavaBucket.png`, `ColossusSkull.png` (48×40), `ColossusJaw.png` (34×13), `ColossusRibs.png` (48×42), `ColossusRibsOpen.png` (60×42), `ColossusVertebra.png` (14×9), `ColossusBone.png` (40×10, lying flat), `ColossusHand.png` (32×30), `ColossusFist.png` (30×26), `BoneShard.png` (8×8), `Shockwave.png` (20×14), `FallingBone.png` (10×22), `BoneMark.png` (16×6) |
+| **Underground (v1.9)** | `Spikes.png`, `Cobweb.png`, `CrackedBrick.png`, `GlowingMushroom.png`, `MushroomGrass.png`, `MushroomCap.png`, `MushroomStem.png`, `Bookshelf.png`, `SwordPedestal.png`, `Pedestal.png`, `Icicle.png`, `GoldCoin.png`, `GiantEye.png` / `GiantEyeMaw.png` (48×48, looking right), `InfernalEye.png` (36×36, looking right), `AbyssLeech.png`, `HellBolt.png`, `AbyssSeal.png`, `HellbrickBridge.png`, `WallBody.png` / `WallBodyEnraged.png` (96×320: the whole creature with its eye sockets and mouth built in; its front edge is at x=80), `FleshMass.png` (32×32 tile behind it), `WallMouthClosed.png` / `WallMouthHalf.png` / `WallMouthOpen.png` (32×44, drawn into the mouth), `RelicOfBones.png`, `CursedVoidIris.png`, `MoltenAbyssCore.png`, `AbyssalCompass.png`, `AbyssalRepeater.png`, `EyeBolt.png` (8×8), `EyeArtifact.png`, `EyeStaff.png`, `Bucket.png`, `WaterBucket.png`, `LavaBucket.png`, `ColossusSkull.png` (48×40), `ColossusJaw.png` (34×13), `ColossusRibs.png` (48×42), `ColossusRibsOpen.png` (60×42), `ColossusVertebra.png` (14×9), `ColossusBone.png` (40×10, lying flat), `ColossusHand.png` (32×30), `ColossusFist.png` (30×26), `BoneShard.png` (8×8), `Shockwave.png` (20×14), `FallingBone.png` (10×22), `BoneMark.png` (16×6) |
 | **Special loot** | `Greatblade.png`, `TitanClaymore.png`, `Doombringer.png` (16×16 icons), `GreatbladeLong.png`, `TitanClaymoreLong.png`, `DoombringerLong.png`, `AncientBladeLong.png` (17×64 swing sprites, tip up, grip at y=56), `GrapplingHook.png` (item), `HookHead.png` (8×8 flying hook, pointing right), `SpelunkerCharm.png` |
 | **Backgrounds** (optional, any size; sky-blue pixels become transparent) | `Background-desert.png`, `Background-snow.png`, `Background-jungle.png` (each biome's main layer, like `Background-plains.png`), `Background-hell.png` (the Underworld's far layer) |
 | Pickaxes | `CopperPicaxe.png`, `GoldPicaxe.png`, `SilverPicaxe.png`, `MythrilPicaxe.png`, `MoltenPicaxe.png` (iron = your `Picaxe.png`) |
@@ -519,6 +540,7 @@ the game checks for each optional file and uses the drawn sprite when it isn't t
 - `biomes.js`: biome definitions (blocks, trees, mobs, colors), biome strips from the seed, blend weights.
 - `worldGen.js`: seeded terrain per biome, layers, caves, cave entrances, ores, lava lakes, structures, trees, ground props.
 - `liquids.js`: flowing lava (active-cell simulation, host-authoritative, delta sync).
+- `npcs.js`: shopkeepers: house validation, shop stock, item values (the NPCs themselves run as mobs).
 - `audio.js`: day/night background music, crossfade, autoplay unlock, volume and mute.
 - `lighting.js`: sunlight, light sources, lava glow, the bright crimson-lit Underworld, the darkness overlay.
 - `chunks.js`: chunked tile rendering (16×16-tile chunks cached as images, rebuilt only when something in them changes).

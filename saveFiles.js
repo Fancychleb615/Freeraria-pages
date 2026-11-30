@@ -95,9 +95,10 @@
     }
     const mk = (Array.isArray(world.mk) ? world.mk : []).slice(0, 64).filter((e) => Array.isArray(e) &&
       Number.isInteger(e[0]) && Number.isInteger(e[1]) && e[0] >= 0 && e[1] >= 0 && e[0] < W && e[1] < H).map((e) => [e[0], e[1], e[2] === "sanctum" ? "sanctum" : "arena"]);
+    const bd = (Array.isArray(world.bd) ? world.bd : []).filter((b) => b === "boneColossus" || b === "giantEye" || b === "abyssWall");
     const clock = world.clock === undefined ? 8 / 24 : +world.clock;
     if (!Number.isFinite(clock) || clock < 0 || clock > 1000000) throw new Error("World file contains invalid time data.");
-    return { seed: world.seed | 0, W, H, mods: modList, wmods: wallList, lmods: liquids, ct: chests, dr: drops, ex: world.ex || "", clock, mk };
+    return { seed: world.seed | 0, W, H, mods: modList, wmods: wallList, lmods: liquids, ct: chests, dr: drops, ex: world.ex || "", clock, mk, bd };
   }
 
   function validatePlayer(data) {

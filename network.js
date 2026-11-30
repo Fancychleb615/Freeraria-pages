@@ -30,6 +30,8 @@
 //                  as a TILES edit; the placer only gives up the artifact once this arrives)
 //  27 RITUAL       all three artifacts are in: play the opening effects { x, y } (the seal opening and the boss
 //                  arrive as TILES edits and mobs)
+//  28 BOSS_FLAG    a boss was beaten for the first time in this world { b: "boneColossus" | "giantEye" | "abyssWall" }
+//                  (unlocks shopkeepers / stock; WORLD also carries bd: the list, for joiners and world saves)
 //  24 MAP_MARK    an Ancient Compass pinned a Sword Shrine on the map { x, y, k: "arena" } (to everyone)
 //   (WORLD also carries mk: [[x, y], ...] map markers, for players who join)
 //  23 EYE_SUMMON  a player used a boss summon { x, y, b: "giantEye" (Cursed Eye Artifact, night only) |
@@ -45,7 +47,7 @@
   const EV = { STATE: 1, TILES: 2, WORLD: 3, SWING: 4, DAMAGE: 5, REQ_WORLD: 6, PROJ: 7, MSG: 8, MOBS: 9, MOB_HIT: 10, MOB_DIE: 11, TIME: 12, LIQUID: 13, LOOK: 14,
                CHEST: 15, CHEST_LOCK: 16, DROP: 17, DROP_REQ: 18, DROP_TAKE: 19,
                SHRINE_PULL: 20, SHRINE_GIVE: 21, LIQUID_EDIT: 22, EYE_SUMMON: 23, MAP_MARK: 24,
-               ALTAR_PLACE: 25, ALTAR_OK: 26, RITUAL: 27 };
+               ALTAR_PLACE: 25, ALTAR_OK: 26, RITUAL: 27, BOSS_FLAG: 28 };
 
   function isConfigured() {
     const id = window.PHOTON_CONFIG && window.PHOTON_CONFIG.APP_ID;
@@ -110,6 +112,7 @@
       sendAltarPlace(p) { net.send(EV.ALTAR_PLACE, p, lbc.myRoomMasterActorNr()); },
       sendAltarOk(g) { net.send(EV.ALTAR_OK, g); },
       sendRitual(r) { net.send(EV.RITUAL, r); },
+      sendBossFlag(f) { net.send(EV.BOSS_FLAG, f); },
       sendEyeSummon(p) { net.send(EV.EYE_SUMMON, p, lbc.myRoomMasterActorNr()); },
       sendLiquidEdit(e) { net.send(EV.LIQUID_EDIT, e, lbc.myRoomMasterActorNr()); },
       leave() { try { lbc.disconnect(); } catch (e) { /* ignore */ } }
@@ -201,6 +204,7 @@
         case EV.ALTAR_PLACE: handlers.onAltarPlace(content, actorNr); break;
         case EV.ALTAR_OK: handlers.onAltarOk(content, actorNr); break;
         case EV.RITUAL: handlers.onRitual(content, actorNr); break;
+        case EV.BOSS_FLAG: handlers.onBossFlag(content, actorNr); break;
         case EV.REQ_WORLD:
           if (net.isMaster()) net.send(EV.WORLD, handlers.getWorldForSync(), actorNr);
           break;

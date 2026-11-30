@@ -12,6 +12,7 @@
   let held = null;          // item stack picked up with the mouse { id, n }
   let heldFrom = null;      // where it came from, to put it back
   let invOpen = false, setOpen = false;
+  let shop = null;          // open shop: { title, goods: [{id, n, price}], coins(), value(id), onBuy(k), onSell(stack) -> bool, onClose() }
   let box = null;           // open storage chest: { slots: Array, opts: { title, onSlot(k), onClose() } }
   const iconCache = {};
 
@@ -80,6 +81,7 @@
       hover(el, () => G.equip[slot]);
     });
     renderBox();
+    renderShop();
     renderCrafting();
   }
 
@@ -114,6 +116,22 @@
     });
   }
 
+  function renderShop() {
+    $("shopBox").classList.toggle("hidden", !shop);
+    if (!shop) return;
+    $("shopTitle").textContent = shop.title;
+    $("shopCoins").textContent = shop.coins() + " coins";
+    let h = "";
+    for (const g of shop.goods) h += '<div class="good">' + slotHTML({ id: g.id, n: g.n }) + '<span class="price">' + g.price + "c</span></div>";
+    $("shopGrid").innerHTML = h;
+    [...$("shopGrid").children].forEach((el, k) => {
+      el.onpointerdown = (e) => { e.preventDefault(); shop.onBuy(k); G.changed(); };
+      hover(el, () => shop && { id: shop.goods[k].id, n: shop.goods[k].n });
+    });
+    const sell = $("shopSell");
+    sell.onpointerdown = (e) => { e.preventDefault(); if (held && shop.onSell(held)) { held = null; G.changed(); } };
+    sell.title = "Drop an item here to sell it";
+  }
   function renderBox() {
     $("chestBox").classList.toggle("hidden", !box);
     if (!box) return;
@@ -187,6 +205,8 @@
         const left = stackInto(box.slots, st, 0, box.slots.length);
         G.inv[i] = left > 0 ? { id: slot.id, n: left } : null;
         boxChanged(before);
+      } else if (shop) {                           // shift-click while trading: sell the whole stack
+        if (shop.onSell(slot)) G.inv[i] = null;
       } else {
         if (G.trash) G.toast("Deleted " + G.trash.n + " " + Items.ITEMS[G.trash.id].name + " for good", "trash2");
         G.trash = slot; G.inv[i] = null; G.toast("Trashed " + slot.n + " " + Items.ITEMS[slot.id].name + " (click the trash slot to undo)", "trash"); }
@@ -291,6 +311,7 @@
     if (!invOpen) {
       returnHeld(); $("tooltip").style.display = "none";
       if (box) { const b = box; box = null; b.opts.onClose(); }     // closing the inventory closes the chest
+      if (shop) { const s = shop; shop = null; s.onClose(); }      // ...and the shop
     }
     if (invOpen) setSettings(false);
     refresh();
@@ -392,6 +413,8 @@
     init, refresh, toggleInventory, setSettings, setRoom, setHP, setMana, setStatus, setClock,
     isInvOpen: () => invOpen, isSettingsOpen: () => setOpen,
     // storage chest window (shown above the inventory)
+    openShop(s) { if (shop && shop !== s) shop.onClose(); shop = s; if (!invOpen) toggleInventory(true); else refresh(); },
+    closeShop() { if (!shop) return; const s = shop; shop = null; s.onClose(); renderShop(); },
     openContainer(slots, opts) { box = { slots, opts }; if (!invOpen) toggleInventory(true); else refresh(); },
     closeContainer() { if (!box) return; box = null; renderBox(); },
     // the stack carried on the mouse (to throw it into the world)

@@ -75,6 +75,10 @@
     abyssMaw:   { name: "Abyssal Maw",     w: 30, h: 42, hp: 3600, dmg: 0, hostile: 1, fly: 1, noclip: 1, boss: 1, wallPart: 1, kb: 0, drops: [] },
     abyssLeech: { name: "Abyss Leech",     w: 14, h: 10, hp: 60, dmg: 20, hostile: 1, fly: 1, ai: "flyer", speed: 155, wallMinion: 1, draw: "rot", sprite: "abyssLeech", fireImmune: 1, drops: [] },
     hellBolt:   { name: "Hellfire Bolt",   w: 8,  h: 8,  hp: 1,  dmg: 26, hostile: 1, fly: 1, projectile: 1, draw: "rot", sprite: "hellBolt", light: 0.6, burn: 1, drops: [] },
+    // ---- friendly shopkeepers (npcs.js has their looks, shops and the housing rules) ----
+    npcMerchant:{ name: "Supply Merchant", w: 12, h: 28, hp: 500, npc: 1, fireImmune: 1, stepUp: 1, kb: 0, drops: [] },
+    npcExplorer:{ name: "Explorer",        w: 12, h: 28, hp: 500, npc: 1, fireImmune: 1, stepUp: 1, kb: 0, drops: [] },
+    npcArmorer: { name: "Armorer",         w: 12, h: 28, hp: 500, npc: 1, fireImmune: 1, stepUp: 1, kb: 0, drops: [] },
     boneMark:   { name: "Bone Mark",     w: 14, h: 6,  hp: 1,  dmg: 0,  hostile: 1, fly: 1, projectile: 1, sprite: "boneMark", life: 0.9, mark: 1, drops: [] }
   };
   const TYPE_LIST = Object.keys(TYPES);
@@ -159,7 +163,7 @@
 
     function spawn(type, x, y, extra) {
       const t = TYPES[type];
-      if (!t.projectile && !(extra && extra.force)) { let n = 0; for (const m of mobs.values()) if (!TYPES[m.type].projectile) n++; if (n >= MAX_MOBS) return null; }
+      if (!t.projectile && !(extra && extra.force)) { let n = 0; for (const m of mobs.values()) if (!TYPES[m.type].projectile && !TYPES[m.type].npc) n++; if (n >= MAX_MOBS) return null; }
       const m = Object.assign({
         id: api.myActor() * 100000 + (++counter), type, x, y, w: t.w, h: t.h, vx: 0, vy: 0,
         hp: t.hp, maxHp: t.hp, facing: rng() < 0.5 ? -1 : 1, dir: rng() < 0.5 ? -1 : 1,
@@ -177,6 +181,7 @@
       if (t.minion && !eyeAlive()) { mobs.delete(m.id); return; }
       if (t.wallMinion && !wallAlive()) { mobs.delete(m.id); return; }
       if (t.wallPart) { thinkWallPart(m, dt); return; }             // rides along with the wall (no own movement)
+      if (t.npc) { thinkNpc(m, dt); moveBody(m, dt); return; }
       const day = api.isDay();
       if (t.passive) {
         const n = nearest(m, 12);
@@ -744,6 +749,31 @@
       for (let i = 0; i < Math.min(enraged ? 3 : 2, 8 - have); i++) spawn("abyssLeech", cx + 10, cy - 5 + i * 6, { force: 1, vx: 200, vy: (i - 1) * 80 });
     }
 
+    // ---------------- shopkeepers (authority only) ----------------
+    // Wander around inside their house by day, stay put at night, stop and face anyone who comes to trade.
+    function thinkNpc(m, dt) {
+      m.vy = Math.min(m.vy + 1200 * dt, 600);
+      const hx = m.homeX !== undefined ? (m.homeX + 0.5) * TS : null;
+      if (hx !== null && Math.hypot(m.x - hx, m.y - (m.homeY + 1) * TS) > 40 * TS) {   // lost: back home
+        m.x = hx - m.w / 2; m.y = (m.homeY + 1) * TS - m.h - 0.01; m.vx = m.vy = 0; return;
+      }
+      const n = nearest(m, 3.5);
+      if (n) { m.vx = 0; m.facing = n.dx > 0 ? 1 : -1; return; }    // someone's here: stop and look at them
+      if (m.timer <= 0) {
+        m.timer = 1.5 + rng() * 3;
+        m.walkSpeed = rng() < 0.55 ? 0 : 32;
+        m.dir = rng() < 0.5 ? -1 : 1;
+      }
+      if (api.isDay() === false && hx !== null) m.walkSpeed = Math.abs(m.x + m.w / 2 - hx) > 6 ? 32 : 0;   // night: stay home
+      if (hx !== null) {                                              // keep to the house
+        const off = m.x + m.w / 2 - hx;
+        if (Math.abs(off) > 5 * TS || (api.isDay() === false && Math.abs(off) > 6)) m.dir = off > 0 ? -1 : 1;
+      }
+      if (m.blocked && m.onGround) m.dir = -m.dir;
+      m.vx = m.dir * (m.walkSpeed || 0);
+      if (Math.abs(m.vx) > 1) m.facing = m.vx > 0 ? 1 : -1;
+    }
+
     // ---------------- spawning (authority only) ----------------
     function groundSpot(x, needTop) {
       const w = api.world();
@@ -859,7 +889,7 @@
         let dmin = Infinity;
         for (const p of api.players()) dmin = Math.min(dmin, Math.hypot(p.x - m.x, p.y - m.y) / TS);
         const t = TYPES[m.type];
-        if (t.wallBoss || t.wallPart) continue;                     // the Abyssal Wall manages its own lifetime
+        if (t.wallBoss || t.wallPart || t.npc) continue;            // the Abyssal Wall and shopkeepers manage themselves
         if (dmin > 100 || m.y > w.H * TS + 64 || m.y < -200 || m.x < -64 || m.x > w.W * TS + 64) { mobs.delete(id); continue; }
         if (t.passive && !day && dmin > 30) mobs.delete(id);
         if (t.night && day && dmin > 30) mobs.delete(id);
@@ -937,6 +967,7 @@
       if (t.slowDeath && m.hp <= 0) return null;                     // already dying
       if (m.type === "giantEye" && (m.st === 5 || m.st === 6)) return null;   // transforming / fleeing
       if (m.type === "abyssWall") return null;                       // the wall itself can't be hurt: hit its eyes and maw
+      if (t.npc) return null;                                        // shopkeepers can't be hurt
       if (m.type === "abyssMaw" && m.st === 1) dmg = Math.round(dmg * 1.5);   // bonus damage while the maw is open
       if (m.type === "boneColossus" && handsOf(m.id).length) return null;   // smash the hands first
       m.hp -= dmg; m.hurt = 0.2;
@@ -1252,6 +1283,7 @@
           else ctx.globalAlpha = 0.5;
         }
         if (m.tp > 0) ctx.globalAlpha = 1 - m.tp / 0.4 * 0.8;
+        if (t.npc) { if (api.drawNpc) api.drawNpc(ctx, m); ctx.restore(); continue; }
         if (t.boss) { if (m.type === "abyssWall") drawWall(ctx, images, m); else if (t.wallPart) drawWallPart(ctx, images, m); else if (m.type === "giantEye") drawEye(ctx, images, m); else if (m.type === "boneColossus") drawColossus(ctx, images, m); else drawHand(ctx, images, m); ctx.restore(); continue; }
         if (m.type === "skeleton" && !images.skeleton) drawSkeleton(ctx, m);
         else if (t.segments) {

@@ -242,6 +242,8 @@
     // dropped by the Bone Colossus; use it at night to summon the Eye King
     // points the way to the nearest unmarked Sword Shrine and pins it on everyone's map
     ancientCompass:{ name: "Ancient Compass",  icon: "ancientCompass", kind: "locator" },
+    // money: dropped by enemies and bosses, paid by shopkeepers for your items, spent in their shops
+    coin:          { name: "Gold Coin",         icon: "coin",           kind: "material" },
     // the 3 ritual artifacts for the Hell Sanctum altar (each a boss drop / chest find AND craftable)
     relicOfBones:  { name: "Relic of Bones",    icon: "relicOfBones",   kind: "material", ritual: "bones" },
     cursedVoidIris:{ name: "Cursed Void Iris",  icon: "cursedVoidIris", kind: "material", ritual: "iris" },
@@ -364,6 +366,7 @@
     if (it.fire || it.mat === "molten") lines.push("Glows with warm firelight in the dark");
     if (k === "locator" && it.target === "sanctum") lines.push("Use it to pin the Hell Sanctum on the map (M)", "Marks it for your whole room · used up");
     else if (k === "locator") lines.push("Use it to pin the nearest Sword Shrine on the map (M)", "Marks it for your whole room · used up");
+    if (it.icon === "coin") lines.push("Money: spend it at the shopkeepers (they move into houses you build)");
     if (it.ritual) lines.push("Ritual artifact: place it on its pedestal at the Hell Sanctum altar", "All three together open the Sealed Abyss");
     if (k === "summon" && it.boss === "giantEye") lines.push("Use it at night to summon the Eye King", "Only opens in the dark: does nothing by day", "Dropped by the Bone Colossus, or craft it at an anvil");
     if (k === "summon" && it.boss === "boneColossus") lines.push("Use it inside a Sword Shrine (sword already pulled)", "to wake the Bone Colossus again");
