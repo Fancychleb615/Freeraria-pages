@@ -71,8 +71,8 @@
     // ---- final boss: the Abyssal Wall (Hell Sanctum ritual). The body is the wall itself (contact only);
     //      its three weak points are separate mobs that ride along with it ----
     abyssWall:  { name: "The Abyssal Wall", w: 64, h: 320, hp: 1, dmg: 50, hostile: 1, fly: 1, noclip: 1, boss: 1, slowDeath: 1, wallBoss: 1, light: 0.6, kb: 0, drops: [] },
-    infernalEye:{ name: "Infernal Eye",    w: 36, h: 36, hp: 2400, dmg: 0, hostile: 1, fly: 1, noclip: 1, boss: 1, wallPart: 1, sprite: "infernalEye", kb: 0, drops: [] },
-    abyssMaw:   { name: "Abyssal Maw",     w: 44, h: 48, hp: 3600, dmg: 0, hostile: 1, fly: 1, noclip: 1, boss: 1, wallPart: 1, kb: 0, drops: [] },
+    infernalEye:{ name: "Infernal Eye",    w: 26, h: 26, hp: 2400, dmg: 0, hostile: 1, fly: 1, noclip: 1, boss: 1, wallPart: 1, sprite: "infernalEye", kb: 0, drops: [] },
+    abyssMaw:   { name: "Abyssal Maw",     w: 30, h: 42, hp: 3600, dmg: 0, hostile: 1, fly: 1, noclip: 1, boss: 1, wallPart: 1, kb: 0, drops: [] },
     abyssLeech: { name: "Abyss Leech",     w: 14, h: 10, hp: 60, dmg: 20, hostile: 1, fly: 1, ai: "flyer", speed: 155, wallMinion: 1, draw: "rot", sprite: "abyssLeech", fireImmune: 1, drops: [] },
     hellBolt:   { name: "Hellfire Bolt",   w: 8,  h: 8,  hp: 1,  dmg: 26, hostile: 1, fly: 1, projectile: 1, draw: "rot", sprite: "hellBolt", light: 0.6, burn: 1, drops: [] },
     boneMark:   { name: "Bone Mark",     w: 14, h: 6,  hp: 1,  dmg: 0,  hostile: 1, fly: 1, projectile: 1, sprite: "boneMark", life: 0.9, mark: 1, drops: [] }
@@ -706,8 +706,10 @@
     function thinkWallPart(m, dt) {
       const body = mobs.get(m.wallId), s = api.world().sanctum;
       if (!body || !s) { mobs.delete(m.id); return; }
-      const top = s.top * TS, H = s.floor * TS - top;
-      m.x = body.x + body.w - m.w * 0.55; m.y = top + H * m.frac - m.h / 2; m.vx = body.vx; m.vy = 0; m.facing = 1;
+      // sit exactly in its socket / mouth on the body sprite (WallArt, sprites.js); the sprite's x=EDGE is the body's front
+      const A = window.WallArt, top = s.top * TS, ox = body.x + body.w - A.EDGE;
+      const spot = m.type === "abyssMaw" ? A.maw : A.eyes[m.frac < 0.5 ? 0 : 1];
+      m.x = ox + spot.cx - m.w / 2; m.y = top + spot.cy - m.h / 2; m.vx = body.vx; m.vy = 0; m.facing = 1;
       if (body.hp <= 0) { m.st = 0; return; }
       const enraged = wallTotal(body.id) < 0.3 * body.maxHp, n = nearest(m, 120);
       const cx = m.x + m.w / 2, cy = m.y + m.h / 2;
@@ -1133,79 +1135,83 @@
     }
     // the Abyssal Wall: a towering mass of flesh across the whole corridor (everything behind it is flesh too),
     // teeth along its front, writhing tendrils (longer when enraged); it rises out of the pit and sinks on death
+    // the Abyssal Wall: one creature. A dark mass of flesh fills the corridor behind it; its body is a single
+    // pixel sprite with the eye sockets and the mouth built in (they're drawn by drawWallPart into those spots).
     function drawWall(ctx, images, m) {
-      const s = api.world().sanctum;
-      if (!s) return;
-      const top = s.top * TS, fl = s.floor * TS, ax0 = s.x0 * TS, wx = Math.round(m.x), front = wx + m.w;
-      const parts = [...mobs.values()].filter((p) => p.wallId === m.id || TYPES[p.type].wallPart);
+      const s = api.world().sanctum, A = window.WallArt;
+      if (!s || !A) return;
+      const top = s.top * TS, fl = s.floor * TS, ax0 = s.x0 * TS, front = Math.round(m.x + m.w);
+      const parts = [...mobs.values()].filter((p) => TYPES[p.type].wallPart);
       const total = parts.reduce((a, p) => a + Math.max(0, p.hp), 0), enraged = m.maxHp > 1 && total < 0.3 * m.maxHp;
       const dying = m.hp <= 0, dT = m.deathT || 0, t = time;
-      const y0 = Math.max(top, Math.round(m.y));
-      const v = lastView || { x0: ax0, x1: front + 200, y0: top, y1: fl };
-      const flesh = images.wallFlesh, mass = images.fleshMass, tooth = images.wallTooth;
+      const by = Math.round(m.y), v = lastView || { x0: ax0, x1: front + 200, y0: top, y1: fl };
+      const body = images[enraged ? "wallBodyEnraged" : "wallBody"], mass = images.fleshMass;
       ctx.save();
       ctx.imageSmoothingEnabled = false;
       ctx.beginPath(); ctx.rect(ax0, top, (s.x1 + 1) * TS - ax0, fl - top); ctx.clip();
       if (dying) { ctx.globalAlpha = Math.max(0, 1 - dT / WALL_DEATH); ctx.translate(Math.round((Math.random() - 0.5) * 4), 0); }
-      // the mass behind (tiled, slowly churning), only where it's on screen
-      const scroll = Math.floor(t * 6) % 32;
-      const mx0 = Math.max(ax0, Math.floor((v.x0 - 32) / 32) * 32), mx1 = Math.min(wx + 8, v.x1 + 32);
-      for (let x = mx0; x < mx1; x += 32) for (let y = y0 - 32 + ((scroll + (x >> 5) * 11) % 32); y < fl; y += 32) {
+      // the mass behind it, slowly heaving (only the tiles on screen)
+      const heave = Math.floor(t * 5) % 32, bx = front - A.EDGE;
+      const mx0 = Math.max(ax0, Math.floor((v.x0 - 32) / 32) * 32), mx1 = Math.min(bx + 24, v.x1 + 32);
+      for (let x = mx0; x < mx1; x += 32) for (let y = by - 32 + ((heave + (x >> 5) * 13) % 32); y < fl; y += 32) {
         if (y + 32 < v.y0 || y > v.y1) continue;
         ctx.drawImage(mass, x, y);
       }
-      // the wall column: the flesh tile repeated down its height, flowing slowly
-      const flow = Math.floor(t * 10) % 32;
-      for (let y = y0 - 32 + flow; y < fl; y += 32) ctx.drawImage(flesh, wx, y);
-      // tendrils: chunky pixel blobs along a wave, longer when enraged
-      const reach = enraged ? 72 : 36;
-      for (let k = 0; k < 7; k++) {
-        const ty = y0 + 20 + k * Math.floor((fl - y0 - 40) / 6);
-        for (let j = 0; j <= 9; j++) {
-          const f = j / 9, px = Math.round(front - 4 + f * reach * (0.8 + 0.2 * Math.sin(t * 2 + k)));
-          const py = Math.round(ty + Math.sin(t * 3 + k * 1.3 + f * 3) * 8 * f);
-          const sz = f < 0.7 ? 4 : (f < 0.9 ? 3 : 2);
-          ctx.fillStyle = "#1e0408"; ctx.fillRect(px - 1, py - 1, sz + 2, sz + 2);
-          ctx.fillStyle = j % 3 === 0 ? FLESH_HI : "#7a1420"; ctx.fillRect(px, py, sz, sz);
-        }
-      }
-      // teeth along the front edge (they jut out further when enraged)
-      const tlen = enraged ? 4 : 0;
-      for (let y = y0 + 4; y < fl - 10; y += 14) {
-        const jut = Math.round(Math.sin(y * 0.7 + t * 4) * 1.5) + tlen;
-        ctx.drawImage(tooth, front - 6 + jut, y);
-      }
+      // the body, breathing: it sways a pixel or two
+      const sway = Math.round(Math.sin(t * 1.7));
+      ctx.drawImage(body, bx + sway, by);
       ctx.restore();
     }
-    const FLESH_HI = "#a83038";
+    // pixel-round clip (no smooth edges): a circle of 1px rows
+    function pixelCircle(ctx, cx, cy, r) {
+      ctx.beginPath();
+      for (let dy = -r; dy <= r; dy++) { const w = Math.floor(Math.sqrt(r * r - dy * dy)); ctx.rect(cx - w, cy + dy, w * 2 + 1, 1); }
+    }
     function drawWallPart(ctx, images, m) {
-      const cx = m.x + m.w / 2, cy = m.y + m.h / 2;
+      const cx = Math.round(m.x + m.w / 2), cy = Math.round(m.y + m.h / 2);
+      ctx.imageSmoothingEnabled = false;
       if (m.type === "infernalEye") {
+        // the eyeball turns inside its socket; lids blink, and open wide (glowing) before an attack
         let target = null, best = Infinity;
         for (const p of api.players()) { const d = Math.hypot(p.x + p.w / 2 - cx, p.y + p.h / 2 - cy); if (d < best) { best = d; target = p; } }
-        const want = m.st === 4 && m.sweepA !== undefined ? m.sweepA : (target ? Math.atan2(target.y + target.h / 2 - cy, target.x + target.w / 2 - cx) : 0);
+        const want = target ? Math.atan2(target.y + target.h / 2 - cy, target.x + target.w / 2 - cx) : 0;
         m.drawA = m.drawA === undefined ? want : lerpAngle(m.drawA, want, 0.15);
-        if (m.st === 1 || m.st === 3) {                              // telegraph: glowing, charging
-          ctx.save(); ctx.globalCompositeOperation = "lighter";
-          const r = m.st === 3 ? 30 : 24, pulse = 0.4 + 0.3 * Math.sin(time * 28);
-          const gg = ctx.createRadialGradient(cx, cy, 6, cx, cy, r);
-          gg.addColorStop(0, "rgba(255,160,60," + pulse.toFixed(2) + ")"); gg.addColorStop(1, "rgba(255,60,0,0)");
-          ctx.fillStyle = gg; ctx.fillRect(cx - r, cy - r, r * 2, r * 2); ctx.restore();
+        const r = 13, alert = m.st === 1 || m.st === 3 || m.st === 4;
+        const blink = !alert && ((time + m.id * 0.37) % 4.2) < 0.14;
+        const open = blink ? 0 : alert ? 1 : 0.72;
+        ctx.save();
+        pixelCircle(ctx, cx, cy, r); ctx.clip();
+        ctx.translate(cx, cy); ctx.rotate(m.drawA);
+        ctx.drawImage(images.infernalEye, -15, -15, 30, 30);
+        ctx.restore();
+        ctx.save();
+        pixelCircle(ctx, cx, cy, r); ctx.clip();
+        // eyelids: flesh closing in from the top and bottom
+        const lid = Math.round(r * (1 - open));
+        for (let row = 0; row <= lid; row++) {
+          ctx.fillStyle = row === lid ? "#2a060c" : (row % 3 === 0 ? "#88202a" : "#a83038");
+          ctx.fillRect(cx - r, cy - r + row, r * 2 + 1, 1);
+          ctx.fillRect(cx - r, cy + r - row, r * 2 + 1, 1);
         }
-        drawRotated(ctx, images.infernalEye, cx, cy, m.drawA);
+        ctx.restore();
+        if (alert) {                                                 // a hot glow before it fires
+          ctx.save(); ctx.globalCompositeOperation = "lighter";
+          const a = 0.3 + 0.25 * Math.sin(time * 26);
+          ctx.fillStyle = "rgba(255,120,40," + a.toFixed(2) + ")";
+          pixelCircle(ctx, cx, cy, r + 3); ctx.fill();
+          ctx.restore();
+        }
         return;
       }
-      // the maw: pixel frames (closed / half / wide open); it flutters while inhaling
-      const frame = m.st === 6 ? 2 : m.st === 1 ? 2 : m.st === 5 ? (Math.floor(time * 12) % 2 ? 1 : 2) : 0;
-      const img = images["wallMaw" + frame];
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(img, Math.round(cx - img.width / 2), Math.round(cy - img.height / 2));
-      if (m.st === 6 || m.st === 5) {                                // suction: pixel dust streaming into it
-        for (let k = 0; k < 14; k++) {
-          const ph = ((time * 1.6 + k * 0.137) % 1), r = 90 * (1 - ph);
-          const a = -0.9 + (k * 0.618 % 1) * 1.8;
+      // the mouth: lips part to show the throat and fangs (wide when spitting leeches or inhaling)
+      const frame = m.st === 6 || m.st === 1 ? 2 : m.st === 5 ? (Math.floor(time * 12) % 2 ? 1 : 2) : 0;
+      const img = images["wallMouth" + frame];
+      ctx.drawImage(img, cx - img.width / 2, cy - img.height / 2);
+      if (m.st === 6 || m.st === 5) {                                // suction: pixel dust streaming in
+        for (let k = 0; k < 16; k++) {
+          const ph = ((time * 1.6 + k * 0.137) % 1), rr = 96 * (1 - ph), a = -0.9 + (k * 0.618 % 1) * 1.8;
           ctx.fillStyle = k % 2 ? "#ff8a5a" : "#ffd0a0";
-          ctx.fillRect(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r), 2, 2);
+          ctx.fillRect(Math.round(cx + Math.cos(a) * rr), Math.round(cy + Math.sin(a) * rr), 2, 2);
         }
       }
     }

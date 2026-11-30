@@ -1849,51 +1849,65 @@
   const fl = (i) => FLESH[Math.max(0, Math.min(FLESH.length - 1, i))];
   const P32 = Math.PI * 2 / 32;
   const texWH = (fn, w, h) => shape((x, y, ix, iy) => fn(ix, iy), false, w, h);
-  function wallFlesh() {                         // 64x32: the wall's front column, darker at the back
-    return texWH((x, y) => {
-      if (x > 63) return null;
-      let v = 1.2 + x / 64 * 4.2;                                                    // back -> front
-      v += Math.sin(y * P32 * 2 + x * 0.3) * 0.6 + Math.sin(y * P32 + x * 0.11) * 0.5; // bulges
-      const vein = Math.abs(Math.sin(y * P32 * 3 + x * 0.22) + Math.sin(x * 0.4 + y * P32 * 2) * 0.6);
-      if (vein < 0.12 && x > 8) return x % 2 ? fl(6) : fl(7);                       // bright veins
-      if (vein < 0.24 && x > 8) return fl(Math.round(v) - 2);                       // vein shadow
-      if (hp(x, y, 91) > 0.93) return fl(Math.round(v) + 1);                          // speckles
-      if (x >= 60) return fl(2);                                                     // gum line at the front
-      return fl(Math.round(v));
-    }, 64, 32);
+  // ---- the Abyssal Wall as ONE creature: a full-height body (96x320) with a lumpy organic front edge, the eye
+  // sockets and the mouth built into the flesh. The eyeballs and the mouth's opening are drawn into them live.
+  // WallArt is shared with mobs.js so the weak points sit exactly in their sockets.
+  const WALL_W = 96, WALL_H = 320, EDGE = 80;
+  const WALL_FEATURES = { eyes: [70, 238], maw: 154 };
+  function wallEdge(y) {
+    let e = EDGE - 4 + Math.sin(y * 0.045) * 4 + Math.sin(y * 0.11 + 1) * 2.5 + Math.sin(y * 0.31 + 2) * 1;
+    for (const fy of WALL_FEATURES.eyes) e += 9 * Math.exp(-(((y - fy) / 24) ** 2));    // the eyes sit on swellings
+    e += 11 * Math.exp(-(((y - WALL_FEATURES.maw) / 30) ** 2));                        // so does the mouth
+    return e;
   }
-  function fleshMass() {                         // 32x32: the mass of flesh behind the wall
+  const eyeSocket = (fy) => ({ cx: Math.round(wallEdge(fy) - 17), cy: fy, r: 13 });
+  const mawSpot = () => ({ cx: Math.round(wallEdge(WALL_FEATURES.maw) - 19), cy: WALL_FEATURES.maw, rx: 15, ry: 21 });
+  window.WallArt = { W: WALL_W, H: WALL_H, EDGE, eyes: WALL_FEATURES.eyes.map(eyeSocket), maw: mawSpot() };
+  function wallBody(enraged) {
+    const eyes = WallArt.eyes, mw = WallArt.maw;
+    return shape((x, y, ix, iy) => {
+      const edge = wallEdge(y), d = edge - x;
+      if (d < 0) return null;
+      for (const s of eyes) {                                    // eye sockets: a fleshy fold around a dark hollow
+        const r = Math.hypot(x - s.cx, y - s.cy);
+        if (r < s.r) return "#120306";
+        if (r < s.r + 4) return r < s.r + 1.5 ? "#2a060c" : (y < s.cy ? fl(5) : fl(3));
+      }
+      const me = ((x - mw.cx) / mw.rx) ** 2 + ((y - mw.cy) / mw.ry) ** 2;
+      if (me < 1) return "#120306";                                // the mouth cavity (lips + teeth drawn live)
+      if (me < 1.5) return me < 1.12 ? "#2a060c" : (y < mw.cy ? fl(6) : fl(4));  // thick lips
+      // flesh: lit at the rim, darker the deeper in; creases and veins
+      if (d < 1.5) return fl(7);
+      if (d < 4) return fl(6);
+      const crease = Math.abs(Math.sin(y * 0.09 + x * 0.05) + Math.sin(y * 0.031 - x * 0.08) * 0.8);
+      const vein = Math.abs(Math.sin(y * 0.13 + Math.sin(x * 0.2) * 1.6) * Math.cos(x * 0.07 + y * 0.01));
+      let v = 1 + Math.min(4.2, (x / edge) * 4.2) + Math.sin(y * 0.2 + x * 0.15) * 0.35;
+      if (vein < 0.07 && x > 14) return enraged ? (ix % 2 ? "#ff8a5a" : "#ffb070") : fl(Math.round(v) + 2);
+      if (crease < 0.1 && x > 10) return fl(Math.round(v) - 2);
+      if (hp(ix, iy, 94) > 0.95) return fl(Math.round(v) + 1);
+      return fl(Math.round(v));
+    }, "#14040a", WALL_W, WALL_H);
+  }
+  function fleshMass() {                         // 32x32 tile: the dark mass of flesh behind the wall
     return texWH((x, y) => {
       const lump = Math.sin(x * P32 * 2) * Math.sin(y * P32 * 2) + Math.sin((x + y) * P32) * 0.5;
-      if (lump > 0.85) return fl(3);
-      if (lump > 0.4) return fl(2);
-      if (lump < -0.9) return fl(0);
-      return hp(x, y, 92) > 0.95 ? fl(3) : fl(1);
+      if (lump > 0.85) return fl(2);
+      if (lump > 0.4) return fl(1);
+      return hp(x, y, 92) > 0.96 ? fl(2) : fl(0);
     }, 32, 32);
   }
-  function wallTooth() {                         // 14x10, pointing right
-    return shape((x, y) => {
-      const half = 4.6 * (1 - x / 14);
-      if (Math.abs(y - 5) > half) return null;
-      return y < 4.5 ? (x < 9 ? "#fff6e4" : "#ffffff") : (x < 6 ? "#d8cbb0" : "#eadcc0");
-    }, "#2a0a0a", 14, 10);
-  }
-  // the maw: open = 0 (closed), 1 (half) or 2 (wide); 48x52
-  function wallMaw(open) {
-    const cx = 24, cy = 26, ih = [2.5, 10, 19][open];
+  // the mouth's opening, drawn into the cavity: lips meet when closed; open shows the throat and fangs
+  function wallMouth(open) {
+    const W2 = 32, H2 = 44, cx = 16, cy = 22, half = [1.5, 9, 18][open];
     return shape((x, y, ix, iy) => {
-      const e = ((x - cx) / 23) ** 2 + ((y - cy) / 25) ** 2;
+      const e = ((x - cx) / 15.5) ** 2 + ((y - cy) / 21.5) ** 2;
       if (e > 1) return null;
-      const inner = ((x - cx - 2) / 17) ** 2 + ((y - cy) / ih) ** 2;
-      if (inner <= 1) {
-        const edge = ih * Math.sqrt(Math.max(0, 1 - ((x - cx - 2) / 17) ** 2));
-        if (Math.abs(y - cy) > edge - 4 && (ix % 4) < 2 && open > 0) return y < cy ? "#fff6e4" : "#e8dcc0";   // fangs
-        return inner < 0.5 ? "#0c0204" : "#2a0408";                                   // throat
-      }
-      if (inner <= 1.35) return "#5a0a14";                                             // lips
-      if (e > 0.86) return fl(2);
-      return fl(Math.round(3 + (cx - x) / 23 * -1.5 + (cy - y) / 25 * -1 + (hp(ix, iy, 93) > 0.9 ? 1 : 0)));
-    }, "#14040a", 48, 52);
+      const lim = half * Math.sqrt(Math.max(0, 1 - ((x - cx) / 15.5) ** 2));
+      const dy = Math.abs(y - cy);
+      if (dy > lim) return y < cy ? fl(5) : fl(4);                 // lip flesh covering the rest
+      if (open && dy > lim - 4 && (ix % 4) < 2 && Math.abs(x - cx) < 12) return y < cy ? "#fff2dc" : "#e6d6b8";   // fangs
+      return dy < lim * 0.5 ? "#0a0204" : "#2a0408";                 // throat
+    }, false, W2, H2);
   }
 
   // altar pedestal (empty: a faint glyph of the artifact it wants; full: the artifact, glowing)
@@ -2097,8 +2111,8 @@
     lavaRock: ["LavaRock.png"], ancientBone: ["AncientBone.png"], cursedFragment: ["CursedEyeFragment.png"], ancientSkull: ["AncientSkull.png"], ancientCompass: ["AncientCompass.png"],
     abyssSeal: ["AbyssSeal.png"], hellPlatform: ["HellbrickBridge.png"], relicOfBones: ["RelicOfBones.png"], cursedVoidIris: ["CursedVoidIris.png"],
     moltenAbyssCore: ["MoltenAbyssCore.png"], abyssalCompass: ["AbyssalCompass.png"], abyssalRepeater: ["AbyssalRepeater.png"],
-    infernalEye: ["InfernalEye.png"], wallFlesh: ["WallFlesh.png"], fleshMass: ["FleshMass.png"], wallTooth: ["WallTooth.png"],
-    wallMaw0: ["WallMawClosed.png"], wallMaw1: ["WallMawHalf.png"], wallMaw2: ["WallMawOpen.png"], abyssLeech: ["AbyssLeech.png"], hellBolt: ["HellBolt.png"],
+    infernalEye: ["InfernalEye.png"], wallBody: ["WallBody.png"], wallBodyEnraged: ["WallBodyEnraged.png"], fleshMass: ["FleshMass.png"],
+    wallMouth0: ["WallMouthClosed.png"], wallMouth1: ["WallMouthHalf.png"], wallMouth2: ["WallMouthOpen.png"], abyssLeech: ["AbyssLeech.png"], hellBolt: ["HellBolt.png"],
     eyeforgedPick: ["EyeforgedPickaxe.png"], eyeforgedSword: ["EyeforgedBlade.png"], boneBow: ["BonewardenBow.png"],
     giantEye: ["GiantEye.png"], giantEyeMaw: ["GiantEyeMaw.png"], eyeBolt: ["EyeBolt.png"], eyeArtifact: ["EyeArtifact.png"], eyeStaff: ["EyeStaff.png"],
     bucket: ["Bucket.png"], waterBucket: ["WaterBucket.png"], lavaBucket: ["LavaBucket.png"],
@@ -2182,7 +2196,8 @@
       spikes, cobweb, crumbleBrick, glowMushroom, mushroomGrass, mushroomCap, mushroomStem, bookshelf, swordPedestal, pedestal, icicle,
       lavaRock, ancientBone, cursedFragment, ancientSkull, ancientCompass,
       abyssSeal, hellPlatform, relicOfBones, cursedVoidIris, moltenAbyssCore, abyssalCompass, abyssalRepeater, infernalEye, abyssLeech, hellBolt,
-      wallFlesh, fleshMass, wallTooth, wallMaw0: () => wallMaw(0), wallMaw1: () => wallMaw(1), wallMaw2: () => wallMaw(2),
+      wallBody: () => wallBody(false), wallBodyEnraged: () => wallBody(true), fleshMass,
+      wallMouth0: () => wallMouth(0), wallMouth1: () => wallMouth(1), wallMouth2: () => wallMouth(2),
       altarEmptyB: () => altarTile(relicOfBones(), false), altarEmptyI: () => altarTile(cursedVoidIris(), false), altarEmptyC: () => altarTile(moltenAbyssCore(), false),
       altarB: () => altarTile(relicOfBones(), true), altarI: () => altarTile(cursedVoidIris(), true), altarC: () => altarTile(moltenAbyssCore(), true),
       eyeforgedPick: () => pickaxe(PAL.eyeforged), eyeforgedSword: () => sword(PAL.eyeforged), boneBow: () => bow("#f4eedc", PAL.bonewarden),
