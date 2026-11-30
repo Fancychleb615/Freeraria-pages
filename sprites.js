@@ -1844,6 +1844,58 @@
     }, "#2a0408", 14, 10);
   }
   function hellBolt() { return shape((x, y) => { const d = Math.hypot(x - 4, y - 4); return d < 1.4 ? "#fffbe0" : (d < 3.4 ? "#ff6a1e" : null); }, "#4a0a04", 8, 8); }
+  // the Abyssal Wall in pixel art. Both flesh tiles repeat seamlessly down the wall (period 32).
+  const FLESH = ["#1e0408", "#34080e", "#4e0c16", "#6a1420", "#88202a", "#a83038", "#c8484c", "#e8706a"];
+  const fl = (i) => FLESH[Math.max(0, Math.min(FLESH.length - 1, i))];
+  const P32 = Math.PI * 2 / 32;
+  const texWH = (fn, w, h) => shape((x, y, ix, iy) => fn(ix, iy), false, w, h);
+  function wallFlesh() {                         // 64x32: the wall's front column, darker at the back
+    return texWH((x, y) => {
+      if (x > 63) return null;
+      let v = 1.2 + x / 64 * 4.2;                                                    // back -> front
+      v += Math.sin(y * P32 * 2 + x * 0.3) * 0.6 + Math.sin(y * P32 + x * 0.11) * 0.5; // bulges
+      const vein = Math.abs(Math.sin(y * P32 * 3 + x * 0.22) + Math.sin(x * 0.4 + y * P32 * 2) * 0.6);
+      if (vein < 0.12 && x > 8) return x % 2 ? fl(6) : fl(7);                       // bright veins
+      if (vein < 0.24 && x > 8) return fl(Math.round(v) - 2);                       // vein shadow
+      if (hp(x, y, 91) > 0.93) return fl(Math.round(v) + 1);                          // speckles
+      if (x >= 60) return fl(2);                                                     // gum line at the front
+      return fl(Math.round(v));
+    }, 64, 32);
+  }
+  function fleshMass() {                         // 32x32: the mass of flesh behind the wall
+    return texWH((x, y) => {
+      const lump = Math.sin(x * P32 * 2) * Math.sin(y * P32 * 2) + Math.sin((x + y) * P32) * 0.5;
+      if (lump > 0.85) return fl(3);
+      if (lump > 0.4) return fl(2);
+      if (lump < -0.9) return fl(0);
+      return hp(x, y, 92) > 0.95 ? fl(3) : fl(1);
+    }, 32, 32);
+  }
+  function wallTooth() {                         // 14x10, pointing right
+    return shape((x, y) => {
+      const half = 4.6 * (1 - x / 14);
+      if (Math.abs(y - 5) > half) return null;
+      return y < 4.5 ? (x < 9 ? "#fff6e4" : "#ffffff") : (x < 6 ? "#d8cbb0" : "#eadcc0");
+    }, "#2a0a0a", 14, 10);
+  }
+  // the maw: open = 0 (closed), 1 (half) or 2 (wide); 48x52
+  function wallMaw(open) {
+    const cx = 24, cy = 26, ih = [2.5, 10, 19][open];
+    return shape((x, y, ix, iy) => {
+      const e = ((x - cx) / 23) ** 2 + ((y - cy) / 25) ** 2;
+      if (e > 1) return null;
+      const inner = ((x - cx - 2) / 17) ** 2 + ((y - cy) / ih) ** 2;
+      if (inner <= 1) {
+        const edge = ih * Math.sqrt(Math.max(0, 1 - ((x - cx - 2) / 17) ** 2));
+        if (Math.abs(y - cy) > edge - 4 && (ix % 4) < 2 && open > 0) return y < cy ? "#fff6e4" : "#e8dcc0";   // fangs
+        return inner < 0.5 ? "#0c0204" : "#2a0408";                                   // throat
+      }
+      if (inner <= 1.35) return "#5a0a14";                                             // lips
+      if (e > 0.86) return fl(2);
+      return fl(Math.round(3 + (cx - x) / 23 * -1.5 + (cy - y) / 25 * -1 + (hp(ix, iy, 93) > 0.9 ? 1 : 0)));
+    }, "#14040a", 48, 52);
+  }
+
   // altar pedestal (empty: a faint glyph of the artifact it wants; full: the artifact, glowing)
   function altarTile(art, full) {
     const { c, g } = canvas();
@@ -2045,7 +2097,8 @@
     lavaRock: ["LavaRock.png"], ancientBone: ["AncientBone.png"], cursedFragment: ["CursedEyeFragment.png"], ancientSkull: ["AncientSkull.png"], ancientCompass: ["AncientCompass.png"],
     abyssSeal: ["AbyssSeal.png"], hellPlatform: ["HellbrickBridge.png"], relicOfBones: ["RelicOfBones.png"], cursedVoidIris: ["CursedVoidIris.png"],
     moltenAbyssCore: ["MoltenAbyssCore.png"], abyssalCompass: ["AbyssalCompass.png"], abyssalRepeater: ["AbyssalRepeater.png"],
-    infernalEye: ["InfernalEye.png"], abyssLeech: ["AbyssLeech.png"], hellBolt: ["HellBolt.png"],
+    infernalEye: ["InfernalEye.png"], wallFlesh: ["WallFlesh.png"], fleshMass: ["FleshMass.png"], wallTooth: ["WallTooth.png"],
+    wallMaw0: ["WallMawClosed.png"], wallMaw1: ["WallMawHalf.png"], wallMaw2: ["WallMawOpen.png"], abyssLeech: ["AbyssLeech.png"], hellBolt: ["HellBolt.png"],
     eyeforgedPick: ["EyeforgedPickaxe.png"], eyeforgedSword: ["EyeforgedBlade.png"], boneBow: ["BonewardenBow.png"],
     giantEye: ["GiantEye.png"], giantEyeMaw: ["GiantEyeMaw.png"], eyeBolt: ["EyeBolt.png"], eyeArtifact: ["EyeArtifact.png"], eyeStaff: ["EyeStaff.png"],
     bucket: ["Bucket.png"], waterBucket: ["WaterBucket.png"], lavaBucket: ["LavaBucket.png"],
@@ -2129,6 +2182,7 @@
       spikes, cobweb, crumbleBrick, glowMushroom, mushroomGrass, mushroomCap, mushroomStem, bookshelf, swordPedestal, pedestal, icicle,
       lavaRock, ancientBone, cursedFragment, ancientSkull, ancientCompass,
       abyssSeal, hellPlatform, relicOfBones, cursedVoidIris, moltenAbyssCore, abyssalCompass, abyssalRepeater, infernalEye, abyssLeech, hellBolt,
+      wallFlesh, fleshMass, wallTooth, wallMaw0: () => wallMaw(0), wallMaw1: () => wallMaw(1), wallMaw2: () => wallMaw(2),
       altarEmptyB: () => altarTile(relicOfBones(), false), altarEmptyI: () => altarTile(cursedVoidIris(), false), altarEmptyC: () => altarTile(moltenAbyssCore(), false),
       altarB: () => altarTile(relicOfBones(), true), altarI: () => altarTile(cursedVoidIris(), true), altarC: () => altarTile(moltenAbyssCore(), true),
       eyeforgedPick: () => pickaxe(PAL.eyeforged), eyeforgedSword: () => sword(PAL.eyeforged), boneBow: () => bow("#f4eedc", PAL.bonewarden),
