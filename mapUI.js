@@ -117,15 +117,44 @@
       g.imageSmoothingEnabled = false;
       g.drawImage(map, sx, sy, sw, sh, dx, dy, dw, dh);
       if (!revealAll()) {
-        g.imageSmoothingEnabled = true;                  // soft fog edges
-        g.drawImage(fog, sx / CELL, sy / CELL, sw / CELL, sh / CELL, dx, dy, dw, dh);
+        // crisp, fully opaque fog cells: nothing unexplored shows through, not even at the edges
         g.imageSmoothingEnabled = false;
+        g.drawImage(fog, sx / CELL, sy / CELL, sw / CELL, sh / CELL, dx, dy, dw, dh);
       }
     }
     const isExplored = (tx, ty) => revealAll() || explored[Math.floor(ty / CELL) * cwid + Math.floor(tx / CELL)] === 1;
     function dot(g, x, y, r, color) {
       g.fillStyle = "#000"; g.fillRect(Math.round(x - r - 1), Math.round(y - r - 1), r * 2 + 2, r * 2 + 2);
       g.fillStyle = color; g.fillRect(Math.round(x - r), Math.round(y - r), r * 2, r * 2);
+    }
+
+    // ---- map markers: pins placed by an Ancient Compass (or shared by teammates). Only the pin is shown;
+    // the area around it stays hidden until someone explores it.
+    const markers = [];                              // { x, y, k: "arena" }
+    const markKey = storeKey + "-marks";
+    try { for (const m of JSON.parse(localStorage.getItem(markKey) || "[]")) addMarker(m.x, m.y, m.k); } catch (e) { /* none */ }
+    function addMarker(x, y, k) {
+      x = Math.round(+x); y = Math.round(+y);
+      if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x >= W || y >= H) return false;
+      if (markers.some((m) => Math.abs(m.x - x) < 4 && Math.abs(m.y - y) < 4)) return false;
+      markers.push({ x, y, k: k || "arena" });
+      try { localStorage.setItem(markKey, JSON.stringify(markers)); } catch (e) { /* blocked */ }
+      return true;
+    }
+    const MARK_STYLE = { arena: ["⚔", "#ffd04a", "Sword Shrine"] };
+    function drawPin(g, x, y, m, size, label) {
+      const [ic, col, name] = MARK_STYLE[m.k] || MARK_STYLE.arena;
+      const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260);
+      g.strokeStyle = "rgba(255,208,74," + (0.35 + 0.45 * pulse).toFixed(2) + ")"; g.lineWidth = 2;
+      g.beginPath(); g.arc(x, y, size * 0.7 + pulse * 3, 0, Math.PI * 2); g.stroke();
+      g.font = "bold " + size + "px monospace"; g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillStyle = "#000"; g.fillText(ic, x + 1, y + 1);
+      g.fillStyle = col; g.fillText(ic, x, y);
+      if (label) {
+        g.font = "bold 11px 'Courier New', monospace";
+        g.fillStyle = "rgba(0,0,0,0.75)"; g.fillText(name, x + 1, y + size + 1);
+        g.fillStyle = "#ffe8a0"; g.fillText(name, x, y + size);
+      }
     }
 
     // ---- corner minimap
@@ -148,6 +177,14 @@
         mmg.fillStyle = "#000"; mmg.fillText(ic[0], x + 1, y + 1);
         mmg.fillStyle = ic[1]; mmg.fillText(ic[0], x, y);
       }
+      // map markers (pinned to the minimap's edge when they're off it, so you know which way to go)
+      for (const m of markers) {
+        let x = (m.x - sx) * MM_SCALE, y = (m.y - sy) * MM_SCALE;
+        const off = x < 6 || y < 6 || x > w - 6 || y > h - 6;
+        x = Math.max(6, Math.min(w - 6, x)); y = Math.max(6, Math.min(h - 18, y));
+        drawPin(mmg, x, y, m, off ? 9 : 12, false);
+      }
+      mmg.font = "bold 10px monospace"; mmg.textAlign = "center"; mmg.textBaseline = "middle";
       // spawn
       const spx = (world.spawnX - sx) * MM_SCALE, spy = (world.surface[world.spawnX] - 2 - sy) * MM_SCALE;
       if (spx >= 0 && spx <= w && spy >= 0 && spy <= h) { mmg.fillStyle = "#000"; mmg.fillText("★", spx + 1, spy + 1); mmg.fillStyle = "#fff36a"; mmg.fillText("★", spx, spy); }
@@ -208,11 +245,11 @@
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.fillStyle = "rgba(6,8,20,0.55)"; ctx.fillRect(P.x - 6, P.y - 6, P.w + 12, P.h + 12);
       ctx.strokeStyle = "#8fa6e8"; ctx.lineWidth = 2; ctx.strokeRect(P.x - 6, P.y - 6, P.w + 12, P.h + 12);
-      // map (see-through)
+      // map: drawn fully opaque on a solid backing, so the world behind never shows through the fog
       const sw = mw / view.scale, sh = mh / view.scale;
       const sx = view.cx - sw / 2, sy = view.cy - sh / 2;
       ctx.beginPath(); ctx.rect(mx, my, mw, mh); ctx.clip();
-      ctx.globalAlpha = 0.86;
+      ctx.fillStyle = "#0b0d18"; ctx.fillRect(mx, my, mw, mh);
       // drawImage with a source rect partly outside the image is fine in all browsers when clamped
       const csx = Math.max(0, sx), csy = Math.max(0, sy), cex = Math.min(W, sx + sw), cey = Math.min(H, sy + sh);
       if (cex > csx && cey > csy) {
@@ -238,6 +275,8 @@
           ctx.fillStyle = "#f2f0e0"; ctx.fillText(st.name, x, y + iconSize * 0.9);
         }
       }
+      // map markers
+      for (const m of markers) { const [x, y] = toScreen(m.x + 0.5, m.y); drawPin(ctx, x, y, m, 16, true); }
       // spawn point
       {
         const [x, y] = toScreen(world.spawnX + 0.5, world.surface[world.spawnX] - 2);
@@ -278,6 +317,7 @@
       };
       for (const b of Biomes.LIST) sw2(b.map, b.name);
       sw2("#7d7d86", "Stone"); sw2("#ff7a24", "Lava"); sw2("#2f6fd8", "Water"); sw2("#4a1408", "Underworld"); sw2("#0b0d18", "Unexplored");
+      ctx.fillStyle = "#ffd04a"; ctx.fillText("⚔ marked shrine", lx, ly); lx += 130;
       ctx.fillStyle = "#fff36a"; ctx.fillText("★ spawn", lx, ly); lx += 80;
       ctx.fillStyle = "#ffd27a"; ctx.fillText("⌂ ▲ ♜ structures", lx, ly); lx += 170;
       if (view.hover) {
@@ -318,6 +358,9 @@
       markTile(x, y) { if (x >= 0 && y >= 0 && x < W && y < H) { px[y * W + x] = colorAt(x, y); grow(x, y); } },
       markIndex(i) { this.markTile(i % W, (i / W) | 0); },
       reveal, flush, save, exportExplored, importExplored, drawMinimap, drawFull, isExplored,
+      addMarker, markers: () => markers.slice(),
+      exportMarkers: () => markers.map((m) => [m.x, m.y]),
+      loadMarkers(list) { for (const e of list || []) if (Array.isArray(e)) addMarker(e[0], e[1], "arena"); },
       // reveal the fog cell holding tile (tx, ty)
       see(tx, ty) { if (tx >= 0 && ty >= 0 && tx < W && ty < H) setCell(Math.floor(ty / CELL) * cwid + Math.floor(tx / CELL)); },
       isOpen: () => view.open,

@@ -227,6 +227,8 @@
     bookshelf:  { name: "Bookshelf",    icon: "bookshelf",  kind: "tile", tile: T.BOOKSHELF },
     // buckets: left-click a full liquid tile to scoop it, left-click an empty spot to pour
     // dropped by the Bone Colossus; use it at night to summon the Eye King
+    // points the way to the nearest unmarked Sword Shrine and pins it on everyone's map
+    ancientCompass:{ name: "Ancient Compass",  icon: "ancientCompass", kind: "locator" },
     eyeArtifact:{ name: "Cursed Eye Artifact", icon: "eyeArtifact", kind: "summon", boss: "giantEye" },
     // summons the Bone Colossus again: only inside a Sword Shrine whose sword has been pulled
     ancientSkull:{ name: "Ancient Skull",      icon: "ancientSkull", kind: "summon", boss: "boneColossus" },
@@ -341,6 +343,7 @@
     if (it.ancient) lines.push("Ancient: unique blade sealed in a Sword Shrine's stone", "Every swing fires a short spectral beam (half damage)", "Glows with a pale ancient light");
     else if (it.giant) lines.push("Giant sword: slow, long sweeping reach (" + (38 * it.size / 16).toFixed(1) + " tiles), heavy knockback");
     if (it.fire || it.mat === "molten") lines.push("Glows with warm firelight in the dark");
+    if (k === "locator") lines.push("Use it to pin the nearest Sword Shrine on the map (M)", "Marks it for your whole room · used up");
     if (k === "summon" && it.boss === "giantEye") lines.push("Use it at night to summon the Eye King", "Only opens in the dark: does nothing by day", "Dropped by the Bone Colossus, or craft it at an anvil");
     if (k === "summon" && it.boss === "boneColossus") lines.push("Use it inside a Sword Shrine (sword already pulled)", "to wake the Bone Colossus again");
     if (it.icon === "ancientBone") lines.push("Boss material: Bonewarden armor and bow");

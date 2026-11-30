@@ -253,6 +253,12 @@ shine extra bright down there. Shadows are tinted crimson instead of pitch black
   - labels the biome or depth you're in, with your coordinates
 - **World map (M):** a large, see-through overlay showing biomes, caves, lava, structures (with names when zoomed
   in), spawn, and every player's position and name. It has a legend and shows the tile under the mouse.
+- **Fog is fully opaque** on the minimap and the world map (crisp cells, no blur, no see-through map), so nothing
+  you haven't explored leaks through.
+- **Ancient Compass** (workbench: 20 stone, 3 copper bars, 5 torches): use it to pin the nearest Sword Shrine that
+  isn't on the map yet. Only the ⚔ pin appears (the caves around it stay hidden); on the minimap it sits on the
+  edge pointing the way when it's off-screen. Pins are shared with the whole room (MAP_MARK), sent to players who
+  join, saved with your map and in world save files.
 - **Fog of war:** you only explore what you can actually **see**: lit tiles that open space connects to you, out to
   about 30 tiles (plus a small circle right around every player in the room, so teammates still explore for each
   other). A torch-lit room behind solid rock stays hidden until you reach it. Underground, places you haven't
@@ -300,6 +306,15 @@ A sealed crust of **Lava Rock** (5-8 tiles thick, from the world seed, laid down
 nothing tunnels through) separates the deep caves from the ash band and the Underworld. Only a **tier 6
 (Eyeforged) pickaxe** can break it: weaker ones just clink off with sparks and a hint, and bombs can't crack it.
 Broken Lava Rock is shared like any other block, so everyone sees the tunnel into the Underworld.
+
+### Combat feedback
+- **Damage numbers** float up and fade: yellow for your hits, orange with "!" for **critical hits** (8% chance,
+  1.5x damage), bigger pale ones for heavy hits (30+), grey for your teammates' hits, red when a player gets hurt.
+- **Hit flash:** enemies and bosses flash white, then red, when hit (falls back to a flicker on older browsers).
+- **Screen shake:** small on crits and heavy hits, stronger for bombs, inferno blasts, Colossus fist slams and the
+  Eye King's dashes, and for big hits you take.
+- **Teammate waypoints:** teammates who are off-screen get an arrow at the screen edge in their colour, with their
+  name and distance in tiles (kept clear of the HUD).
 
 ### Boss HP scaling
 Both bosses get **+35% HP for every extra player** within about 60 tiles when they appear (2 players = 1.35×,

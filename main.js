@@ -180,7 +180,12 @@
       return;
     }
     m.hurt = 0.2;
-    floatText(m.x + m.w / 2, m.y - 2, "-" + dmg, "#ffd060");
+    const crit = Math.random() < CRIT_CHANCE;
+    if (crit) dmg = Math.round(dmg * 1.5);
+    const heavy = !crit && dmg >= 30;
+    spawnDmg(m.x + m.w / 2, m.y - 2, dmg, crit ? "crit" : heavy ? "heavy" : "hit");
+    if (crit || heavy) addShake(crit ? 2 : 1.5, 0.08);
+    m._localHitT = time;
     if (mobAuthority()) { const res = mobs.hit(m.id, dmg, kx, ky); if (res) mobDied(res, myActor()); }
     else net.sendMobHit({ id: m.id, dmg, kx: Math.round(kx), ky: Math.round(ky) });
   }
@@ -420,7 +425,7 @@
 
   // ---------------------------------------------------------------- world
   // W, H: world size (the host's, sent with the world); explored: the host's map fog data
-  function buildWorld(seed, modList, wallList, liquidList, explored, W, H, boxList, dropList, clock) {
+  function buildWorld(seed, modList, wallList, liquidList, explored, W, H, boxList, dropList, clock, markerList) {
     const t0 = performance.now();
     if (mapui) mapui.save();
     chunks = null; mapui = null;
@@ -455,18 +460,20 @@
     drops.load(dropList);
     mapui = MapUI.create(world, { minimap: document.getElementById("minimap"), players: mapPlayers, settings });
     mapui.importExplored(explored);
+    mapui.loadMarkers(markerList);
     if (Number.isFinite(clock)) setClock(clock);
     console.info("[Freeraria] World " + world.W + "x" + world.H + " generated in " + Math.round(performance.now() - t0) + " ms, " + world.structures.length + " structures");
   }
   function buildSavedWorld(save) {
-    buildWorld(save.seed, save.mods, save.wmods, save.lmods, save.ex, save.W, save.H, save.ct, save.dr, save.clock);
+    buildWorld(save.seed, save.mods, save.wmods, save.lmods, save.ex, save.W, save.H, save.ct, save.dr, save.clock, save.mk);
   }
   function worldForSync() {
     const m = [], w = [];
     mods.forEach((id, i) => m.push([i % world.W, (i / world.W) | 0, id]));
     wmods.forEach((id, i) => w.push([i % world.W, (i / world.W) | 0, id]));
     return { seed: world.seed, W: world.W, H: world.H, mods: m, wmods: w, lmods: liquids ? liquids.forSync() : [],
-             ex: mapui ? mapui.exportExplored() : "", ct: chests ? chests.forSync() : [], dr: drops ? drops.forSync() : [], clock: days + tod };
+             ex: mapui ? mapui.exportExplored() : "", ct: chests ? chests.forSync() : [], dr: drops ? drops.forSync() : [], clock: days + tod,
+             mk: mapui ? mapui.exportMarkers() : [] };
   }
   // everyone shown on the maps
   function mapPlayers() {
@@ -701,6 +708,45 @@
   }
   function floatText(x, y, text, color) { particles.push({ x, y, vx: 0, vy: -40, life: 1, color, text, noGrav: true }); }
 
+  // ---------------------------------------------------------------- combat feedback: damage numbers, crits, shake
+  // kind: "hit" (yours) · "crit" · "heavy" (30+ damage) · "other" (a teammate's hit) · "player" (someone got hurt)
+  const dmgNums = [];
+  const DMG_STYLE = { hit: ["#ffd060", 1], crit: ["#ff8a2a", 1.55], heavy: ["#fff0a0", 1.3], other: ["#d8d0bc", 0.85], player: ["#ff5050", 1.1] };
+  const CRIT_CHANCE = 0.08;
+  function spawnDmg(x, y, amount, kind) {
+    if (!(amount > 0)) return;
+    const [color, scale] = DMG_STYLE[kind] || DMG_STYLE.hit;
+    dmgNums.push({ x: x + (Math.random() - 0.5) * 8, y, vy: -70 - Math.random() * 20, vx: (Math.random() - 0.5) * 20, t: 0, life: 0.9,
+                   text: (kind === "crit" ? Math.round(amount) + "!" : String(Math.round(amount))), color, scale });
+    if (dmgNums.length > 60) dmgNums.shift();
+  }
+  function updateDmgNums(dt) {
+    for (let i = dmgNums.length - 1; i >= 0; i--) {
+      const d = dmgNums[i];
+      d.t += dt; d.x += d.vx * dt; d.y += d.vy * dt; d.vy *= Math.pow(0.08, dt);   // drift up and ease off
+      if (d.t >= d.life) dmgNums.splice(i, 1);
+    }
+    if (mobs) for (const [m, amount] of mobs.takeDamageEvents()) {   // hits you didn't land yourself (teammates, lava...)
+      if (time - (m._localHitT || -9) > 0.6) spawnDmg(m.x + m.w / 2, m.y - 2, amount, "other");
+    }
+  }
+  function drawDmgNums() {
+    ctx.textAlign = "center";
+    for (const d of dmgNums) {
+      const k = d.t / d.life, pop = d.t < 0.12 ? 1 + (0.12 - d.t) * 4 : 1;          // a little pop when it appears
+      ctx.globalAlpha = k > 0.6 ? Math.max(0, 1 - (k - 0.6) / 0.4) : 1;
+      ctx.font = "bold " + Math.round(8 * d.scale * pop) + "px monospace";
+      ctx.fillStyle = "#000"; ctx.fillText(d.text, d.x + 0.7, d.y + 0.7);
+      ctx.fillStyle = d.color; ctx.fillText(d.text, d.x, d.y);
+    }
+    ctx.globalAlpha = 1;
+  }
+  // small screen shake (the strongest request wins)
+  function addShake(amp, t) {
+    if (shakeT <= 0) shakeAmp = amp; else shakeAmp = Math.max(shakeAmp, amp);
+    shakeT = Math.max(shakeT, t);
+  }
+
   // ---------------------------------------------------------------- swings
   function swingAngle(sw, p) {
     if (sw.kind === "sword") return sw.aim + sw.facing * deg(lerp(-120, 80, 1 - Math.pow(1 - p, 4)));
@@ -804,7 +850,8 @@
     player.hurt = 0.3; player.lastHurt = time;
     const kb = hasEffect("shield") ? 0.3 : 1;
     player.vx = kx * kb; player.vy = ky * kb; player.onGround = false;
-    floatText(player.x + 6, player.y - 4, "-" + real, "#ff6060");
+    spawnDmg(player.x + 6, player.y - 4, real, "player");
+    if (real >= 20) addShake(2, 0.12);
     if (burn && !fireproof()) player.burn = Math.max(player.burn, 4);
     if (player.hp <= 0) die(by);
   }
@@ -1015,6 +1062,7 @@
   // Inferno bolt: a burst of fire that hurts what's around it (doesn't break blocks)
   function blast(p) {
     const R = PROJ[p.k].blast;
+    if (Math.hypot(p.x - player.x, p.y - player.y) < 30 * TS) addShake(2.5, 0.2);
     for (let i = 0; i < 30; i++) {
       const a = Math.random() * Math.PI * 2, sp = 40 + Math.random() * 160;
       particles.push({ x: p.x, y: p.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.5, color: i % 2 ? "#ff7a1e" : "#ffd04a", noGrav: true });
@@ -1031,6 +1079,7 @@
 
   function explode(p) {
     const R = 3.2;
+    if (Math.hypot(p.x - player.x, p.y - player.y) < 30 * TS) addShake(4.5, 0.3);
     const cx = p.x / TS, cy = p.y / TS;
     for (let i = 0; i < 40; i++) {
       const a = Math.random() * Math.PI * 2, sp = 60 + Math.random() * 260;
@@ -1345,6 +1394,49 @@
     lights.push({ x: g.x + 0.5, y: g.y, s: 2.2, t: 1.2 });
     for (let i = 0; i < 24; i++) particles.push({ x: (g.x + 0.5) * TS, y: g.y * TS + 4, vx: (Math.random() - 0.5) * 160, vy: -Math.random() * 200, life: 0.9, color: i % 2 ? "#eef4ff" : "#ffd04a" });
   }
+  // Off-screen teammates: an arrow at the screen edge in their colour, with their name and distance (tiles)
+  function drawTeammateWaypoints(z) {
+    if (!world) return;
+    const W = canvas.width, H = canvas.height, cx = W / 2, cy = H / 2, pad = 30;
+    const me = player.dead ? null : playerCenter();
+    // keep markers off the HUD: the hotbar (top left), the minimap/stats panel (top right) and the help line (bottom)
+    const cr = canvas.getBoundingClientRect(), sxk = W / (cr.width || W), syk = H / (cr.height || H);
+    const block = [];
+    for (const id of ["topRight", "hotbar"]) {
+      const el = document.getElementById(id);
+      if (!el) continue;                                                 // (fixed elements have no offsetParent)
+      const b = el.getBoundingClientRect();
+      if (b.width && b.height) block.push([(b.left - cr.left) * sxk - 8, (b.top - cr.top) * syk - 8, (b.right - cr.left) * sxk + 8, (b.bottom - cr.top) * syk + 8]);
+    }
+    const bottom = settings.help ? 52 : pad;
+    for (const r of remotes.values()) {
+      if (r.dead) continue;
+      const sx = (r.x + 6 - cam.x) * z, sy = (r.y + 14 - cam.y) * z;
+      if (sx > 0 && sx < W && sy > 0 && sy < H) continue;              // on screen: no marker needed
+      const dx = sx - cx, dy = sy - cy;
+      const k = Math.min((W / 2 - pad) / Math.max(1e-6, Math.abs(dx)), (dy > 0 ? H / 2 - bottom : H / 2 - pad) / Math.max(1e-6, Math.abs(dy)));
+      let ex = cx + dx * k, ey = cy + dy * k;
+      for (const [x0, y0, x1, y1] of block) {                          // slide out from under a HUD panel
+        if (ex > x0 && ex < x1 && ey > y0 && ey < y1) { if (y1 + 20 < H - bottom) ey = y1 + 20; else ex = ex > cx ? x0 - 20 : x1 + 20; }
+      }
+      const a = Math.atan2(sy - ey, sx - ex);
+      const dist = me ? Math.round(Math.hypot(r.x + 6 - me.x, r.y + 14 - me.y) / TS) : null;
+      ctx.save();
+      ctx.translate(ex, ey); ctx.rotate(a);
+      ctx.fillStyle = "#000"; ctx.beginPath(); ctx.moveTo(13, 0); ctx.lineTo(-8, -10); ctx.lineTo(-4, 0); ctx.lineTo(-8, 10); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = r.color || "#fff"; ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(-6, -7); ctx.lineTo(-3, 0); ctx.lineTo(-6, 7); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      const label = (r.name || "Player") + (dist !== null ? " · " + dist + " tiles" : "");
+      ctx.font = "bold 11px monospace";
+      const tw = ctx.measureText(label).width;
+      const lx = Math.max(4, Math.min(W - tw - 4, ex - tw / 2 - Math.cos(a) * 24)), ly = Math.max(14, Math.min(H - 6, ey - Math.sin(a) * 20 + 4));
+      ctx.textAlign = "left";
+      ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillRect(lx - 3, ly - 10, tw + 6, 14);
+      ctx.fillStyle = r.color || "#fff"; ctx.fillRect(lx - 3, ly - 10, 2, 14);
+      ctx.fillStyle = "#f2f4ff"; ctx.fillText(label, lx, ly);
+    }
+  }
+
   // Boss bar: framed bar with a nameplate, a trailing "recent damage" fill that catches up after a
   // moment, tick marks every 10%, gold phase markers, a numeric readout and the current phase.
   // Works for both bosses (Bone Colossus: hands + skull; Eye King: one body).
@@ -1423,7 +1515,7 @@
   // ---------------------------------------------------------------- test buttons: gear up, boss room
   function testGear() {
     for (const [slot, id] of [["head", "moltenHelmet"], ["chest", "moltenChest"], ["legs", "moltenLegs"]]) equip[slot] = { id, n: 1 };
-    for (const [id, n] of [["doombringer", 1], ["ancientBlade", 1], ["eyeArtifact", 1], ["ancientSkull", 1], ["eyeforgedPick", 1], ["moltenPick", 1], ["hellBow", 1], ["flamingArrow", 200], ["healPotion", 10], ["manaPotion", 5], ["grapplingHook", 1]]) {
+    for (const [id, n] of [["doombringer", 1], ["ancientBlade", 1], ["eyeArtifact", 1], ["ancientSkull", 1], ["eyeforgedPick", 1], ["ancientCompass", 2], ["moltenPick", 1], ["hellBow", 1], ["flamingArrow", 200], ["healPotion", 10], ["manaPotion", 5], ["grapplingHook", 1]]) {
       if (ITEMS[id] && !inv.some((s) => s && s.id === id && ITEMS[id].max === 1)) give(id, n);
     }
     player.hp = player.maxHp = Math.max(player.maxHp, 100);
@@ -1616,6 +1708,7 @@
       particles.push({ x: player.x + 6 + (Math.random() - 0.5) * 12, y: player.y + 6 + Math.random() * 18, vx: (Math.random() - 0.5) * 12,
                        vy: -18 - Math.random() * 18, life: 0.6, color: Math.random() < 0.5 ? "#ffb04a" : "#ff6a1e", noGrav: true, sourcePlayer: player });
     }
+    updateDmgNums(dt);
     for (const list of [flashes, toasts, lights]) for (let i = list.length - 1; i >= 0; i--) { list[i].t -= dt; if (list[i].t <= 0) list.splice(i, 1); }
 
     if (net && net.connected()) {
@@ -1671,6 +1764,25 @@
   }
 
   // Cursed Eye Artifact: only works at night; the host spawns the Eye King above you
+  // Ancient Compass: pins the nearest Sword Shrine that isn't on the map yet (from the world seed), for the whole room.
+  // Only the pin appears; the caves around it stay hidden until explored.
+  function useCompass(slot) {
+    useCd = 0.5;
+    if (!mapui) return;
+    const px = (player.x + 6) / TS, py = (player.y + 14) / TS, marked = mapui.markers();
+    const left = world.structures.filter((s) => s.name === "Sword shrine" && !marked.some((m) => Math.abs(m.x - s.x) < 4 && Math.abs(m.y - s.y) < 4));
+    if (!left.length) { toast("The compass needle spins lazily... every Sword Shrine is already on your map.", "compassdone"); return; }
+    left.sort((a, b) => Math.hypot(a.x - px, a.y - py) - Math.hypot(b.x - px, b.y - py));
+    const s = left[0];
+    inv[slot].n--; if (inv[slot].n <= 0) inv[slot] = null;
+    changed();
+    mapui.addMarker(s.x, s.y, "arena");
+    if (net && net.connected()) net.sendMapMark({ x: s.x, y: s.y, k: "arena" });
+    const dx = Math.round(s.x - px), dy = Math.round(s.y - py);
+    toast("The compass glows: a Sword Shrine lies " + Math.abs(dx) + " tiles " + (dx < 0 ? "west" : "east") + " and " + Math.abs(dy) + " tiles " + (dy < 0 ? "up" : "down") + ". Pinned on the map (M).");
+    for (let i = 0; i < 14; i++) particles.push({ x: player.x + 6, y: player.y + 10, vx: Math.cos(Math.atan2(dy, dx)) * (60 + i * 10), vy: Math.sin(Math.atan2(dy, dx)) * (60 + i * 10), life: 0.6, color: "#ffd04a", noGrav: true });
+  }
+
   const colossusAlive = () => !!mobs && [...mobs.all()].some((m) => m.type === "boneColossus");
   function useSummon(slot) {
     const it = ITEMS[inv[slot].id], b = it.boss || "giantEye";
@@ -1753,6 +1865,7 @@
       else if (it.kind === "throw" && useCd <= 0) throwItem(sel);
       else if (it.kind === "bucket" && mouse.leftPressed) useBucket(sel, tx, ty);
       else if (it.kind === "summon" && mouse.leftPressed && useCd <= 0) useSummon(sel);
+      else if (it.kind === "locator" && mouse.leftPressed && useCd <= 0) useCompass(sel);
       else if (it.kind === "potion" && mouse.leftPressed) drinkPotion(sel);
       else if (it.kind === "food" && mouse.leftPressed) eat(sel);
       else if ((it.kind === "armor" || it.kind === "accessory") && mouse.leftPressed) quickEquip(sel);
@@ -1948,6 +2061,10 @@
     for (const m of mobs.all()) {
       if (m.type === "boneColossus" && m.hp <= 0) bossDeathFx(m, dt);
       if (m.type === "giantEye") eyeFx(m, dt);
+      if (m.type === "colossusHand") {                              // a fist just slammed into the floor
+        if ((m._pvy || 0) > 380 && Math.abs(m.vy) < 60 && Math.hypot(m.x - player.x, m.y - player.y) < 30 * TS) addShake(3.5, 0.25);
+        m._pvy = m.vy;
+      }
     }
     for (const m of mobs.all()) {
       if (m.type !== "boneColossus" || (m.life || 0) >= 3) continue;
@@ -2000,6 +2117,7 @@
     if (m.st !== m._seenSt) {
       m._seenSt = m.st;
       if (near && music) music.sfx({ 1: "eyeDash", 3: "eyeBeam", 5: "eyeRoar", 7: "eyeDeath" }[m.st] || "");
+      if (m.st === 2 && near) addShake(1.8, 0.15);
       if (m.st === 5 && near) { toast("The Eye King tears open and unleashes its brood!"); flashT = 0.2; shakeT = 0.6; shakeAmp = 4; }
       if (m.st === 6) toast("The Eye King flees into the sky...");
     }
@@ -2115,6 +2233,7 @@
       } else { ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, 2, 2); }
     }
     ctx.globalAlpha = 1;
+    drawDmgNums();
 
     drawWater(vx0, vy0, vx1, vy1);
     if (!player.dead && player.breath !== undefined && player.breath < BREATH) drawBreath();
@@ -2357,6 +2476,7 @@
     ctx.fillStyle = "rgba(255,255,255,0.75)";
     const pos = "X " + Math.floor((player.x + 6) / TS) + " Y " + Math.floor((player.y + 28) / TS) + "  " + fps + " fps  seed " + world.seed + (settings.pvp ? "  PvP ON" : "");
     ctx.fillText(pos, 12, canvas.height - 18);
+    drawTeammateWaypoints(z);
     drawBossBar();
     if (flashT > 0) { ctx.fillStyle = "rgba(255,255,255," + Math.min(0.85, flashT * 2.6).toFixed(3) + ")"; ctx.fillRect(0, 0, canvas.width, canvas.height); }
     if (settings.help && !mobileControlsEnabled) ctx.fillText("A/D move  W/Space jump  S drop  W/S climb  1-0/wheel pick  LMB use  RMB place/open chest  Q throw item  F hook  E inventory  M map  H heal  N mana  Esc settings", 12, canvas.height - 32);
@@ -2484,14 +2604,16 @@
         sendLook();
         toast(info.host ? "Room \"" + info.room + "\" created. Click the room code (top right) to copy it." : "Joined room \"" + info.room + "\"");
       },
-      onWorld: (c) => buildWorld(c.seed, c.mods || [], c.wmods || [], c.lmods || [], c.ex || "", c.W, c.H, c.ct || [], c.dr || [], c.clock),
+      onWorld: (c) => buildWorld(c.seed, c.mods || [], c.wmods || [], c.lmods || [], c.ex || "", c.W, c.H, c.ct || [], c.dr || [], c.clock, c.mk || []),
       getWorldForSync: worldForSync,
       onState: (actor, d) => {
         if (!running) return;
         const r = remoteFor(actor);
         r.tx = d.x; r.ty = d.y; r.snapT = 0; r.vx = d.vx || 0; r.vy = d.vy || 0; r.facing = d.f || 1;
         r.held = d.h || ""; r.lt = d.lt || 0; r.fl = d.fl ? 1 : 0; r.pvp = !!d.pvp; r.ar = Array.isArray(d.ar) ? d.ar : ["", "", ""];
-        r.hp = d.hp === undefined ? 100 : d.hp; r.dead = !!d.dead; r.ac = d.ac || []; r.bn = d.bn || 0;
+        const newHp = d.hp === undefined ? 100 : d.hp;
+        if (newHp < r.hp && !d.dead && !r.dead && !r.fresh) spawnDmg(r.x + 6, r.y - 4, r.hp - newHp, "player");   // a teammate got hurt
+        r.hp = newHp; r.dead = !!d.dead; r.ac = d.ac || []; r.bn = d.bn || 0;
         r.as = d.as | 0; r.hk = Array.isArray(d.hk) && d.hk.length === 3 ? d.hk : 0;
         if (d.tod !== undefined && actor === net.masterActor()) setClock(d.tod);
         if (d.n) r.name = String(d.n).slice(0, 14);
@@ -2543,6 +2665,9 @@
       onDropReq: (id, actor) => { if (drops && net.isMaster()) takeDrop(id, actor); },
       onShrinePull: (p, actor) => { if (world && net.isMaster()) shrinePull(p.x | 0, p.y | 0, actor); },
       onShrineGive: (g) => { if (world) onShrineGive(g); },
+      onMapMark: (m, actor) => {
+        if (mapui && mapui.addMarker(m.x, m.y, m.k)) toast(((remotes.get(actor) || {}).name || "A teammate") + " pinned a Sword Shrine on the map (M)");
+      },
       onEyeSummon: (p) => { if (world && net.isMaster()) summonBoss(p.b === "boneColossus" ? "boneColossus" : "giantEye", p.x | 0, p.y | 0); },
       onLiquidEdit: (e) => {
         if (!liquids || !net.isMaster() || !inb(e.x | 0, e.y | 0)) return;

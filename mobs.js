@@ -335,6 +335,7 @@
     }
 
     // ---------------- Bone Colossus (authority only) ----------------
+    const dmgEvents = [];                                            // [mob, damage] for floating numbers (main.js)
     const EMERGE = 3;                                                // seconds it spends rising out of the floor
     const DEATH = 3.6;                                               // seconds of death animation before it's gone
     // The arena: measured once when it wakes (walls at mid height, so doorways don't count; ceiling; floor).
@@ -795,7 +796,7 @@
           m = { id, type, x, y, w: t.w, h: t.h, hp, maxHp: t.hp, hurt: 0, walk: 0, timer: 0, flee: 0, kbT: 0, lungeCd: 0, flying: 0, dir: facing, trail: [], life: 0 };
           mobs.set(id, m);
         }
-        if (hp < m.hp) m.hurt = 0.2;
+        if (hp < m.hp) { m.hurt = 0.2; dmgEvents.push([m, m.hp - hp]); }
         m.tx = x; m.ty = y; m.vx = vx; m.vy = vy; m.hp = hp; m.facing = facing; m.onGround = !!og; m.snapT = 0;
         if (st !== undefined) m.st = st;
         if (mh) m.maxHp = mh;
@@ -813,6 +814,7 @@
       if (m.type === "giantEye" && (m.st === 5 || m.st === 6)) return null;   // transforming / fleeing
       if (m.type === "boneColossus" && handsOf(m.id).length) return null;   // smash the hands first
       m.hp -= dmg; m.hurt = 0.2;
+      dmgEvents.push([m, dmg]);
       if (!t.projectile) { m.vx = kx * (t.kb || 1); m.vy = ky * (t.kb || 1); m.kbT = t.noclip ? 0.1 : 0.25; }
       if (t.passive) { m.flee = 5; m.dir = kx > 0 ? 1 : -1; if (t.move === "bird") m.flying = 2.5; }
       if (m.hp > 0) return null;
@@ -1026,13 +1028,18 @@
       ctx.restore();
     }
 
+    let FILTER = null;                                              // canvas filters supported? (checked once)
     function draw(ctx, images, view) {
+      if (FILTER === null) FILTER = typeof ctx.filter === "string";
       const order = [...mobs.values()].sort((a, b) => (b.type === "boneColossus") - (a.type === "boneColossus"));
       for (const m of order) {
         const t = TYPES[m.type];
         if (view && (m.x < view.x0 - 200 || m.x > view.x1 + 200 || m.y < view.y0 - 200 || m.y > view.y1 + 200)) continue;
         ctx.save();
-        if (m.hurt > 0) ctx.globalAlpha = 0.5;
+        if (m.hurt > 0) {                                           // hit flash: white, then a red tint
+          if (FILTER) ctx.filter = m.hurt > 0.1 ? "brightness(2.6) saturate(0.3)" : "sepia(1) saturate(5) hue-rotate(-40deg) brightness(1.15)";
+          else ctx.globalAlpha = 0.5;
+        }
         if (m.tp > 0) ctx.globalAlpha = 1 - m.tp / 0.4 * 0.8;
         if (t.boss) { if (m.type === "giantEye") drawEye(ctx, images, m); else if (m.type === "boneColossus") drawColossus(ctx, images, m); else drawHand(ctx, images, m); ctx.restore(); continue; }
         if (m.type === "skeleton" && !images.skeleton) drawSkeleton(ctx, m);
@@ -1077,6 +1084,7 @@
     return {
       mobs, update, snapshot, applySnapshot, hit, draw, spawn, summonColossus, emerging, summonEye, eyeAlive,
       remove: (id) => mobs.delete(id),
+      takeDamageEvents: () => dmgEvents.splice(0, dmgEvents.length),
       all: () => mobs.values()
     };
   }
