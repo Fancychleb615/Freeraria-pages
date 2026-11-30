@@ -289,8 +289,9 @@ Ore sets -> **Bone Colossus** (Bonewarden gear) -> **Eye King** (Eyeforged gear 
 - **Boss gear** (anvil): Bonewarden armor (Ancient Bones + mythril bars, set +4 def +15% dmg) and Bonewarden Bow;
   Eyeforged Pickaxe (15 fragments + 6 mythril bars), Eyeforged Blade and armor (set +5 def +18% dmg +10% speed).
   Armor defense: mythril 15 -> Bonewarden 17 -> Eyeforged 19 -> Molten 24.
-- **Refight the bosses:** craft an **Ancient Skull** (20 bone, 30 stone, 4 gold bars) to summon the Bone Colossus
-  anywhere (it rises from the floor in front of you; in a small room it fights in an open area around it instead),
+- **Refight the bosses:** craft an **Ancient Skull** (20 bone, 30 stone, 4 gold bars) and use it **inside a Sword Shrine**
+  whose sword has already been pulled: the Bone Colossus rises from that shrine's pedestal again (anywhere else the
+  skull does nothing and isn't used up),
   or a **Cursed Eye Artifact** (8 lenses, 6 silver bars, 3 crystal shards; night only). Only one of each boss can
   be alive at a time, and a blocked summon isn't used up.
 
