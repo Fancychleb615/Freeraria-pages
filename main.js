@@ -181,9 +181,11 @@
       if (net && net.connected()) net.sendTiles([[x, y, T.AIR, 0]]);
     },
     wallEnded: (why) => resetSanctum(why),
+    drawNpc: (c, m) => drawNpc(c, m),
     wallRisen: () => resealPit()
   };
   function hitMob(m, dmg, kx, ky) {
+    if (Mobs.TYPES[m.type].npc) return;                         // shopkeepers can't be hurt
     if (m.type === "abyssWall" || (m.type === "boneColossus" && [...mobs.all()].some((h) => h.type === "colossusHand"))) {   // shielded: hit the weak points
       if (!m.immuneT || time - m.immuneT > 0.4) { floatText(m.x + m.w / 2, m.y - 2, "immune", "#a8a8b8"); m.immuneT = time; }
       return;
@@ -199,18 +201,26 @@
     else net.sendMobHit({ id: m.id, dmg, kx: Math.round(kx), ky: Math.round(ky) });
   }
   function mobDied(res, killer) {           // authority only
-    const msg = { id: res.id, t: res.type, x: res.x, y: res.y, k: killer, d: res.drops };
+    res.drops = res.drops || [];
     if (res.type === "boneColossus") {        // boss material + the 2nd boss's summoning item, for every fighter
       lootForFighters("ancientBone", res.x, res.y, [14, 18]);
       lootForFighters("eyeArtifact", res.x, res.y);
       lootForFighters("relicOfBones", res.x, res.y);                // ritual artifact #1
     }
     if (res.type === "abyssWall") lootForFighters("abyssalRepeater", res.x, res.y);   // the final boss's prize
+    if (res.type === "boneColossus" || res.type === "giantEye" || res.type === "abyssWall") {
+      lootForFighters("coin", res.x, res.y, { boneColossus: [80, 120], giantEye: [150, 200], abyssWall: [300, 400] }[res.type]);
+      if (!bossDefeated.has(res.type)) { bossDefeated.add(res.type); if (net && net.connected()) net.sendBossFlag({ b: res.type }); }
+    } else {                                  // ordinary enemies drop a few coins for whoever killed them
+      const mt = Mobs.TYPES[res.type];
+      if (mt && mt.hostile && !mt.projectile && !mt.wallPart && killer) res.drops.push(["coin", Math.max(1, Math.round(mt.hp / 15 * (0.8 + Math.random() * 0.4)))]);
+    }
     if (res.type === "giantEye") {            // always enough for the Eyeforged Pickaxe (15) plus some toward gear
       lootForFighters("cursedFragment", res.x, res.y, [20, 24]);
       lootForFighters("eyeStaff", res.x, res.y);
       lootForFighters("cursedVoidIris", res.x, res.y);              // ritual artifact #2
     }
+    const msg = { id: res.id, t: res.type, x: res.x, y: res.y, k: killer, d: res.drops };
     if (res.lava && liquids) {                // lava slimes leave a puddle of lava behind
       const tx = Math.floor(res.x / TS), ty = Math.floor(res.y / TS);
       if (!isSolid(tx, ty) && !liquidAt(tx, ty)) liquids.set(tx, ty, Liquids.TEMP | 4);   // evaporates after 60 s
@@ -437,7 +447,9 @@
 
   // ---------------------------------------------------------------- world
   // W, H: world size (the host's, sent with the world); explored: the host's map fog data
-  function buildWorld(seed, modList, wallList, liquidList, explored, W, H, boxList, dropList, clock, markerList) {
+  const bossDefeated = new Set();           // bosses beaten in this world (unlocks shopkeepers / stock)
+  function buildWorld(seed, modList, wallList, liquidList, explored, W, H, boxList, dropList, clock, markerList, bossList) {
+    bossDefeated.clear(); for (const b of bossList || []) bossDefeated.add(b);
     const t0 = performance.now();
     if (mapui) mapui.save();
     chunks = null; mapui = null;
@@ -477,7 +489,7 @@
     console.info("[Freeraria] World " + world.W + "x" + world.H + " generated in " + Math.round(performance.now() - t0) + " ms, " + world.structures.length + " structures");
   }
   function buildSavedWorld(save) {
-    buildWorld(save.seed, save.mods, save.wmods, save.lmods, save.ex, save.W, save.H, save.ct, save.dr, save.clock, save.mk);
+    buildWorld(save.seed, save.mods, save.wmods, save.lmods, save.ex, save.W, save.H, save.ct, save.dr, save.clock, save.mk, save.bd);
   }
   function worldForSync() {
     const m = [], w = [];
@@ -485,7 +497,7 @@
     wmods.forEach((id, i) => w.push([i % world.W, (i / world.W) | 0, id]));
     return { seed: world.seed, W: world.W, H: world.H, mods: m, wmods: w, lmods: liquids ? liquids.forSync() : [],
              ex: mapui ? mapui.exportExplored() : "", ct: chests ? chests.forSync() : [], dr: drops ? drops.forSync() : [], clock: days + tod,
-             mk: mapui ? mapui.exportMarkers() : [] };
+             mk: mapui ? mapui.exportMarkers() : [], bd: [...bossDefeated] };
   }
   // everyone shown on the maps
   function mapPlayers() {
@@ -1542,7 +1554,7 @@
   // ---------------------------------------------------------------- test buttons: gear up, boss room
   function testGear() {
     for (const [slot, id] of [["head", "moltenHelmet"], ["chest", "moltenChest"], ["legs", "moltenLegs"]]) equip[slot] = { id, n: 1 };
-    for (const [id, n] of [["doombringer", 1], ["ancientBlade", 1], ["eyeArtifact", 1], ["ancientSkull", 1], ["eyeforgedPick", 1], ["ancientCompass", 2], ["relicOfBones", 1], ["cursedVoidIris", 1], ["moltenAbyssCore", 1], ["abyssalCompass", 1], ["moltenPick", 1], ["hellBow", 1], ["flamingArrow", 200], ["healPotion", 10], ["manaPotion", 5], ["grapplingHook", 1]]) {
+    for (const [id, n] of [["doombringer", 1], ["ancientBlade", 1], ["eyeArtifact", 1], ["ancientSkull", 1], ["eyeforgedPick", 1], ["ancientCompass", 2], ["relicOfBones", 1], ["cursedVoidIris", 1], ["moltenAbyssCore", 1], ["abyssalCompass", 1], ["coin", 500], ["moltenPick", 1], ["hellBow", 1], ["flamingArrow", 200], ["healPotion", 10], ["manaPotion", 5], ["grapplingHook", 1]]) {
       if (ITEMS[id] && !inv.some((s) => s && s.id === id && ITEMS[id].max === 1)) give(id, n);
     }
     player.hp = player.maxHp = Math.max(player.maxHp, 100);
@@ -1651,7 +1663,8 @@
     updateHazards(dt);
     updateTraps(dt);
     updateEmerge(dt);
-    if (mobAuthority()) updateRitual(dt);
+    if (mobAuthority()) { updateRitual(dt); updateNpcs(dt); }
+    updateShop();
     if (music) music.update(dt, isDay(), musicMode());
     if (!player.dead) {
       Character.animate(player, dt, player.hook && player.hook.state === "latched"
@@ -1831,6 +1844,106 @@
     for (let i = 0; i < 14; i++) particles.push({ x: player.x + 6, y: player.y + 10, vx: Math.cos(Math.atan2(dy, dx)) * (60 + i * 10), vy: Math.sin(Math.atan2(dy, dx)) * (60 + i * 10), life: 0.6, color: "#ffd04a", noGrav: true });
   }
 
+  // ---------------------------------------------------------------- shopkeepers: moving in, drawing, trading
+  // The host checks for valid houses near players every few seconds and moves the next shopkeeper in
+  // (Armorer: after the Bone Colossus). Homes are re-checked too: break a house and its shopkeeper leaves it.
+  let npcTimer = 2, shopNpc = 0;
+  const houseApi = () => ({ W: world.W, H: world.H, getTile, getWall, playerWall: (x, y) => wmods.has(y * world.W + x) });
+  const npcOf = (key) => { for (const m of mobs.all()) if (Mobs.TYPES[m.type].npc && NPCs.byMob[m.type].key === key) return m; return null; };
+  function updateNpcs(dt) {                         // authority only
+    if (!mobs || !world || (npcTimer -= dt) > 0) return;
+    npcTimer = 4;
+    const api = houseApi();
+    const living = NPCs.ORDER.map((k) => npcOf(k)).filter(Boolean);
+    for (const m of living) {                       // still a valid house?
+      if (m.homeKey === undefined || m.homeKey === null) continue;
+      const r = NPCs.checkHouse(api, m.homeX, m.homeY);
+      if (!r.ok || r.key !== m.homeKey) {
+        m.homeKey = null; m.homeX = undefined;
+        const nt = NPCs.byMob[m.type], msg = nt.name + " the " + nt.title + " has no house anymore (" + (r.reason || "it changed") + ")";
+        toast(msg); if (net && net.connected()) net.sendMsg(msg);
+      }
+    }
+    // who needs a house? homeless shopkeepers first, then the next one that hasn't arrived yet
+    let who = living.find((m) => m.homeKey === null || m.homeKey === undefined) || null, type = null;
+    if (!who) type = NPCs.ORDER.find((k) => !npcOf(k) && (!NPCs.TYPES[k].needs || bossDefeated.has(NPCs.TYPES[k].needs)));
+    if (!who && !type) return;
+    const claimed = new Set(living.map((m) => m.homeKey).filter((k) => k !== null && k !== undefined)), tried = new Set();
+    for (const p of mobApi.players()) {
+      const px = Math.floor((p.x + 6) / TS), py = Math.floor((p.y + 14) / TS);
+      for (let y = Math.max(2, py - 30); y < Math.min(world.H - 2, py + 30); y++) for (let x = Math.max(2, px - 45); x < Math.min(world.W - 2, px + 45); x++) {
+        if (!NPCs.FURNITURE.has(getTile(x, y))) continue;
+        const r = NPCs.checkHouse(api, x, y);
+        if (!r.ok || claimed.has(r.key) || tried.has(r.key)) { if (r.key !== undefined) tried.add(r.key); continue; }
+        const [sx, sy] = r.spot, nt = type ? NPCs.TYPES[type] : NPCs.byMob[who.type];
+        if (who) { who.homeKey = r.key; who.homeX = sx; who.homeY = sy; who.x = sx * TS + 2; who.y = (sy + 1) * TS - who.h - 0.01; who.vx = who.vy = 0; }
+        else mobs.spawn(nt.mob, sx * TS + 2, (sy + 1) * TS - 28.01, { force: 1, homeKey: r.key, homeX: sx, homeY: sy, facing: 1 });
+        const msg = nt.name + " the " + nt.title + " has moved in!";
+        toast(msg); if (net && net.connected()) net.sendMsg(msg);
+        return;
+      }
+    }
+  }
+  // right-click a piece of furniture: is this a valid house?
+  function queryHouse(x, y) {
+    const r = NPCs.checkHouse(houseApi(), x, y);
+    toast(r.ok ? "This is a valid house for a shopkeeper (" + r.area + " tiles)." : "Not a valid house: " + r.reason + ".", "housecheck");
+  }
+  function drawNpc(c, m) {
+    const nt = NPCs.byMob[m.type];
+    const now = time, dt = Math.min(0.05, now - (m._lt || now)); m._lt = now;
+    Character.animate(m, dt, { vx: m.vx, vy: m.vy, onGround: m.onGround });
+    Character.draw(c, { x: Math.round(m.x), y: Math.round(m.y), facing: m.facing || 1, look: Object.assign({}, Character.DEFAULTS, nt.look),
+                        anim: m.anim, hurt: false, armor: ["", "", ""], accs: [] });
+    const d = Math.hypot(m.x - player.x, m.y - player.y);
+    if (d < 8 * TS) {                                  // name tag (and how to trade when you're close)
+      c.font = "bold 6px monospace"; c.textAlign = "center";
+      const label = nt.name + " · " + nt.title, lx = Math.round(m.x + m.w / 2), ly = Math.round(m.y) - 4;
+      c.fillStyle = "rgba(0,0,0,0.6)"; c.fillText(label, lx + 0.5, ly + 0.5);
+      c.fillStyle = "#ffe8a0"; c.fillText(label, lx, ly);
+      if (d < 3.5 * TS) { c.fillStyle = "#cfe0ff"; c.fillText("[E] trade", lx, ly - 7); }
+    }
+  }
+  function npcNear(r) {
+    let best = null, bd = r * TS;
+    for (const m of mobs ? mobs.all() : []) {
+      if (!Mobs.TYPES[m.type].npc) continue;
+      const d = Math.hypot(m.x + m.w / 2 - (player.x + 6), m.y + m.h / 2 - (player.y + 14));
+      if (d < bd) { bd = d; best = m; }
+    }
+    return best;
+  }
+  function openShop(m) {
+    const nt = NPCs.byMob[m.type];
+    const goods = nt.shop.filter((g) => !g[3] || bossDefeated.has(g[3])).map(([id, n, price]) => ({ id, n, price }));
+    shopNpc = m.id;
+    UI.openShop({
+      title: nt.name + " the " + nt.title, goods,
+      coins: () => count("coin"),
+      value: (id) => NPCs.value(id),
+      onBuy: (k) => {
+        const g = goods[k];
+        if (count("coin") < g.price) { toast("Not enough coins (" + g.price + " needed).", "nocoins"); return; }
+        if (!roomFor(g.id, g.n)) { toast("No room in your inventory.", "noroom"); return; }
+        removeItem("coin", g.price); give(g.id, g.n);
+        toast("Bought " + g.n + " " + ITEMS[g.id].name + " for " + g.price + " coins.", "bought");
+      },
+      onSell: (stack) => {                             // returns true if they bought it
+        const v = NPCs.value(stack.id);
+        if (!v) { toast(nt.name + " won't buy that.", "nosell"); return false; }
+        give("coin", v * stack.n);
+        toast("Sold " + stack.n + " " + ITEMS[stack.id].name + " for " + v * stack.n + " coins.", "sold");
+        return true;
+      },
+      onClose: () => { shopNpc = 0; }
+    });
+  }
+  function updateShop() {                            // walk away and the shop closes
+    if (!shopNpc) return;
+    const m = mobs && mobs.mobs.get(shopNpc);
+    if (!m || player.dead || Math.hypot(m.x - player.x, m.y - player.y) > 7 * TS) { shopNpc = 0; UI.closeShop(); }
+  }
+
   // ---------------------------------------------------------------- Hell Sanctum: altar, ritual, reset
   const ARTIFACT_FOR = { bones: "relicOfBones", iris: "cursedVoidIris", core: "moltenAbyssCore" };
   const ALTAR_FULL = { bones: T.ALTAR_B, iris: T.ALTAR_I, core: T.ALTAR_C };
@@ -1990,6 +2103,14 @@
       else if (it.kind === "food" && mouse.leftPressed) eat(sel);
       else if ((it.kind === "armor" || it.kind === "accessory") && mouse.leftPressed) quickEquip(sel);
     }
+    if (mouse.rightPressed && mobs) {                         // right-click a shopkeeper to trade
+      const mw = mouseWorld();
+      for (const m of mobs.all()) {
+        if (!Mobs.TYPES[m.type].npc || mw.x < m.x - 2 || mw.x > m.x + m.w + 2 || mw.y < m.y - 2 || mw.y > m.y + m.h + 2) continue;
+        if (Math.hypot(m.x - player.x, m.y - player.y) < 6 * TS) { openShop(m); useCd = 0.3; return; }
+      }
+    }
+    if (mouse.rightPressed && NPCs.FURNITURE.has(getTile(tx, ty)) && getTile(tx, ty) !== T.STORAGE_CHEST && inReach(tx, ty)) { queryHouse(tx, ty); useCd = 0.3; return; }
     if (mouse.rightPressed && def(getTile(tx, ty)).chest && inReach(tx, ty)) { openChest(tx, ty); useCd = 0.2; }
     else if (mouse.rightPressed && def(getTile(tx, ty)).storage && inReach(tx, ty)) { openStorage(tx, ty); useCd = 0.25; return; }
     else if (mouse.rightPressed && def(getTile(tx, ty)).pedestal === 1 && inReach(tx, ty)) { pullSword(tx, ty); useCd = 0.5; return; }
@@ -2748,7 +2869,7 @@
         sendLook();
         toast(info.host ? "Room \"" + info.room + "\" created. Click the room code (top right) to copy it." : "Joined room \"" + info.room + "\"");
       },
-      onWorld: (c) => buildWorld(c.seed, c.mods || [], c.wmods || [], c.lmods || [], c.ex || "", c.W, c.H, c.ct || [], c.dr || [], c.clock, c.mk || []),
+      onWorld: (c) => buildWorld(c.seed, c.mods || [], c.wmods || [], c.lmods || [], c.ex || "", c.W, c.H, c.ct || [], c.dr || [], c.clock, c.mk || [], c.bd || []),
       getWorldForSync: worldForSync,
       onState: (actor, d) => {
         if (!running) return;
@@ -2812,6 +2933,7 @@
       onMapMark: (m, actor) => {
         if (mapui && mapui.addMarker(m.x, m.y, m.k)) toast(((remotes.get(actor) || {}).name || "A teammate") + " pinned " + (m.k === "sanctum" ? "the Hell Sanctum" : "a Sword Shrine") + " on the map (M)");
       },
+      onBossFlag: (f) => { if (f && typeof f.b === "string") bossDefeated.add(f.b); },
       onAltarPlace: (p, actor) => { if (world && net.isMaster()) altarPlace(p.x | 0, p.y | 0, actor); },
       onAltarOk: (g) => { if (world) onAltarOk(g); },
       onRitual: (r) => { if (world) onRitual(r); },
@@ -2870,7 +2992,10 @@
     keys[e.code] = true;
     if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault();
     if (/^Digit[0-9]$/.test(e.code)) { const n = +e.code.slice(5); sel = n === 0 ? 9 : n - 1; changed(); }
-    if (e.code === "KeyE" && !e.repeat) UI.toggleInventory();
+    if (e.code === "KeyE" && !e.repeat) {                     // next to a shopkeeper: trade; otherwise the inventory
+      const npc = !UI.isInvOpen() && running ? npcNear(3.5) : null;
+      if (npc) openShop(npc); else UI.toggleInventory();
+    }
     const mapOpen = mapui && mapui.isOpen();
     if (e.code === "Escape") {
       if (mapOpen) mapui.close();
