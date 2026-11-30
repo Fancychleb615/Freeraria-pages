@@ -172,10 +172,19 @@
       return out;
     },
     isAuthority: mobAuthority, isDay: () => isDay(), myActor,
-    liquidAt: (x, y) => liquidAt(x, y), killed: (res) => mobDied(res, 0)
+    liquidAt: (x, y) => liquidAt(x, y), killed: (res) => mobDied(res, 0),
+    // the Abyssal Wall dissolves player-built blocks in its path (authority; synced as a tile edit)
+    clearBuilt: (x, y) => {
+      const i = y * world.W + x;
+      if (!inb(x, y) || !mods.has(i) || !isSolid(x, y) || def(getTile(x, y)).unbreakable) return;
+      burst(x, y, def(getTile(x, y)).color, 4); setTile(x, y, T.AIR);
+      if (net && net.connected()) net.sendTiles([[x, y, T.AIR, 0]]);
+    },
+    wallEnded: (why) => resetSanctum(why),
+    wallRisen: () => resealPit()
   };
   function hitMob(m, dmg, kx, ky) {
-    if (m.type === "boneColossus" && [...mobs.all()].some((h) => h.type === "colossusHand")) {   // skull is shielded by its hands
+    if (m.type === "abyssWall" || (m.type === "boneColossus" && [...mobs.all()].some((h) => h.type === "colossusHand"))) {   // shielded: hit the weak points
       if (!m.immuneT || time - m.immuneT > 0.4) { floatText(m.x + m.w / 2, m.y - 2, "immune", "#a8a8b8"); m.immuneT = time; }
       return;
     }
@@ -194,10 +203,13 @@
     if (res.type === "boneColossus") {        // boss material + the 2nd boss's summoning item, for every fighter
       lootForFighters("ancientBone", res.x, res.y, [14, 18]);
       lootForFighters("eyeArtifact", res.x, res.y);
+      lootForFighters("relicOfBones", res.x, res.y);                // ritual artifact #1
     }
+    if (res.type === "abyssWall") lootForFighters("abyssalRepeater", res.x, res.y);   // the final boss's prize
     if (res.type === "giantEye") {            // always enough for the Eyeforged Pickaxe (15) plus some toward gear
       lootForFighters("cursedFragment", res.x, res.y, [20, 24]);
       lootForFighters("eyeStaff", res.x, res.y);
+      lootForFighters("cursedVoidIris", res.x, res.y);              // ritual artifact #2
     }
     if (res.lava && liquids) {                // lava slimes leave a puddle of lava behind
       const tx = Math.floor(res.x / TS), ty = Math.floor(res.y / TS);
@@ -498,6 +510,7 @@
   function breakTile(x, y, doGive) {
     const changes = [];
     if (storageHasItems(x, y) || (def(getTile(x, y)).solid && storageHasItems(x, y - 1))) { toast("Empty the chest first", "chestfull"); return changes; }
+    if (def(getTile(x, y)).unbreakable || def(getTile(x, y - 1)).altar || def(getTile(x, y - 1)).altarFull) { toast("Ancient magic protects this.", "unbreakable"); return changes; }
     if (def(getTile(x, y)).pedestal === 1 || getTile(x, y - 1) === T.SWORD_PEDESTAL) { toast("Right-click the sword to pull it out of the stone", "pedestal"); return changes; }
     const remove = (tx, ty) => {
       const id = getTile(tx, ty);
@@ -803,6 +816,7 @@
       if (id === T.AIR || !inReach(tx, ty) || !inb(tx, ty)) return;
       const d = def(id);
       if (d.chest) { openChest(tx, ty); return; }
+      if (d.unbreakable) { flashes.push({ x: tx, y: ty, t: 0.12 }); toast("Ancient magic protects the " + d.name + ".", "unbreakable"); return; }
       if (d.minTier && it.tier < d.minTier) {
         flashes.push({ x: tx, y: ty, t: 0.12 });
         if (d.barrier) {                       // the Underworld's lid: clink, sparks, and a hint
@@ -1091,7 +1105,7 @@
     for (let y = Math.floor(cy - R); y <= Math.ceil(cy + R); y++) for (let x = Math.floor(cx - R); x <= Math.ceil(cx + R); x++) {
       if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) > R || !inb(x, y) || getTile(x, y) === T.AIR) continue;
       const d = def(getTile(x, y));
-      if (d.chest || d.storage || d.pedestal || (d.minTier || 0) >= 3) continue;  // bombs can't crack obsidian/hellstone/mythril or chests
+      if (d.chest || d.storage || d.pedestal || d.unbreakable || (d.minTier || 0) >= 3) continue;  // bombs can't crack obsidian/hellstone/mythril or chests
       changes.push(...breakTile(x, y, true));
     }
     if (net) net.sendTiles(changes);
@@ -1268,6 +1282,8 @@
     const webK = webbed ? 0.3 : 1;
     // horizontal, 1px steps, auto step-up onto 1-tile ledges
     let dx = player.vx * dt * webK;
+    // the Abyssal Maw's suction: you drift toward the wall unless you're hanging on with a grappling hook
+    if (suction && !hooked) dx -= suction * 80 * dt;
     while (Math.abs(dx) > 0) {
       const step = clamp(dx, -1, 1);
       if (!rectHitsSolid(player.x + step, player.y, player.w, player.h)) player.x += step;
@@ -1342,6 +1358,7 @@
     ctx.restore();
   }
 
+  let suction = 0;                          // direction the Abyssal Maw is pulling you (set every frame)
   // ---------------------------------------------------------------- traps: spikes, cobwebs, crumbling floors
   const crumbleT = new Map();             // tile index -> seconds you've been standing on a cracked brick
   function anyTileIn(x, y, w, h, test) {
@@ -1442,7 +1459,17 @@
   // Works for both bosses (Bone Colossus: hands + skull; Eye King: one body).
   const bossTrail = { v: -1, hold: 0, last: 0, id: 0, t: 0 };
   function bossInfo() {
-    let body = null, eye = null, handHp = 0, handMax = 0, hands = 0;
+    let body = null, eye = null, handHp = 0, handMax = 0, hands = 0, wall = null, wallHp = 0;
+    for (const m of mobs.all()) {
+      if (m.type === "abyssWall" && Math.hypot(m.x - player.x, m.y + 160 - player.y) < 120 * TS) wall = m;
+      else if (Mobs.TYPES[m.type].wallPart) wallHp += Math.max(0, m.hp);
+    }
+    if (wall) {
+      const max = wall.maxHp > 1 ? wall.maxHp : 1, rising = Math.min(1, (wall.life || 0) / 3), enr = wall.maxHp > 1 && wallHp < 0.3 * max;
+      const label = wall.hp <= 0 ? "Defeated!" : rising < 1 || wall.maxHp <= 1 ? "it rises from the abyss..." :
+                    enr ? "ENRAGED · beware the suction!" : "strike its eyes and its maw (open = extra damage)";
+      return { id: wall.id, title: "THE ABYSSAL WALL", icon: images.infernalEye, hp: wall.maxHp > 1 ? wallHp * rising : 0, max, marks: [0.3 * max], label, hot: enr };
+    }
     for (const m of mobs.all()) {
       const near = Math.hypot(m.x - player.x, m.y - player.y) < 70 * TS;
       if (m.type === "boneColossus" && near) body = m;
@@ -1515,12 +1542,18 @@
   // ---------------------------------------------------------------- test buttons: gear up, boss room
   function testGear() {
     for (const [slot, id] of [["head", "moltenHelmet"], ["chest", "moltenChest"], ["legs", "moltenLegs"]]) equip[slot] = { id, n: 1 };
-    for (const [id, n] of [["doombringer", 1], ["ancientBlade", 1], ["eyeArtifact", 1], ["ancientSkull", 1], ["eyeforgedPick", 1], ["ancientCompass", 2], ["moltenPick", 1], ["hellBow", 1], ["flamingArrow", 200], ["healPotion", 10], ["manaPotion", 5], ["grapplingHook", 1]]) {
+    for (const [id, n] of [["doombringer", 1], ["ancientBlade", 1], ["eyeArtifact", 1], ["ancientSkull", 1], ["eyeforgedPick", 1], ["ancientCompass", 2], ["relicOfBones", 1], ["cursedVoidIris", 1], ["moltenAbyssCore", 1], ["abyssalCompass", 1], ["moltenPick", 1], ["hellBow", 1], ["flamingArrow", 200], ["healPotion", 10], ["manaPotion", 5], ["grapplingHook", 1]]) {
       if (ITEMS[id] && !inv.some((s) => s && s.id === id && ITEMS[id].max === 1)) give(id, n);
     }
     player.hp = player.maxHp = Math.max(player.maxHp, 100);
     changed();
     toast("Geared up: Molten armor, Doombringer, Ancient Blade, Cursed Eye Artifact, Hell Bow, potions and a grappling hook");
+  }
+  function testSanctum() {
+    const s = world && world.sanctum;
+    if (!s) { toast("This world has no Hell Sanctum"); return; }
+    player.x = (s.x0 + 24) * TS; player.y = s.floor * TS - player.h - 0.01; player.vx = player.vy = 0; player.hook = null;
+    toast("Hell Sanctum: right-click the three pedestals with the ritual artifacts");
   }
   // teleport next to the nearest Sword Shrine and put a fresh sword back in its stone
   function testBossRoom() {
@@ -1618,6 +1651,7 @@
     updateHazards(dt);
     updateTraps(dt);
     updateEmerge(dt);
+    if (mobAuthority()) updateRitual(dt);
     if (music) music.update(dt, isDay(), musicMode());
     if (!player.dead) {
       Character.animate(player, dt, player.hook && player.hook.state === "latched"
@@ -1662,7 +1696,8 @@
           if (!t.dmg || (t.boss && ((m.life || 0) < (t.eyeBoss ? 1 : 3) || m.hp <= 0 || m.st >= 5))) continue;   // harmless while it rises, transforms, leaves or dies
           const touching = Mobs.boxes(m).some(([x, y, w, h]) => overlap(player.x, player.y, player.w, player.h, x + 1, y + 1, w - 2, h - 2));
           if (touching) {
-            applyDamage(t.dmg, (player.x + 6 < m.x + m.w / 2 ? -1 : 1) * 230, -220, t.name, t.burn);
+            if (t.wallBoss) applyDamage(t.dmg, (m.facing || 1) * 560, -340, t.name, true);   // launched away from the wall
+            else applyDamage(t.dmg, (player.x + 6 < m.x + m.w / 2 ? -1 : 1) * 230, -220, t.name, t.burn);
             if (t.projectile) hitMob(m, 99, 0, 0);   // a fireball / stinger / sand ball bursts on you
             else { const set = setBonus(); if (set && set.thorns) hitMob(m, set.thorns, (m.x + m.w / 2 < player.x + 6 ? -1 : 1) * 120, -90); }
             break;
@@ -1770,6 +1805,19 @@
     useCd = 0.5;
     if (!mapui) return;
     const px = (player.x + 6) / TS, py = (player.y + 14) / TS, marked = mapui.markers();
+    if (ITEMS[inv[slot].id].target === "sanctum") {             // Abyssal Compass: the Hell Sanctum
+      const s = world.sanctum;
+      if (!s) { toast("The compass finds nothing in this world.", "compassdone"); return; }
+      const sx = Math.round((s.x0 + s.x1) / 2), sy = s.floor - 10;
+      if (marked.some((m) => m.k === "sanctum")) { toast("The Hell Sanctum is already on your map.", "compassdone"); return; }
+      inv[slot].n--; if (inv[slot].n <= 0) inv[slot] = null;
+      changed();
+      mapui.addMarker(sx, sy, "sanctum");
+      if (net && net.connected()) net.sendMapMark({ x: sx, y: sy, k: "sanctum" });
+      const dx = Math.round(sx - px), dy = Math.round(sy - py);
+      toast("The compass burns red: the Hell Sanctum lies " + Math.abs(dx) + " tiles " + (dx < 0 ? "west" : "east") + " and " + Math.abs(dy) + " tiles " + (dy < 0 ? "up" : "down") + ". Pinned on the map (M).");
+      return;
+    }
     const left = world.structures.filter((s) => s.name === "Sword shrine" && !marked.some((m) => Math.abs(m.x - s.x) < 4 && Math.abs(m.y - s.y) < 4));
     if (!left.length) { toast("The compass needle spins lazily... every Sword Shrine is already on your map.", "compassdone"); return; }
     left.sort((a, b) => Math.hypot(a.x - px, a.y - py) - Math.hypot(b.x - px, b.y - py));
@@ -1781,6 +1829,78 @@
     const dx = Math.round(s.x - px), dy = Math.round(s.y - py);
     toast("The compass glows: a Sword Shrine lies " + Math.abs(dx) + " tiles " + (dx < 0 ? "west" : "east") + " and " + Math.abs(dy) + " tiles " + (dy < 0 ? "up" : "down") + ". Pinned on the map (M).");
     for (let i = 0; i < 14; i++) particles.push({ x: player.x + 6, y: player.y + 10, vx: Math.cos(Math.atan2(dy, dx)) * (60 + i * 10), vy: Math.sin(Math.atan2(dy, dx)) * (60 + i * 10), life: 0.6, color: "#ffd04a", noGrav: true });
+  }
+
+  // ---------------------------------------------------------------- Hell Sanctum: altar, ritual, reset
+  const ARTIFACT_FOR = { bones: "relicOfBones", iris: "cursedVoidIris", core: "moltenAbyssCore" };
+  const ALTAR_FULL = { bones: T.ALTAR_B, iris: T.ALTAR_I, core: T.ALTAR_C };
+  const ALTAR_EMPTY = { bones: T.ALTAR_EMPTY_B, iris: T.ALTAR_EMPTY_I, core: T.ALTAR_EMPTY_C };
+  let ritualT = 0;
+  function placeArtifact(x, y) {
+    const k = def(getTile(x, y)).altar, item = ARTIFACT_FOR[k];
+    if (!count(item)) { toast("This pedestal awaits the " + ITEMS[item].name + ".", "altarneed"); return; }
+    if (!net || !net.connected() || net.isMaster()) altarPlace(x, y, myActor());
+    else net.sendAltarPlace({ x, y });
+  }
+  function altarPlace(x, y, actor) {                // authority only
+    const k = def(getTile(x, y)).altar;
+    if (!k || ritualT > 0 || (mobs && mobs.wallAlive())) return;
+    setTile(x, y, ALTAR_FULL[k]);
+    const g = { a: actor, x, y, i: ARTIFACT_FOR[k] };
+    if (net && net.connected()) { net.sendTiles([[x, y, ALTAR_FULL[k], 0]]); net.sendAltarOk(g); }
+    onAltarOk(g);
+    const s = world.sanctum;
+    if (s && s.altars.every(([ax, ay]) => def(getTile(ax, ay)).altarFull)) {   // all three: begin the ritual
+      ritualT = 2.6;
+      const r = { x: (s.pit[0] + s.pit[1]) / 2, y: s.floor };
+      if (net && net.connected()) net.sendRitual(r);
+      onRitual(r);
+    }
+  }
+  function onAltarOk(g) {
+    if (!ITEMS[g.i]) return;
+    if (g.a === myActor()) removeItem(g.i, 1);
+    const who = g.a === myActor() ? "You place" : ((remotes.get(g.a) || {}).name || "Someone") + " places";
+    toast(who + " the " + ITEMS[g.i].name + " on the altar.");
+    for (let i = 0; i < 16; i++) particles.push({ x: (g.x + 0.5) * TS, y: g.y * TS + 4, vx: (Math.random() - 0.5) * 80, vy: -40 - Math.random() * 90, life: 0.8, color: def(getTile(g.x, g.y)).color || "#ffd04a", noGrav: true });
+    lights.push({ x: g.x + 0.5, y: g.y, s: 1.4, t: 0.8 });
+  }
+  function onRitual(r) {                            // everyone: the abyss tears open
+    toast("The pedestals blaze... the Sealed Abyss tears open!");
+    if (music) music.sfx("ritual");
+    if (Math.hypot(r.x * TS - player.x, r.y * TS - player.y) < 60 * TS) { addShake(4, 2.4); flashT = 0.35; }
+    for (let i = 0; i < 60; i++) particles.push({ x: r.x * TS + (Math.random() - 0.5) * 120, y: r.y * TS, vx: (Math.random() - 0.5) * 160, vy: -60 - Math.random() * 260, life: 1.4, color: i % 3 ? "#ff5a2a" : "#2a0608" });
+  }
+  function updateRitual(dt) {                       // authority: open the seal and let the wall out
+    if (ritualT <= 0) return;
+    ritualT -= dt;
+    if (ritualT > 0) return;
+    const s = world.sanctum, ch = [];
+    if (!s || !mobs) return;
+    for (let x = s.pit[0]; x <= s.pit[1]; x++) { setTile(x, s.floor, T.AIR); ch.push([x, s.floor, T.AIR, 0]); }
+    if (net && net.connected()) net.sendTiles(ch);
+    const fighters = mobApi.players().filter((p) => p.x > s.x0 * TS - 6 * TS && p.x < (s.x1 + 6) * TS).length;
+    if (mobs.summonAbyssWall(s, 1 + 0.35 * Math.max(0, fighters - 1))) {
+      const msg = "THE ABYSSAL WALL RISES FROM THE ABYSS!";
+      toast(msg); if (net && net.connected()) net.sendMsg(msg);
+    }
+  }
+  function resealPit() {                            // authority: close the pit once the wall is out of it
+    const s = world && world.sanctum, ch = [];
+    if (!s) return;
+    for (let x = s.pit[0]; x <= s.pit[1]; x++) { setTile(x, s.floor, T.ABYSS_SEAL); ch.push([x, s.floor, T.ABYSS_SEAL, 0]); }
+    if (net && net.connected()) net.sendTiles(ch);
+  }
+  // after the fight (or a wipe), reseal the pit and empty the pedestals so it can be fought again
+  function resetSanctum(why) {                      // authority only
+    const s = world && world.sanctum;
+    if (!s) return;
+    const ch = [];
+    for (let x = s.pit[0]; x <= s.pit[1]; x++) { setTile(x, s.floor, T.ABYSS_SEAL); ch.push([x, s.floor, T.ABYSS_SEAL, 0]); }
+    for (const [ax, ay, k] of s.altars) { setTile(ax, ay, ALTAR_EMPTY[k]); ch.push([ax, ay, ALTAR_EMPTY[k], 0]); }
+    if (net && net.connected()) net.sendTiles(ch);
+    const msg = why === "dead" ? "The abyss falls silent. The seal reforms and the altar goes dark." : "The Abyssal Wall sinks back into the abyss... the seal reforms.";
+    toast(msg); if (net && net.connected()) net.sendMsg(msg);
   }
 
   const colossusAlive = () => !!mobs && [...mobs.all()].some((m) => m.type === "boneColossus");
@@ -1873,6 +1993,7 @@
     if (mouse.rightPressed && def(getTile(tx, ty)).chest && inReach(tx, ty)) { openChest(tx, ty); useCd = 0.2; }
     else if (mouse.rightPressed && def(getTile(tx, ty)).storage && inReach(tx, ty)) { openStorage(tx, ty); useCd = 0.25; return; }
     else if (mouse.rightPressed && def(getTile(tx, ty)).pedestal === 1 && inReach(tx, ty)) { pullSword(tx, ty); useCd = 0.5; return; }
+    else if (mouse.rightPressed && def(getTile(tx, ty)).altar && inReach(tx, ty)) { placeArtifact(tx, ty); useCd = 0.4; return; }
     if (mouse.right && useCd <= 0) {
       let slot = it && (it.kind === "tile" || it.kind === "wall") ? sel : lastPlaceSlot;
       const ps = slot >= 0 ? inv[slot] : null;
@@ -2057,15 +2178,21 @@
   function updateEmerge(dt) {
     shakeT = Math.max(0, shakeT - dt);
     flashT = Math.max(0, flashT - dt);
+    suction = 0;
     if (!mobs) return;
+    let suctionNow = 0;
     for (const m of mobs.all()) {
       if (m.type === "boneColossus" && m.hp <= 0) bossDeathFx(m, dt);
       if (m.type === "giantEye") eyeFx(m, dt);
+      if (m.type === "abyssWall") wallFx(m, dt);
+      if (m.type === "abyssMaw" && m.st === 6 && world.sanctum && player.x > world.sanctum.x0 * TS - 4 * TS && player.x < (world.sanctum.x1 + 4) * TS) suctionNow = 1;
+      if (m.type === "abyssMaw" && m.st !== m._seenSt) { m._seenSt = m.st; if (m.st === 5) { toast("The Abyssal Maw inhales... grab onto something!", "inhale"); if (music) music.sfx("wallRoar"); } }
       if (m.type === "colossusHand") {                              // a fist just slammed into the floor
         if ((m._pvy || 0) > 380 && Math.abs(m.vy) < 60 && Math.hypot(m.x - player.x, m.y - player.y) < 30 * TS) addShake(3.5, 0.25);
         m._pvy = m.vy;
       }
     }
+    suction = suctionNow;
     for (const m of mobs.all()) {
       if (m.type !== "boneColossus" || (m.life || 0) >= 3) continue;
       if (Math.hypot(m.x - player.x, m.y - player.y) > 40 * TS) continue;
@@ -2084,8 +2211,9 @@
   function musicMode() {
     if (!world || !mobs || player.dead) return "";
     for (const m of mobs.all()) {
-      if (Math.hypot(m.x - player.x, m.y - player.y) > 70 * TS) continue;
+      if (Math.hypot(m.x - player.x, m.y - player.y) > (m.type === "abyssWall" ? 120 : 70) * TS) continue;
       if (m.type === "giantEye" && m.st !== 6) return "eyeBoss";
+      if (m.type === "abyssWall") return "hellBoss";
       if (m.type === "boneColossus") return "boss";
     }
     const p = shrinePedestalHere();
@@ -2132,6 +2260,22 @@
         const a = Math.random() * Math.PI * 2, s = 60 + Math.random() * 280;
         particles.push({ x: cx, y: cy, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 60, life: 1.3, color: i % 3 ? "#c8202a" : (i % 2 ? "#f0d8d0" : "#6a0e22") });
       }
+    }
+  }
+
+  // the Abyssal Wall: rumble while it rises; on death, gore bursts down its whole height, then it collapses
+  function wallFx(m, dt) {
+    const near = Math.hypot(m.x - player.x, m.y + 160 - player.y) < 70 * TS;
+    if ((m.life || 0) < 3 && near) { addShake(3, 0.15); if (Math.random() < dt * 30) particles.push({ x: m.x + Math.random() * 64, y: world.sanctum ? world.sanctum.floor * TS : m.y, vx: (Math.random() - 0.5) * 140, vy: -120 - Math.random() * 200, life: 1, color: Math.random() < 0.5 ? "#6a2a2a" : "#ff5a2a" }); }
+    if (m.hp > 0) return;
+    if (!m.fxStart) { m.fxStart = 1; if (near) { hitStop = 0.2; flashT = 0.4; addShake(6, 1.2); } toast("The Abyssal Wall convulses and tears apart!"); }
+    if (Math.random() < dt * 50) {
+      const y = m.y + Math.random() * m.h;
+      particles.push({ x: m.x + Math.random() * m.w, y, vx: (Math.random() - 0.5) * 200, vy: -80 - Math.random() * 160, life: 1, color: Math.random() < 0.6 ? "#8a1a24" : "#f0e6d0" });
+    }
+    if ((m.deathT || 0) > 3.2 && !m.fxBurst) {
+      m.fxBurst = 1; if (near) { flashT = 0.35; addShake(7, 0.6); }
+      for (let i = 0; i < 120; i++) particles.push({ x: m.x + 32, y: m.y + Math.random() * m.h, vx: (Math.random() - 0.5) * 420, vy: (Math.random() - 0.7) * 300, life: 1.5, color: i % 3 ? "#8a1a24" : (i % 2 ? "#ff7a1e" : "#f0e6d0") });
     }
   }
 
@@ -2544,7 +2688,7 @@
     downloadPlayer: () => downloadSave("frplayer", () => SaveFiles.encodePlayer({
       inv, equip, sel, profile, name: player.name
     })),
-    testCabin, testKit, skipTime, toHell, testGear, testBossRoom, customize: () => Character.openEditor(),
+    testCabin, testKit, skipTime, toHell, testGear, testBossRoom, testSanctum, customize: () => Character.openEditor(),
     get music() { return music; },
     toggleMap: () => { if (mapui && running) mapui.toggle(playerCenter(), canvas); }
   };
@@ -2666,8 +2810,11 @@
       onShrinePull: (p, actor) => { if (world && net.isMaster()) shrinePull(p.x | 0, p.y | 0, actor); },
       onShrineGive: (g) => { if (world) onShrineGive(g); },
       onMapMark: (m, actor) => {
-        if (mapui && mapui.addMarker(m.x, m.y, m.k)) toast(((remotes.get(actor) || {}).name || "A teammate") + " pinned a Sword Shrine on the map (M)");
+        if (mapui && mapui.addMarker(m.x, m.y, m.k)) toast(((remotes.get(actor) || {}).name || "A teammate") + " pinned " + (m.k === "sanctum" ? "the Hell Sanctum" : "a Sword Shrine") + " on the map (M)");
       },
+      onAltarPlace: (p, actor) => { if (world && net.isMaster()) altarPlace(p.x | 0, p.y | 0, actor); },
+      onAltarOk: (g) => { if (world) onAltarOk(g); },
+      onRitual: (r) => { if (world) onRitual(r); },
       onEyeSummon: (p) => { if (world && net.isMaster()) summonBoss(p.b === "boneColossus" ? "boneColossus" : "giantEye", p.x | 0, p.y | 0); },
       onLiquidEdit: (e) => {
         if (!liquids || !net.isMaster() || !inb(e.x | 0, e.y | 0)) return;

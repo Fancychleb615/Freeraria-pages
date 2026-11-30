@@ -130,18 +130,18 @@
 
     // ---- map markers: pins placed by an Ancient Compass (or shared by teammates). Only the pin is shown;
     // the area around it stays hidden until someone explores it.
-    const markers = [];                              // { x, y, k: "arena" }
+    const markers = [];                              // { x, y, k: "arena" | "sanctum" }
+    const MARK_STYLE = { arena: ["⚔", "#ffd04a", "Sword Shrine"], sanctum: ["☠", "#ff5a2a", "Hell Sanctum"] };
     const markKey = storeKey + "-marks";
     try { for (const m of JSON.parse(localStorage.getItem(markKey) || "[]")) addMarker(m.x, m.y, m.k); } catch (e) { /* none */ }
     function addMarker(x, y, k) {
       x = Math.round(+x); y = Math.round(+y);
       if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x >= W || y >= H) return false;
       if (markers.some((m) => Math.abs(m.x - x) < 4 && Math.abs(m.y - y) < 4)) return false;
-      markers.push({ x, y, k: k || "arena" });
+      markers.push({ x, y, k: MARK_STYLE[k] ? k : "arena" });
       try { localStorage.setItem(markKey, JSON.stringify(markers)); } catch (e) { /* blocked */ }
       return true;
     }
-    const MARK_STYLE = { arena: ["⚔", "#ffd04a", "Sword Shrine"] };
     function drawPin(g, x, y, m, size, label) {
       const [ic, col, name] = MARK_STYLE[m.k] || MARK_STYLE.arena;
       const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260);
@@ -317,7 +317,7 @@
       };
       for (const b of Biomes.LIST) sw2(b.map, b.name);
       sw2("#7d7d86", "Stone"); sw2("#ff7a24", "Lava"); sw2("#2f6fd8", "Water"); sw2("#4a1408", "Underworld"); sw2("#0b0d18", "Unexplored");
-      ctx.fillStyle = "#ffd04a"; ctx.fillText("⚔ marked shrine", lx, ly); lx += 130;
+      ctx.fillStyle = "#ffd04a"; ctx.fillText("⚔ ☠ pins", lx, ly); lx += 80;
       ctx.fillStyle = "#fff36a"; ctx.fillText("★ spawn", lx, ly); lx += 80;
       ctx.fillStyle = "#ffd27a"; ctx.fillText("⌂ ▲ ♜ structures", lx, ly); lx += 170;
       if (view.hover) {
@@ -359,8 +359,8 @@
       markIndex(i) { this.markTile(i % W, (i / W) | 0); },
       reveal, flush, save, exportExplored, importExplored, drawMinimap, drawFull, isExplored,
       addMarker, markers: () => markers.slice(),
-      exportMarkers: () => markers.map((m) => [m.x, m.y]),
-      loadMarkers(list) { for (const e of list || []) if (Array.isArray(e)) addMarker(e[0], e[1], "arena"); },
+      exportMarkers: () => markers.map((m) => [m.x, m.y, m.k]),
+      loadMarkers(list) { for (const e of list || []) if (Array.isArray(e)) addMarker(e[0], e[1], MARK_STYLE[e[2]] ? e[2] : "arena"); },
       // reveal the fog cell holding tile (tx, ty)
       see(tx, ty) { if (tx >= 0 && ty >= 0 && tx < W && ty < H) setCell(Math.floor(ty / CELL) * cwid + Math.floor(tx / CELL)); },
       isOpen: () => view.open,

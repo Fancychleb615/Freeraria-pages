@@ -12,9 +12,10 @@
     day: "./audio/day.mp3",
     night: "./audio/night.mp3",
     boss: "./audio/boss.mp3",       // Bone Colossus fight
-    eyeBoss: "./audio/eyeboss.mp3"  // Eye King fight: until this file exists the Bone Colossus theme plays instead
+    eyeBoss: "./audio/eyeboss.mp3", // Eye King fight: until this file exists the Bone Colossus theme plays instead
+    hellBoss: "./audio/hellboss.mp3" // the Abyssal Wall: same fallback until the file exists
   };
-  const FADE = { day: 4, night: 4, boss: 1.5, eyeBoss: 1.5 };   // seconds to fade a track fully in or out
+  const FADE = { day: 4, night: 4, boss: 1.5, eyeBoss: 1.5, hellBoss: 1.5 };   // seconds to fade a track fully in or out
   // Sound effect slots: drop files at these paths and they play; missing ones are simply silent.
   // Each is only requested the first time it's needed.
   const SFX = {
@@ -24,7 +25,9 @@
     eyeRoar: "./audio/sfx/eye_roar.mp3",       // transforms into its second phase
     eyeDeath: "./audio/sfx/eye_death.mp3",     // bursts on death
     bossDeath: "./audio/sfx/boss_death.mp3",   // the Bone Colossus shatters
-    clink: "./audio/sfx/clink.mp3"             // a pickaxe bouncing off Lava Rock
+    clink: "./audio/sfx/clink.mp3",            // a pickaxe bouncing off Lava Rock
+    ritual: "./audio/sfx/ritual.mp3",          // the altar is complete: the abyss tears open
+    wallRoar: "./audio/sfx/wall_roar.mp3"      // the Abyssal Wall inhales (suction telegraph)
   };
   const SILENT_FADE = 2;                           // seconds to fade to silence (e.g. walking into a Sword Shrine)
   const SILENCE = 0.003;                           // samples quieter than this at either end are trimmed
@@ -92,8 +95,8 @@
       // call every frame: day = daytime in the game; mode = "boss" (in a boss fight), "silent" (no music,
       // e.g. inside a Sword Shrine before the fight) or "" (normal day / night music)
       update(dt, day, mode) {
-        if (mode === "eyeBoss") mode = tracks.eyeBoss && tracks.eyeBoss.buffer ? "eyeBoss" : "boss";   // fallback until the file exists
-        want = mode === "boss" || mode === "eyeBoss" ? mode : (mode === "silent" ? "" : (day ? "day" : "night"));
+        if (mode === "eyeBoss" || mode === "hellBoss") mode = tracks[mode] && tracks[mode].buffer ? mode : "boss";   // fallback until the file exists
+        want = mode === "boss" || mode === "eyeBoss" || mode === "hellBoss" ? mode : (mode === "silent" ? "" : (day ? "day" : "night"));
         if (!ctx) return;
         master.gain.setTargetAtTime(muted ? 0 : volume, ctx.currentTime, 0.05);
         for (const [name, t] of Object.entries(tracks)) {
