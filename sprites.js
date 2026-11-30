@@ -1763,6 +1763,100 @@
     }, "#1e1814");
   }
 
+  // ================================================================ v1.19: Hell Sanctum + the Abyssal Wall
+  function abyssSeal() {
+    return tex((x, y) => {
+      const rune = (x === 3 && y > 2 && y < 13) || (x === 12 && y > 2 && y < 13) || (y === 3 && x > 3 && x < 12) || (y === 12 && x > 3 && x < 12) ||
+                   (Math.abs(x - y) < 1 && x > 4 && x < 11) || (Math.abs(x + y - 15) < 1 && x > 4 && x < 11);
+      if (rune) return hp(x, y, 81) > 0.3 ? "#ff3a2a" : "#ff8a4a";
+      const n = hp(x, y, 82); return n > 0.8 ? "#3a1a22" : (n < 0.2 ? "#120608" : "#22100e");
+    });
+  }
+  function hellPlatform() {
+    const { c, g } = canvas();
+    g.fillStyle = "#9a3a30"; g.fillRect(0, 0, 16, 1);
+    g.fillStyle = "#6a2222"; g.fillRect(0, 1, 16, 3);
+    g.fillStyle = "#2a0c0c"; g.fillRect(0, 4, 16, 1); g.fillRect(7, 1, 1, 3); g.fillRect(15, 1, 1, 3);
+    g.fillStyle = "#ff7a1e"; g.fillRect(3, 2, 1, 1); g.fillRect(11, 3, 1, 1);
+    return c;
+  }
+  function relicOfBones() {
+    return shape((x, y) => {
+      if (seg(x, y, 2.5, 13.5, 13.5, 2.5).d < 1 || seg(x, y, 2.5, 2.5, 13.5, 13.5).d < 1) return "#d6cdb4";   // crossed bones
+      const d = Math.hypot(x - 8, y - 7.5);
+      if (d < 4.3) {
+        if (Math.hypot(x - 6.4, y - 7.5) < 1.1 || Math.hypot(x - 9.6, y - 7.5) < 1.1) return "#5affd8";
+        return x + y < 15 ? "#fffaf0" : "#e6dec8";
+      }
+      if (y > 10.5 && y < 13 && Math.abs(x - 8) < 2.6) return Math.floor(x) % 2 ? "#e6dec8" : "#140c10";
+      return null;
+    }, "#1e1814");
+  }
+  function cursedVoidIris() {
+    return shape((x, y) => {
+      const d = Math.hypot(x - 8, y - 8);
+      if (d > 6.5) return null;
+      if (d < 1.6) return "#000000";
+      if (d < 3.6) { const a = Math.atan2(y - 8, x - 8); return Math.abs(Math.sin(a * 5)) < 0.3 ? "#e08aff" : "#7a2ab8"; }
+      if (d < 4.4) return "#2a0a3a";
+      return x + y < 15 ? "#4a2a5a" : "#1a0a24";
+    }, "#0a0410");
+  }
+  function moltenAbyssCore() {
+    return shape((x, y) => {
+      const d = Math.hypot(x - 8, y - 8);
+      if ((Math.abs(x - 8) < 0.7 || Math.abs(y - 8) < 0.7 || Math.abs(x - y) < 0.7 || Math.abs(x + y - 16) < 0.7) && d > 3.5 && d < 7) return "#3a2a52";   // obsidian cage
+      if (d < 1.4) return "#fffbe0";
+      if (d < 3) return "#ffd04a";
+      if (d < 4.6) return "#ff6a1e";
+      if (d < 5.2) return "#8a1a0a";
+      return null;
+    }, "#1a0a08");
+  }
+  function abyssalCompass() {
+    return shape((x, y) => {
+      const d = Math.hypot(x - 8, y - 8.5);
+      if (d > 6.6) return null;
+      if (d > 5.4) return x + y < 16 ? "#6a2a2a" : "#2a0c0c";
+      if (seg(x, y, 8, 8.5, 11, 4.5).d < 0.8) return "#ff5a2a";
+      if (seg(x, y, 8, 8.5, 5, 12.5).d < 0.8) return "#6a6a74";
+      return d < 1 ? "#ffd04a" : "#1a0a0e";
+    }, "#0a0204");
+  }
+  function abyssalRepeater() { return bow("#ffb04a", { m: "#6a1418", l: "#c84a3a", d: "#2a0608" }); }
+  function infernalEye() {
+    const cx = 18, cy = 18;
+    return shape((x, y) => {
+      const d = Math.hypot(x - cx, y - cy);
+      if (d > 16) return null;
+      const df = Math.hypot(x - (cx + 7), y - cy);
+      if (df < 2.4) return "#140404";
+      if (df < 6.4) { const a = Math.atan2(y - cy, x - cx - 7); return Math.abs(Math.sin(a * 6)) < 0.25 ? "#ffe08a" : (df < 4.4 ? "#ff7a1e" : "#c8301a"); }
+      if (d > 7 && Math.abs(Math.sin(Math.atan2(y - cy, x - cx) * 5 + d * 0.5)) < 0.1) return "#c8203a";
+      const s = (x - cx) * -0.04 + (y - cy) * 0.05 + d / 16 * 0.6;
+      return s < 0.15 ? "#ffe0d0" : (s < 0.5 ? "#e8b0a0" : (s < 0.85 ? "#b87060" : "#7a3a30"));
+    }, "#2a0808", 36, 36);
+  }
+  function abyssLeech() {
+    return shape((x, y) => {
+      for (let k = 0; k < 4; k++) if (Math.hypot(x - (3 + k * 3), y - 5 - Math.sin(k) * 0.8) < 2.4 - k * 0.2) return k === 3 ? "#ff5a3a" : (k % 2 ? "#8a1a28" : "#a8283a");
+      return null;
+    }, "#2a0408", 14, 10);
+  }
+  function hellBolt() { return shape((x, y) => { const d = Math.hypot(x - 4, y - 4); return d < 1.4 ? "#fffbe0" : (d < 3.4 ? "#ff6a1e" : null); }, "#4a0a04", 8, 8); }
+  // altar pedestal (empty: a faint glyph of the artifact it wants; full: the artifact, glowing)
+  function altarTile(art, full) {
+    const { c, g } = canvas();
+    g.fillStyle = "#1a0a0a"; g.fillRect(2, 9, 12, 7);
+    g.fillStyle = "#4a2a2a"; g.fillRect(3, 10, 10, 6);
+    g.fillStyle = "#6a3a32"; g.fillRect(3, 10, 10, 1); g.fillRect(1, 15, 14, 1);
+    g.fillStyle = full ? "#ffd04a" : "#8a4a3a"; g.fillRect(5, 12, 6, 1);
+    g.globalAlpha = full ? 1 : 0.25;
+    g.drawImage(art, 2, -2, 12, 12);
+    g.globalAlpha = 1;
+    return c;
+  }
+
   const GIANTS = {
     greatblade:    { d: "#5a6270", m: "#b4bac4", l: "#eef1f6", tip: "#ffffff", fuller: "#3e4654", guard: "#3a2a1e", leaf: "#4a9a34", leafL: "#9ad860", gem: "#3a8ae8", grip: "#4a3424" },
     titanClaymore: { d: "#4a5878", m: "#9aa8c8", l: "#e8f0ff", tip: "#ffffff", fuller: "#34405e", guard: "#8a6a18", leaf: "#d8a830", leafL: "#fff1a6", gem: "#e03a3a", grip: "#3a2a4a" },
@@ -1949,6 +2043,9 @@
     mushroomGrass: ["MushroomGrass.png"], mushroomCap: ["MushroomCap.png"], mushroomStem: ["MushroomStem.png"],
     bookshelf: ["Bookshelf.png"], swordPedestal: ["SwordPedestal.png"], pedestal: ["Pedestal.png"], icicle: ["Icicle.png"],
     lavaRock: ["LavaRock.png"], ancientBone: ["AncientBone.png"], cursedFragment: ["CursedEyeFragment.png"], ancientSkull: ["AncientSkull.png"], ancientCompass: ["AncientCompass.png"],
+    abyssSeal: ["AbyssSeal.png"], hellPlatform: ["HellbrickBridge.png"], relicOfBones: ["RelicOfBones.png"], cursedVoidIris: ["CursedVoidIris.png"],
+    moltenAbyssCore: ["MoltenAbyssCore.png"], abyssalCompass: ["AbyssalCompass.png"], abyssalRepeater: ["AbyssalRepeater.png"],
+    infernalEye: ["InfernalEye.png"], abyssLeech: ["AbyssLeech.png"], hellBolt: ["HellBolt.png"],
     eyeforgedPick: ["EyeforgedPickaxe.png"], eyeforgedSword: ["EyeforgedBlade.png"], boneBow: ["BonewardenBow.png"],
     giantEye: ["GiantEye.png"], giantEyeMaw: ["GiantEyeMaw.png"], eyeBolt: ["EyeBolt.png"], eyeArtifact: ["EyeArtifact.png"], eyeStaff: ["EyeStaff.png"],
     bucket: ["Bucket.png"], waterBucket: ["WaterBucket.png"], lavaBucket: ["LavaBucket.png"],
@@ -2031,6 +2128,9 @@
       // v1.9
       spikes, cobweb, crumbleBrick, glowMushroom, mushroomGrass, mushroomCap, mushroomStem, bookshelf, swordPedestal, pedestal, icicle,
       lavaRock, ancientBone, cursedFragment, ancientSkull, ancientCompass,
+      abyssSeal, hellPlatform, relicOfBones, cursedVoidIris, moltenAbyssCore, abyssalCompass, abyssalRepeater, infernalEye, abyssLeech, hellBolt,
+      altarEmptyB: () => altarTile(relicOfBones(), false), altarEmptyI: () => altarTile(cursedVoidIris(), false), altarEmptyC: () => altarTile(moltenAbyssCore(), false),
+      altarB: () => altarTile(relicOfBones(), true), altarI: () => altarTile(cursedVoidIris(), true), altarC: () => altarTile(moltenAbyssCore(), true),
       eyeforgedPick: () => pickaxe(PAL.eyeforged), eyeforgedSword: () => sword(PAL.eyeforged), boneBow: () => bow("#f4eedc", PAL.bonewarden),
       giantEye: () => giantEye(false), giantEyeMaw: () => giantEye(true), eyeBolt, eyeArtifact, eyeStaff,
       bucket: () => bucketIcon(null), waterBucket: () => bucketIcon("#2f6fd8", "#8ac4ff"), lavaBucket: () => bucketIcon("#ff6a1e", "#ffd04a"),

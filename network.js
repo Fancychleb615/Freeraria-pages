@@ -25,6 +25,11 @@
 //  22 LIQUID_EDIT a bucket scooped or poured liquid { x, y, v: raw cell value }, sent to the Master Client
 //                 (who runs the liquid simulation and broadcasts the result as LIQUID)
 //   (liquid values: 0 empty, 1-8 lava, 17-24 water: 16 + level)
+//  25 ALTAR_PLACE  "I'm placing an artifact on this Hell Sanctum pedestal" { x, y }, sent to the Master Client
+//  26 ALTAR_OK     the Master Client's answer to everyone { a: who, x, y, i: item } (the pedestal itself changes
+//                  as a TILES edit; the placer only gives up the artifact once this arrives)
+//  27 RITUAL       all three artifacts are in: play the opening effects { x, y } (the seal opening and the boss
+//                  arrive as TILES edits and mobs)
 //  24 MAP_MARK    an Ancient Compass pinned a Sword Shrine on the map { x, y, k: "arena" } (to everyone)
 //   (WORLD also carries mk: [[x, y], ...] map markers, for players who join)
 //  23 EYE_SUMMON  a player used a boss summon { x, y, b: "giantEye" (Cursed Eye Artifact, night only) |
@@ -39,7 +44,8 @@
 (function () {
   const EV = { STATE: 1, TILES: 2, WORLD: 3, SWING: 4, DAMAGE: 5, REQ_WORLD: 6, PROJ: 7, MSG: 8, MOBS: 9, MOB_HIT: 10, MOB_DIE: 11, TIME: 12, LIQUID: 13, LOOK: 14,
                CHEST: 15, CHEST_LOCK: 16, DROP: 17, DROP_REQ: 18, DROP_TAKE: 19,
-               SHRINE_PULL: 20, SHRINE_GIVE: 21, LIQUID_EDIT: 22, EYE_SUMMON: 23, MAP_MARK: 24 };
+               SHRINE_PULL: 20, SHRINE_GIVE: 21, LIQUID_EDIT: 22, EYE_SUMMON: 23, MAP_MARK: 24,
+               ALTAR_PLACE: 25, ALTAR_OK: 26, RITUAL: 27 };
 
   function isConfigured() {
     const id = window.PHOTON_CONFIG && window.PHOTON_CONFIG.APP_ID;
@@ -101,6 +107,9 @@
       sendShrinePull(p) { net.send(EV.SHRINE_PULL, p, lbc.myRoomMasterActorNr()); },
       sendShrineGive(g) { net.send(EV.SHRINE_GIVE, g); },
       sendMapMark(m) { net.send(EV.MAP_MARK, m); },
+      sendAltarPlace(p) { net.send(EV.ALTAR_PLACE, p, lbc.myRoomMasterActorNr()); },
+      sendAltarOk(g) { net.send(EV.ALTAR_OK, g); },
+      sendRitual(r) { net.send(EV.RITUAL, r); },
       sendEyeSummon(p) { net.send(EV.EYE_SUMMON, p, lbc.myRoomMasterActorNr()); },
       sendLiquidEdit(e) { net.send(EV.LIQUID_EDIT, e, lbc.myRoomMasterActorNr()); },
       leave() { try { lbc.disconnect(); } catch (e) { /* ignore */ } }
@@ -189,6 +198,9 @@
         case EV.LIQUID_EDIT: handlers.onLiquidEdit(content, actorNr); break;
         case EV.EYE_SUMMON: handlers.onEyeSummon(content, actorNr); break;
         case EV.MAP_MARK: handlers.onMapMark(content, actorNr); break;
+        case EV.ALTAR_PLACE: handlers.onAltarPlace(content, actorNr); break;
+        case EV.ALTAR_OK: handlers.onAltarOk(content, actorNr); break;
+        case EV.RITUAL: handlers.onRitual(content, actorNr); break;
         case EV.REQ_WORLD:
           if (net.isMaster()) net.send(EV.WORLD, handlers.getWorldForSync(), actorNr);
           break;

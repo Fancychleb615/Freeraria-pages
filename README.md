@@ -285,6 +285,40 @@ its pupil toward its target. 3200 HP solo, 30 contact damage, a bit faster than 
 - Online, the host spawns it (EYE_SUMMON) and runs it like any mob; its attack state travels with the mob sync so
   everyone sees the telegraphs.
 
+### The Hell Sanctum and the Abyssal Wall (final boss)
+- **The Sanctum:** one per world, generated from the seed on the Underworld floor: a sealed hellbrick corridor
+  150 tiles long and 20 tall, with three levels of one-way bridges, obsidian pillars, braziers and torches. You enter
+  at the far end; at the other end is the **Sealed Abyss** (a pit covered by glowing Abyss Seal runes) and a
+  **3-pedestal ritual altar**. Seal, altar and pedestals can't be mined or bombed. Lava next to it is filled in so
+  it never floods.
+- **Abyssal Compass** (hellforge: 6 hellstone bars, 10 obsidian, 3 magma gel) pins the Sanctum (☠) on the map.
+- **The ritual artifacts** (each a drop and craftable at the hellforge, so a world can't get stuck):
+  1. **Relic of Bones**: the Bone Colossus drops one per fighter, or 20 Ancient Bones + 8 hellstone bars.
+  2. **Cursed Void Iris**: the Eye King drops one per fighter, or 20 Cursed Eye Fragments + 8 hellstone bars.
+  3. **Molten Abyss Core**: in about 1 in 20 Underworld chests, or an expensive recipe (40 hellstone bars,
+     30 obsidian, 20 magma gel, 6 demon horns, 6 serpent scales).
+- **The altar:** right-click a pedestal with its artifact to place it (the host confirms, so it's only used up once
+  it's accepted; everyone sees the glowing artifact). When all three are in, the room shakes and flashes, the seal
+  bursts open, and **the Abyssal Wall** rises out of the pit (the pit closes again once it's out).
+- **The Abyssal Wall:** a towering wall of flesh across the whole corridor that advances toward the far end.
+  - Its body can't be hurt: hit its **two Infernal Eyes** (2400 HP each) and its **Abyssal Maw** (3600; takes
+    +50% damage while open). All three gone = it dies. +35% HP per extra player.
+  - Eyes: aimed hellfire volleys, and telegraphed (glowing) sweeping flame beams. Maw: opens to spit Abyss Leeches.
+  - Pacing: it speeds up if the party gets far ahead and eases off when you're close. It dissolves blocks that
+    players placed in its path so nobody gets snagged (the arena itself is left alone).
+  - Touching its teeth: 50 damage, you catch fire and get **launched forward** away from it (no instant death).
+  - Reaching the far end: it slams into it (a big hit for anyone caught there) and retreats to the middle.
+  - **Enraged under 30%:** faster attacks, longer tendrils, and a telegraphed **suction** (the maw inhales first):
+    you drift toward the wall unless you hang on with a grappling hook.
+  - Death: it convulses, gore bursts down its whole height, then it collapses. Every fighter gets an
+    **Abyssal Repeater** (22 damage, very fast, flaming arrows).
+  - Afterwards (or if the party wipes / leaves for a few seconds) the seal reforms and the pedestals empty, so it
+    can be fought again.
+- Online: the host confirms artifacts (ALTAR_PLACE / ALTAR_OK), plays the ritual (RITUAL), opens and closes the seal
+  as tile edits and runs the boss like any mob.
+- Music: `./audio/hellboss.mp3` plays during the fight once you add it (until then the boss theme). Sound slots:
+  `ritual.mp3`, `wall_roar.mp3` (the inhale). Test button: Settings -> *Go to the Hell Sanctum*.
+
 ### Progression (v1.16)
 Ore sets -> **Bone Colossus** (Bonewarden gear) -> **Eye King** (Eyeforged gear + pickaxe) -> **Underworld** (Molten).
 - **Pickaxe tiers** decide what you can mine: tier 1 (wood, cactus) copper · 2 (copper) iron · 3 (iron, silver)
@@ -446,7 +480,7 @@ below to `assets/` and push; it's picked up automatically.
 | **Biome mobs** | `Scorpion.png` (16×10), `Vulture.png` (18×12), `Antlion.png` (16×12), `SandBall.png` (8×8), `Mummy.png` (14×28), `ArcticFox.png` (16×10), `Penguin.png` (10×13), `IceSlime.png` (16×16), `Wolf.png` (20×13), `Frog.png` (10×8), `Parrot.png` (12×10), `JungleSlime.png` (16×16), `Hornet.png` (14×12), `StingerShot.png` (8×8, flying right) |
 | **Doors** | `DoorClosed.png` (16×32), `DoorOpen.png` (16×32: the open door seen edge-on at the right side; mirrored for the other side). Generated ones take their colour from your `Wood Door open.png`, which stays the Wooden Door item icon |
 | **Storage chest** | `StorageChest.png` (16×16) |
-| **Underground (v1.9)** | `Spikes.png`, `Cobweb.png`, `CrackedBrick.png`, `GlowingMushroom.png`, `MushroomGrass.png`, `MushroomCap.png`, `MushroomStem.png`, `Bookshelf.png`, `SwordPedestal.png`, `Pedestal.png`, `Icicle.png`, `GiantEye.png` / `GiantEyeMaw.png` (48×48, looking right), `EyeBolt.png` (8×8), `EyeArtifact.png`, `EyeStaff.png`, `Bucket.png`, `WaterBucket.png`, `LavaBucket.png`, `ColossusSkull.png` (48×40), `ColossusJaw.png` (34×13), `ColossusRibs.png` (48×42), `ColossusRibsOpen.png` (60×42), `ColossusVertebra.png` (14×9), `ColossusBone.png` (40×10, lying flat), `ColossusHand.png` (32×30), `ColossusFist.png` (30×26), `BoneShard.png` (8×8), `Shockwave.png` (20×14), `FallingBone.png` (10×22), `BoneMark.png` (16×6) |
+| **Underground (v1.9)** | `Spikes.png`, `Cobweb.png`, `CrackedBrick.png`, `GlowingMushroom.png`, `MushroomGrass.png`, `MushroomCap.png`, `MushroomStem.png`, `Bookshelf.png`, `SwordPedestal.png`, `Pedestal.png`, `Icicle.png`, `GiantEye.png` / `GiantEyeMaw.png` (48×48, looking right), `InfernalEye.png` (36×36, looking right), `AbyssLeech.png`, `HellBolt.png`, `AbyssSeal.png`, `HellbrickBridge.png`, `RelicOfBones.png`, `CursedVoidIris.png`, `MoltenAbyssCore.png`, `AbyssalCompass.png`, `AbyssalRepeater.png`, `EyeBolt.png` (8×8), `EyeArtifact.png`, `EyeStaff.png`, `Bucket.png`, `WaterBucket.png`, `LavaBucket.png`, `ColossusSkull.png` (48×40), `ColossusJaw.png` (34×13), `ColossusRibs.png` (48×42), `ColossusRibsOpen.png` (60×42), `ColossusVertebra.png` (14×9), `ColossusBone.png` (40×10, lying flat), `ColossusHand.png` (32×30), `ColossusFist.png` (30×26), `BoneShard.png` (8×8), `Shockwave.png` (20×14), `FallingBone.png` (10×22), `BoneMark.png` (16×6) |
 | **Special loot** | `Greatblade.png`, `TitanClaymore.png`, `Doombringer.png` (16×16 icons), `GreatbladeLong.png`, `TitanClaymoreLong.png`, `DoombringerLong.png`, `AncientBladeLong.png` (17×64 swing sprites, tip up, grip at y=56), `GrapplingHook.png` (item), `HookHead.png` (8×8 flying hook, pointing right), `SpelunkerCharm.png` |
 | **Backgrounds** (optional, any size; sky-blue pixels become transparent) | `Background-desert.png`, `Background-snow.png`, `Background-jungle.png` (each biome's main layer, like `Background-plains.png`), `Background-hell.png` (the Underworld's far layer) |
 | Pickaxes | `CopperPicaxe.png`, `GoldPicaxe.png`, `SilverPicaxe.png`, `MythrilPicaxe.png`, `MoltenPicaxe.png` (iron = your `Picaxe.png`) |

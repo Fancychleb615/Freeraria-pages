@@ -22,7 +22,9 @@
     SPIKES: 65, COBWEB: 66, CRUMBLE: 67, GLOW_MUSHROOM: 68, MUSHROOM_GRASS: 69, MUSHROOM_CAP: 70, MUSHROOM_STEM: 71,
     BOOKSHELF: 72, SWORD_PEDESTAL: 73, PEDESTAL: 74, ICICLE: 75,
     // the crust sealing off the Underworld (v1.16)
-    LAVA_ROCK: 76
+    LAVA_ROCK: 76,
+    // Hell Sanctum (v1.19): the abyss seal, the 3-pedestal altar (empty / filled) and bridge platforms
+    ABYSS_SEAL: 77, ALTAR_EMPTY_B: 78, ALTAR_EMPTY_I: 79, ALTAR_EMPTY_C: 80, ALTAR_B: 81, ALTAR_I: 82, ALTAR_C: 83, HELL_PLATFORM: 84
   };
 
   // solid: blocks movement · opaque: blocks light and hides the wall behind it
@@ -115,6 +117,15 @@
     [T.PEDESTAL]:      { name: "Stone Pedestal",   hard: 4,    drop: "stoneBrick",   tex: "pedestal",      color: "#8d8d96", ground: 1 },
     // Lava Rock: the barrier above the Underworld. Needs a tier 6 (Eyeforged) pickaxe; bombs can't crack it.
     [T.LAVA_ROCK]:     { name: "Lava Rock",        solid: 1, opaque: 1, hard: 10, drop: "lavaRock", tex: "lavaRock", color: "#5a2418", minTier: 6, barrier: 1, light: 0.15 },
+    // ---- Hell Sanctum: none of these can be mined or bombed (unbreakable) ----
+    [T.ABYSS_SEAL]:    { name: "Abyss Seal",       solid: 1, opaque: 1, hard: 99, drop: null, tex: "abyssSeal", color: "#6a1418", unbreakable: 1, minTier: 99, light: 0.35 },
+    [T.ALTAR_EMPTY_B]: { name: "Altar of Bones",   hard: 99, drop: null, tex: "altarEmptyB", color: "#4a2a2a", ground: 1, unbreakable: 1, altar: "bones" },
+    [T.ALTAR_EMPTY_I]: { name: "Altar of the Iris", hard: 99, drop: null, tex: "altarEmptyI", color: "#4a2a2a", ground: 1, unbreakable: 1, altar: "iris" },
+    [T.ALTAR_EMPTY_C]: { name: "Altar of the Core", hard: 99, drop: null, tex: "altarEmptyC", color: "#4a2a2a", ground: 1, unbreakable: 1, altar: "core" },
+    [T.ALTAR_B]:       { name: "Altar of Bones",   hard: 99, drop: null, tex: "altarB", color: "#5affd8", ground: 1, unbreakable: 1, altarFull: "bones", light: 0.8 },
+    [T.ALTAR_I]:       { name: "Altar of the Iris", hard: 99, drop: null, tex: "altarI", color: "#a84aff", ground: 1, unbreakable: 1, altarFull: "iris", light: 0.8 },
+    [T.ALTAR_C]:       { name: "Altar of the Core", hard: 99, drop: null, tex: "altarC", color: "#ff7a1e", ground: 1, unbreakable: 1, altarFull: "core", light: 0.9 },
+    [T.HELL_PLATFORM]: { name: "Hellbrick Bridge", platform: 1, hard: 2, drop: "hellPlatform", tex: "hellPlatform", color: "#6a2a2a" },
     [T.ICICLE]:        { name: "Icicle",           hard: 0.3,  drop: "ice",          tex: "icicle",        color: "#bfefff", hang: 1, light: 0.3 }
   };
   // tree tops: oak keeps its old id (LEAVES), the others have their own
@@ -199,6 +210,8 @@
     ancientBlade: { name: "Ancient Blade",        icon: "ancientBlade", kind: "sword", dmg: 26, speed: 0.27, size: 1.15, kb: 1.1, beam: 0.5, ancient: 1, glow: "#aaffe8" },
     // Eye King boss loot: fires homing mini-eyes
     // boss-tier gear: Bonewarden (Bone Colossus) and Eyeforged (Eye King)
+    // the Abyssal Wall's prize: a fast hellfire repeater (turns arrows into flaming bolts)
+    abyssalRepeater:{ name: "Abyssal Repeater",   icon: "abyssalRepeater", kind: "bow", dmg: 22, speed: 0.2, vel: 720, fire: 1 },
     eyeforgedSword:{ name: "Eyeforged Blade",     icon: "eyeforgedSword", kind: "sword", dmg: 34, speed: 0.22, size: 1.3 },
     boneBow:      { name: "Bonewarden Bow",       icon: "boneBow",      kind: "bow", dmg: 12, speed: 0.4, vel: 560 },
     eyeStaff:     { name: "Eye Staff",            icon: "eyeStaff",     kind: "staff", dmg: 24, mana: 7, speed: 0.3, proj: "miniEye" },
@@ -229,6 +242,12 @@
     // dropped by the Bone Colossus; use it at night to summon the Eye King
     // points the way to the nearest unmarked Sword Shrine and pins it on everyone's map
     ancientCompass:{ name: "Ancient Compass",  icon: "ancientCompass", kind: "locator" },
+    // the 3 ritual artifacts for the Hell Sanctum altar (each a boss drop / chest find AND craftable)
+    relicOfBones:  { name: "Relic of Bones",    icon: "relicOfBones",   kind: "material", ritual: "bones" },
+    cursedVoidIris:{ name: "Cursed Void Iris",  icon: "cursedVoidIris", kind: "material", ritual: "iris" },
+    moltenAbyssCore:{ name: "Molten Abyss Core", icon: "moltenAbyssCore", kind: "material", ritual: "core" },
+    abyssalCompass:{ name: "Abyssal Compass",   icon: "abyssalCompass", kind: "locator", target: "sanctum" },
+    hellPlatform:  { name: "Hellbrick Bridge",  icon: "hellPlatform",   kind: "tile", tile: T.HELL_PLATFORM },
     eyeArtifact:{ name: "Cursed Eye Artifact", icon: "eyeArtifact", kind: "summon", boss: "giantEye" },
     // summons the Bone Colossus again: only inside a Sword Shrine whose sword has been pulled
     ancientSkull:{ name: "Ancient Skull",      icon: "ancientSkull", kind: "summon", boss: "boneColossus" },
@@ -343,7 +362,9 @@
     if (it.ancient) lines.push("Ancient: unique blade sealed in a Sword Shrine's stone", "Every swing fires a short spectral beam (half damage)", "Glows with a pale ancient light");
     else if (it.giant) lines.push("Giant sword: slow, long sweeping reach (" + (38 * it.size / 16).toFixed(1) + " tiles), heavy knockback");
     if (it.fire || it.mat === "molten") lines.push("Glows with warm firelight in the dark");
-    if (k === "locator") lines.push("Use it to pin the nearest Sword Shrine on the map (M)", "Marks it for your whole room · used up");
+    if (k === "locator" && it.target === "sanctum") lines.push("Use it to pin the Hell Sanctum on the map (M)", "Marks it for your whole room · used up");
+    else if (k === "locator") lines.push("Use it to pin the nearest Sword Shrine on the map (M)", "Marks it for your whole room · used up");
+    if (it.ritual) lines.push("Ritual artifact: place it on its pedestal at the Hell Sanctum altar", "All three together open the Sealed Abyss");
     if (k === "summon" && it.boss === "giantEye") lines.push("Use it at night to summon the Eye King", "Only opens in the dark: does nothing by day", "Dropped by the Bone Colossus, or craft it at an anvil");
     if (k === "summon" && it.boss === "boneColossus") lines.push("Use it inside a Sword Shrine (sword already pulled)", "to wake the Bone Colossus again");
     if (it.icon === "ancientBone") lines.push("Boss material: Bonewarden armor and bow");

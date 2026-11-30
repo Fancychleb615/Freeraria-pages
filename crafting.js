@@ -142,7 +142,13 @@
     R("moltenChest", 1, [["hellstoneBar", 30]], "hellforge"),
     R("moltenLegs", 1, [["hellstoneBar", 25]], "hellforge"),
     R("lavaCharm", 1, [["obsidianSkull", 1], ["hellstoneBar", 8], ["magmaGel", 6]], "hellforge"),
-    R("brazier", 1, [["hellbrick", 4], ["torch", 3]], "hellforge")
+    R("brazier", 1, [["hellbrick", 4], ["torch", 3]], "hellforge"),
+    // ---- Hell Sanctum: ritual artifacts (also boss drops / rare chest finds) and the locator ----
+    R("relicOfBones", 1, [["ancientBone", 20], ["hellstoneBar", 8]], "hellforge"),
+    R("cursedVoidIris", 1, [["cursedFragment", 20], ["hellstoneBar", 8]], "hellforge"),
+    R("moltenAbyssCore", 1, [["hellstoneBar", 40], ["obsidian", 30], ["magmaGel", 20], ["demonHorn", 6], ["serpentScale", 6]], "hellforge"),
+    R("abyssalCompass", 1, [["hellstoneBar", 6], ["obsidian", 10], ["magmaGel", 3]], "hellforge"),
+    R("hellPlatform", 2, [["hellbrick", 1]], "hellforge")
   ];
 
   const ACCESSORIES = ["swiftBoots", "cloudCharm", "springBoots", "regenBand", "minerCharm", "shieldCharm"];
@@ -198,6 +204,7 @@
     const accChance = { surface: 0.25, under: 0.45, deep: 0.55, shadow: 0.3, pyramid: 0.5, library: 0.35 }[kind];
     if (rng() < accChance) out.push([ACCESSORIES[Math.floor(rng() * ACCESSORIES.length)], 1]);
     for (const [id, chance] of RARES[kind]) if (rng() < chance) { out.push([id, 1]); break; }
+    if (kind === "shadow" && rng() < 0.05) out.push(["moltenAbyssCore", 1]);   // ~1 in 20 Underworld chests
     const extra = kind === "shadow" ? null : BIOME_RARES[biome];
     if (extra) for (const [id, chance] of extra) if (rng() < chance) { if (!out.some((o) => o[0] === id)) out.push([id, 1]); break; }
     return out;

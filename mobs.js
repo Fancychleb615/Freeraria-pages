@@ -68,6 +68,13 @@
     giantEye:   { name: "Eye King",     w: 40, h: 40, hp: 3200, dmg: 30, hostile: 1, fly: 1, noclip: 1, boss: 1, slowDeath: 1, eyeBoss: 1, sprite: "giantEye", light: 0.5, kb: 0.04, drops: [] },
     servantEye: { name: "Servant Eye",   w: 14, h: 12, hp: 24, dmg: 12, hostile: 1, fly: 1, ai: "flyer", speed: 175, minion: 1, draw: "rot", sprite: "eye", drops: [] },
     eyeBolt:    { name: "Eye Bolt",      w: 8,  h: 8,  hp: 1,  dmg: 18, hostile: 1, fly: 1, projectile: 1, draw: "rot", sprite: "eyeBolt", light: 0.5, drops: [] },
+    // ---- final boss: the Abyssal Wall (Hell Sanctum ritual). The body is the wall itself (contact only);
+    //      its three weak points are separate mobs that ride along with it ----
+    abyssWall:  { name: "The Abyssal Wall", w: 64, h: 320, hp: 1, dmg: 50, hostile: 1, fly: 1, noclip: 1, boss: 1, slowDeath: 1, wallBoss: 1, light: 0.6, kb: 0, drops: [] },
+    infernalEye:{ name: "Infernal Eye",    w: 36, h: 36, hp: 2400, dmg: 0, hostile: 1, fly: 1, noclip: 1, boss: 1, wallPart: 1, sprite: "infernalEye", kb: 0, drops: [] },
+    abyssMaw:   { name: "Abyssal Maw",     w: 44, h: 48, hp: 3600, dmg: 0, hostile: 1, fly: 1, noclip: 1, boss: 1, wallPart: 1, kb: 0, drops: [] },
+    abyssLeech: { name: "Abyss Leech",     w: 14, h: 10, hp: 60, dmg: 20, hostile: 1, fly: 1, ai: "flyer", speed: 155, wallMinion: 1, draw: "rot", sprite: "abyssLeech", fireImmune: 1, drops: [] },
+    hellBolt:   { name: "Hellfire Bolt",   w: 8,  h: 8,  hp: 1,  dmg: 26, hostile: 1, fly: 1, projectile: 1, draw: "rot", sprite: "hellBolt", light: 0.6, burn: 1, drops: [] },
     boneMark:   { name: "Bone Mark",     w: 14, h: 6,  hp: 1,  dmg: 0,  hostile: 1, fly: 1, projectile: 1, sprite: "boneMark", life: 0.9, mark: 1, drops: [] }
   };
   const TYPE_LIST = Object.keys(TYPES);
@@ -168,6 +175,8 @@
       const t = TYPES[m.type];
       m.timer -= dt; m.flee -= dt; m.kbT -= dt; m.lungeCd -= dt; m.life += dt;
       if (t.minion && !eyeAlive()) { mobs.delete(m.id); return; }
+      if (t.wallMinion && !wallAlive()) { mobs.delete(m.id); return; }
+      if (t.wallPart) { thinkWallPart(m, dt); return; }             // rides along with the wall (no own movement)
       const day = api.isDay();
       if (t.passive) {
         const n = nearest(m, 12);
@@ -273,6 +282,8 @@
         ang += clamp(diff, -2.4 * dt, 2.4 * dt);
         const sp = n && n.d < 6 * TS ? 210 : 165;
         if (m.kbT <= 0) { m.vx = Math.cos(ang) * sp; m.vy = Math.sin(ang) * sp; }
+      } else if (m.type === "abyssWall") {
+        thinkWall(m, dt);
       } else if (m.type === "giantEye") {
         thinkEye(m, dt);
       } else if (m.type === "boneColossus") {
@@ -621,6 +632,116 @@
       }
     }
 
+    // ---------------- the Abyssal Wall (authority only) ----------------
+    // Body st: 0 advance, 1 slam (reached the far end), 2 retreat, 7 dying. Eye st: 0 idle, 1 volley charge,
+    // 3 beam charge, 4 beam sweep. Maw st: 0 closed, 1 open (takes bonus damage, spits leeches), 5 inhale
+    // (suction telegraph, enraged only), 6 suction. Enraged below 30% of its total HP.
+    const WALL_EMERGE = 3, WALL_DEATH = 4;
+    const wallAlive = () => { for (const m of mobs.values()) if (m.type === "abyssWall") return true; return false; };
+    const partsOf = (id) => [...mobs.values()].filter((p) => p.wallId === id);
+    const wallTotal = (id) => partsOf(id).reduce((a, p) => a + Math.max(0, p.hp), 0);
+    function summonAbyssWall(s, k) {
+      if (!s || wallAlive()) return null;
+      const px = ((s.pit[0] + s.pit[1] + 1) / 2) * TS;
+      const y0 = s.floor * TS + 30;
+      const b = spawn("abyssWall", px - 32, y0, { force: 1, facing: 1, st: 0, startY: y0, scale: k || 1 });
+      return b;
+    }
+    function thinkWall(m, dt) {
+      const s = api.world().sanctum;
+      if (!s) { mobs.delete(m.id); return; }
+      const top = s.top * TS, floorY = s.floor * TS, ax0 = s.x0 * TS, ax1 = (s.x1 + 1) * TS;
+      m.vy = 0;
+      if (m.hp <= 0) {                                               // dying: it sinks back into the abyss
+        m.st = 7; m.vx = 0; m.vy = 40;
+        if ((m.deathT || 0) >= WALL_DEATH) {
+          mobs.delete(m.id);
+          api.killed({ id: m.id, type: m.type, x: Math.round(m.x + m.w / 2), y: Math.round(floorY - 160), drops: [], lava: 0 });
+          if (api.wallEnded) api.wallEnded("dead");
+        }
+        return;
+      }
+      if (m.life < WALL_EMERGE) {                                    // rising out of the pit
+        const k = Math.min(1, m.life / (WALL_EMERGE - 0.3)), e = k * k * (3 - 2 * k);
+        m.vx = 0; m.y = m.startY + (top - m.startY) * e;
+        return;
+      }
+      m.y = top;
+      if (!m.spawned) {                                              // the eyes and the maw open
+        m.spawned = 1;
+        const k = m.scale || 1, eh = Math.round(TYPES.infernalEye.hp * k), mh = Math.round(TYPES.abyssMaw.hp * k);
+        spawn("infernalEye", m.x + m.w - 20, top + 70, { force: 1, wallId: m.id, frac: 0.22, hp: eh, maxHp: eh, st: 0, atk: 2, facing: 1 });
+        spawn("infernalEye", m.x + m.w - 20, top + 230, { force: 1, wallId: m.id, frac: 0.74, hp: eh, maxHp: eh, st: 0, atk: 3.2, facing: 1 });
+        spawn("abyssMaw", m.x + m.w - 24, top + 140, { force: 1, wallId: m.id, frac: 0.48, hp: mh, maxHp: mh, st: 0, atk: 2.5, facing: 1 });
+        m.maxHp = 2 * eh + mh;                                       // the boss bar's total (synced)
+        if (api.wallRisen) api.wallRisen();                          // it's out: the pit closes behind it
+      }
+      if (!partsOf(m.id).length) { m.hp = 0; m.deathT = 0; m.st = 7; m.vx = 0; return; }
+      // anyone still in the arena? (wipe or everyone left: it sinks away after a few seconds)
+      const inside = api.players().filter((p) => p.x > ax0 - 6 * TS && p.x < ax1 + 6 * TS && p.y > top - 10 * TS && p.y < floorY + 8 * TS);
+      if (!inside.length) {
+        m.vx = 0; m.idleT = (m.idleT || 0) + dt;
+        if (m.idleT > 6) { for (const p of partsOf(m.id)) mobs.delete(p.id); mobs.delete(m.id); if (api.wallEnded) api.wallEnded("left"); }
+        return;
+      }
+      m.idleT = 0;
+      const enraged = wallTotal(m.id) < 0.3 * m.maxHp;
+      const front = m.x + m.w, lead = Math.max(...inside.map((p) => p.x + p.w / 2 - front));
+      if (m.st === 1) {                                              // slam into the far end, then retreat
+        m.vx = 340;
+        if (front >= ax1 - TS) { m.st = 2; m.vx = -150; }
+      } else if (m.st === 2) {
+        m.vx = -150;
+        if (m.x <= (ax0 + ax1) / 2 - m.w / 2) m.st = 0;
+      } else {                                                       // advance, rubber-banded to the party
+        m.st = 0;
+        const base = enraged ? 34 : 26;
+        m.vx = lead > 30 * TS ? base * 1.8 : (lead < 6 * TS ? base * 0.65 : base);
+        if (front >= ax1 - 5 * TS) m.st = 1;
+      }
+      // dissolve player-built blocks in its path so nobody gets snagged (the arena itself is left alone)
+      const tx = Math.floor((front + 4) / TS);
+      if (api.clearBuilt) for (let ty = s.top; ty < s.floor; ty++) api.clearBuilt(tx, ty);
+    }
+    function thinkWallPart(m, dt) {
+      const body = mobs.get(m.wallId), s = api.world().sanctum;
+      if (!body || !s) { mobs.delete(m.id); return; }
+      const top = s.top * TS, H = s.floor * TS - top;
+      m.x = body.x + body.w - m.w * 0.55; m.y = top + H * m.frac - m.h / 2; m.vx = body.vx; m.vy = 0; m.facing = 1;
+      if (body.hp <= 0) { m.st = 0; return; }
+      const enraged = wallTotal(body.id) < 0.3 * body.maxHp, n = nearest(m, 120);
+      const cx = m.x + m.w / 2, cy = m.y + m.h / 2;
+      m.stT = (m.stT || 0) - dt;
+      if (m.type === "infernalEye") {
+        if (m.st === 1) { if (m.stT <= 0) {                          // aimed volley
+          if (n) { const a = Math.atan2(n.dy, n.dx); for (let k = -1; k <= 1 + (enraged ? 2 : 0); k++) { const aa = a + (k - (enraged ? 1 : 0)) * 0.16; spawn("hellBolt", cx - 4, cy - 4, { vx: Math.cos(aa) * 270, vy: Math.sin(aa) * 270, owner: m.id }); } }
+          m.st = 0; m.atk = enraged ? 1.6 : 2.6; } return; }
+        if (m.st === 3) { if (m.stT <= 0) { m.st = 4; m.stT = 1.4; m.sweep = (n ? Math.atan2(n.dy, n.dx) : 0) - 0.65; m.fireT = 0; } return; }
+        if (m.st === 4) {                                            // sweeping flame beam
+          m.sweep += 1.3 * dt / 1.4; m.fireT -= dt;
+          if (m.fireT <= 0) { m.fireT = 0.075; spawn("hellBolt", cx - 4 + Math.cos(m.sweep) * 16, cy - 4 + Math.sin(m.sweep) * 16, { vx: Math.cos(m.sweep) * 340, vy: Math.sin(m.sweep) * 340, owner: m.id }); }
+          if (m.stT <= 0) { m.st = 0; m.atk = enraged ? 2 : 3.2; }
+          return;
+        }
+        m.atk -= dt * (enraged ? 1.5 : 1);
+        if (m.atk <= 0 && n) { if (rng() < 0.55) { m.st = 1; m.stT = 0.55; } else { m.st = 3; m.stT = 0.9; } }
+        return;
+      }
+      // the maw
+      if (m.st === 1) {
+        if (m.stT <= 0) { m.st = 0; m.atk = enraged ? 2.4 : 3.6; }
+        return;
+      }
+      if (m.st === 5) { if (m.stT <= 0) { m.st = 6; m.stT = 2.2; } return; }
+      if (m.st === 6) { if (m.stT <= 0) { m.st = 0; m.atk = 3; } return; }
+      m.atk -= dt * (enraged ? 1.4 : 1);
+      if (m.atk > 0 || !n) return;
+      if (enraged && rng() < 0.45) { m.st = 5; m.stT = 1.1; return; }   // inhale (telegraph), then suction
+      m.st = 1; m.stT = 2.6;                                         // open wide and spit leeches
+      const have = [...mobs.values()].filter((e) => e.type === "abyssLeech").length;
+      for (let i = 0; i < Math.min(enraged ? 3 : 2, 8 - have); i++) spawn("abyssLeech", cx + 10, cy - 5 + i * 6, { force: 1, vx: 200, vy: (i - 1) * 80 });
+    }
+
     // ---------------- spawning (authority only) ----------------
     function groundSpot(x, needTop) {
       const w = api.world();
@@ -736,6 +857,7 @@
         let dmin = Infinity;
         for (const p of api.players()) dmin = Math.min(dmin, Math.hypot(p.x - m.x, p.y - m.y) / TS);
         const t = TYPES[m.type];
+        if (t.wallBoss || t.wallPart) continue;                     // the Abyssal Wall manages its own lifetime
         if (dmin > 100 || m.y > w.H * TS + 64 || m.y < -200 || m.x < -64 || m.x > w.W * TS + 64) { mobs.delete(id); continue; }
         if (t.passive && !day && dmin > 30) mobs.delete(id);
         if (t.night && day && dmin > 30) mobs.delete(id);
@@ -812,6 +934,8 @@
       if (t.boss && emerging()) return null;                         // still climbing out of the ground
       if (t.slowDeath && m.hp <= 0) return null;                     // already dying
       if (m.type === "giantEye" && (m.st === 5 || m.st === 6)) return null;   // transforming / fleeing
+      if (m.type === "abyssWall") return null;                       // the wall itself can't be hurt: hit its eyes and maw
+      if (m.type === "abyssMaw" && m.st === 1) dmg = Math.round(dmg * 1.5);   // bonus damage while the maw is open
       if (m.type === "boneColossus" && handsOf(m.id).length) return null;   // smash the hands first
       m.hp -= dmg; m.hurt = 0.2;
       dmgEvents.push([m, dmg]);
@@ -1007,6 +1131,85 @@
         }
       }
     }
+    // the Abyssal Wall: a towering mass of flesh across the whole corridor (everything behind it is flesh too),
+    // teeth along its front, writhing tendrils (longer when enraged); it rises out of the pit and sinks on death
+    function drawWall(ctx, images, m) {
+      const s = api.world().sanctum;
+      if (!s) return;
+      const top = s.top * TS, fl = s.floor * TS, ax0 = s.x0 * TS, front = m.x + m.w;
+      const parts = [...mobs.values()].filter((p) => p.wallId === m.id || TYPES[p.type].wallPart);
+      const total = parts.reduce((a, p) => a + Math.max(0, p.hp), 0), enraged = m.maxHp > 1 && total < 0.3 * m.maxHp;
+      const dying = m.hp <= 0, dT = m.deathT || 0, t = time;
+      const y0 = Math.max(top, m.y);
+      ctx.save();
+      ctx.beginPath(); ctx.rect(ax0, top, (s.x1 + 1) * TS - ax0, fl - top); ctx.clip();
+      if (dying) { ctx.globalAlpha = Math.max(0, 1 - dT / WALL_DEATH); ctx.translate((Math.random() - 0.5) * 4, 0); }
+      // the mass behind
+      ctx.fillStyle = "#2a060c"; ctx.fillRect(ax0, y0, m.x - ax0 + 10, fl - y0);
+      ctx.fillStyle = "#3a0a12";
+      for (let y = y0; y < fl; y += 22) for (let x = m.x - 10; x > ax0 - 20; x -= 34) {
+        ctx.beginPath(); ctx.arc(x + Math.sin(y * 0.1 + x) * 6, y + 10, 12 + Math.sin(t * 2 + x + y) * 2, 0, Math.PI * 2); ctx.fill();
+      }
+      // the wall column
+      const g = ctx.createLinearGradient(m.x, 0, front, 0);
+      g.addColorStop(0, "#4a0a14"); g.addColorStop(0.6, "#8a1a24"); g.addColorStop(1, "#b83038");
+      ctx.fillStyle = g; ctx.fillRect(m.x, y0, m.w, fl - y0);
+      ctx.strokeStyle = "#c84a50"; ctx.lineWidth = 2;
+      for (let k = 0; k < 6; k++) {                                  // pulsing veins
+        ctx.beginPath();
+        for (let y = y0; y <= fl; y += 8) { const x = m.x + 8 + k * 9 + Math.sin(y * 0.05 + k * 1.7 + t * 2) * 4; if (y === y0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
+        ctx.stroke();
+      }
+      // tendrils reaching forward
+      ctx.strokeStyle = "#7a1420"; ctx.lineWidth = 4; ctx.lineCap = "round";
+      const reach = enraged ? 70 : 34;
+      for (let k = 0; k < 7; k++) {
+        const ty = y0 + 20 + k * ((fl - y0 - 40) / 6), wv = Math.sin(t * 3 + k * 1.3);
+        ctx.beginPath(); ctx.moveTo(front - 4, ty);
+        ctx.quadraticCurveTo(front + reach * 0.5, ty + wv * 16, front + reach * (0.8 + 0.2 * Math.sin(t * 2 + k)), ty + wv * 6); ctx.stroke();
+      }
+      // teeth along the front edge
+      ctx.fillStyle = "#f0e6d0";
+      for (let y = y0 + 4; y < fl - 6; y += 14) {
+        const l = 9 + (enraged ? 4 : 0) + Math.sin(y + t * 4) * 2;
+        ctx.beginPath(); ctx.moveTo(front - 2, y); ctx.lineTo(front + l, y + 5); ctx.lineTo(front - 2, y + 10); ctx.closePath(); ctx.fill();
+      }
+      ctx.restore();
+    }
+    function drawWallPart(ctx, images, m) {
+      const cx = m.x + m.w / 2, cy = m.y + m.h / 2;
+      if (m.type === "infernalEye") {
+        let target = null, best = Infinity;
+        for (const p of api.players()) { const d = Math.hypot(p.x + p.w / 2 - cx, p.y + p.h / 2 - cy); if (d < best) { best = d; target = p; } }
+        const want = m.st === 4 && m.sweepA !== undefined ? m.sweepA : (target ? Math.atan2(target.y + target.h / 2 - cy, target.x + target.w / 2 - cx) : 0);
+        m.drawA = m.drawA === undefined ? want : lerpAngle(m.drawA, want, 0.15);
+        if (m.st === 1 || m.st === 3) {                              // telegraph: glowing, charging
+          ctx.save(); ctx.globalCompositeOperation = "lighter";
+          const r = m.st === 3 ? 30 : 24, pulse = 0.4 + 0.3 * Math.sin(time * 28);
+          const gg = ctx.createRadialGradient(cx, cy, 6, cx, cy, r);
+          gg.addColorStop(0, "rgba(255,160,60," + pulse.toFixed(2) + ")"); gg.addColorStop(1, "rgba(255,60,0,0)");
+          ctx.fillStyle = gg; ctx.fillRect(cx - r, cy - r, r * 2, r * 2); ctx.restore();
+        }
+        drawRotated(ctx, images.infernalEye, cx, cy, m.drawA);
+        return;
+      }
+      // the maw: lips around a dark throat, rows of fangs; opens wide to spit leeches or to inhale
+      const open = m.st === 6 ? 1 : m.st === 5 ? 0.45 + 0.15 * Math.sin(time * 20) : m.st === 1 ? 0.8 : 0.12;
+      ctx.fillStyle = "#5a0a14"; ctx.beginPath(); ctx.ellipse(cx, cy, m.w / 2 + 4, m.h / 2 + 4, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#a8283a"; ctx.beginPath(); ctx.ellipse(cx, cy, m.w / 2, m.h / 2, 0, 0, Math.PI * 2); ctx.fill();
+      const ih = Math.max(3, (m.h / 2 - 4) * open);
+      ctx.fillStyle = "#120206"; ctx.beginPath(); ctx.ellipse(cx + 2, cy, m.w / 2 - 6, ih, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#f4ead8";
+      for (let k = -3; k <= 3; k++) {
+        const tx = cx + 2 + k * 5;
+        ctx.beginPath(); ctx.moveTo(tx - 2, cy - ih); ctx.lineTo(tx, cy - ih + 5); ctx.lineTo(tx + 2, cy - ih); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(tx - 2, cy + ih); ctx.lineTo(tx, cy + ih - 5); ctx.lineTo(tx + 2, cy + ih); ctx.fill();
+      }
+      if (m.st === 6 || m.st === 5) {                                // suction swirl
+        ctx.strokeStyle = "rgba(255,120,80,0.5)"; ctx.lineWidth = 1;
+        for (let k = 0; k < 4; k++) { const r = 30 + ((time * 80 + k * 20) % 80); ctx.beginPath(); ctx.arc(cx, cy, r, -0.9, 0.9); ctx.stroke(); }
+      }
+    }
     function drawHand(ctx, images, m) {
       const hx = Math.floor((m.x + m.w / 2) / TS), hb = Math.floor((m.y + m.h - 1) / TS);
       if (api.isSolid(hx, hb)) {                                     // (partly) inside the ground: hide what's below its surface
@@ -1031,7 +1234,8 @@
     let FILTER = null;                                              // canvas filters supported? (checked once)
     function draw(ctx, images, view) {
       if (FILTER === null) FILTER = typeof ctx.filter === "string";
-      const order = [...mobs.values()].sort((a, b) => (b.type === "boneColossus") - (a.type === "boneColossus"));
+      const first = (m) => (m.type === "boneColossus" || m.type === "abyssWall" ? 1 : 0);
+      const order = [...mobs.values()].sort((a, b) => first(b) - first(a));
       for (const m of order) {
         const t = TYPES[m.type];
         if (view && (m.x < view.x0 - 200 || m.x > view.x1 + 200 || m.y < view.y0 - 200 || m.y > view.y1 + 200)) continue;
@@ -1041,7 +1245,7 @@
           else ctx.globalAlpha = 0.5;
         }
         if (m.tp > 0) ctx.globalAlpha = 1 - m.tp / 0.4 * 0.8;
-        if (t.boss) { if (m.type === "giantEye") drawEye(ctx, images, m); else if (m.type === "boneColossus") drawColossus(ctx, images, m); else drawHand(ctx, images, m); ctx.restore(); continue; }
+        if (t.boss) { if (m.type === "abyssWall") drawWall(ctx, images, m); else if (t.wallPart) drawWallPart(ctx, images, m); else if (m.type === "giantEye") drawEye(ctx, images, m); else if (m.type === "boneColossus") drawColossus(ctx, images, m); else drawHand(ctx, images, m); ctx.restore(); continue; }
         if (m.type === "skeleton" && !images.skeleton) drawSkeleton(ctx, m);
         else if (t.segments) {
           const pts = segmentPoints(m);
@@ -1082,7 +1286,7 @@
     }
 
     return {
-      mobs, update, snapshot, applySnapshot, hit, draw, spawn, summonColossus, emerging, summonEye, eyeAlive,
+      mobs, update, snapshot, applySnapshot, hit, draw, spawn, summonColossus, emerging, summonEye, eyeAlive, summonAbyssWall, wallAlive,
       remove: (id) => mobs.delete(id),
       takeDamageEvents: () => dmgEvents.splice(0, dmgEvents.length),
       all: () => mobs.values()
