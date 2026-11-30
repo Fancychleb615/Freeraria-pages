@@ -450,6 +450,7 @@
   const bossDefeated = new Set();           // bosses beaten in this world (unlocks shopkeepers / stock)
   function buildWorld(seed, modList, wallList, liquidList, explored, W, H, boxList, dropList, clock, markerList, bossList) {
     bossDefeated.clear(); for (const b of bossList || []) bossDefeated.add(b);
+    vacantHouses.clear(); npcArrivedAt = time;                 // nobody moves in during the first minute
     const t0 = performance.now();
     if (mapui) mapui.save();
     chunks = null; mapui = null;
@@ -1847,7 +1848,8 @@
   // ---------------------------------------------------------------- shopkeepers: moving in, drawing, trading
   // The host checks for valid houses near players every few seconds and moves the next shopkeeper in
   // (Armorer: after the Bone Colossus). Homes are re-checked too: break a house and its shopkeeper leaves it.
-  let npcTimer = 2, shopNpc = 0;
+  let npcTimer = 2, shopNpc = 0, npcArrivedAt = 0;
+  const vacantHouses = new Map();            // valid empty houses seen near players: key -> a furniture tile in it
   const houseApi = () => ({ W: world.W, H: world.H, getTile, getWall, playerWall: (x, y) => wmods.has(y * world.W + x) });
   const npcOf = (key) => { for (const m of mobs.all()) if (Mobs.TYPES[m.type].npc && NPCs.byMob[m.type].key === key) return m; return null; };
   function updateNpcs(dt) {                         // authority only
@@ -1867,21 +1869,35 @@
     // who needs a house? homeless shopkeepers first, then the next one that hasn't arrived yet
     let who = living.find((m) => m.homeKey === null || m.homeKey === undefined) || null, type = null;
     if (!who) type = NPCs.ORDER.find((k) => !npcOf(k) && (!NPCs.TYPES[k].needs || bossDefeated.has(NPCs.TYPES[k].needs)));
-    if (!who && !type) return;
-    const claimed = new Set(living.map((m) => m.homeKey).filter((k) => k !== null && k !== undefined)), tried = new Set();
+    const claimed = new Set(living.map((m) => m.homeKey).filter((k) => k !== null && k !== undefined));
+    // 1) remember valid empty houses near players (nobody moves in while you're watching)
+    const tried = new Set();
     for (const p of mobApi.players()) {
       const px = Math.floor((p.x + 6) / TS), py = Math.floor((p.y + 14) / TS);
       for (let y = Math.max(2, py - 30); y < Math.min(world.H - 2, py + 30); y++) for (let x = Math.max(2, px - 45); x < Math.min(world.W - 2, px + 45); x++) {
         if (!NPCs.FURNITURE.has(getTile(x, y))) continue;
         const r = NPCs.checkHouse(api, x, y);
-        if (!r.ok || claimed.has(r.key) || tried.has(r.key)) { if (r.key !== undefined) tried.add(r.key); continue; }
-        const [sx, sy] = r.spot, nt = type ? NPCs.TYPES[type] : NPCs.byMob[who.type];
-        if (who) { who.homeKey = r.key; who.homeX = sx; who.homeY = sy; who.x = sx * TS + 2; who.y = (sy + 1) * TS - who.h - 0.01; who.vx = who.vy = 0; }
-        else mobs.spawn(nt.mob, sx * TS + 2, (sy + 1) * TS - 28.01, { force: 1, homeKey: r.key, homeX: sx, homeY: sy, facing: 1 });
-        const msg = nt.name + " the " + nt.title + " has moved in!";
-        toast(msg); if (net && net.connected()) net.sendMsg(msg);
-        return;
+        if (r.key !== undefined) { if (tried.has(r.key)) continue; tried.add(r.key); }
+        if (r.ok && !claimed.has(r.key) && !vacantHouses.has(r.key)) vacantHouses.set(r.key, { x, y });
       }
+    }
+    if (!who && !type) return;
+    // 2) move in only once the world has been going a minute, a minute after the last arrival,
+    //    and when no player is anywhere near that house (so they arrive off-screen)
+    if (time - npcArrivedAt < 60) return;
+    for (const [key, h] of vacantHouses) {
+      const r = NPCs.checkHouse(api, h.x, h.y);
+      if (!r.ok || r.key !== key || claimed.has(key)) { vacantHouses.delete(key); continue; }
+      const [sx, sy] = r.spot;
+      if (mobApi.players().some((p) => Math.abs(p.x / TS - sx) < 40 && Math.abs(p.y / TS - sy) < 26)) continue;   // someone could see it
+      const nt = type ? NPCs.TYPES[type] : NPCs.byMob[who.type];
+      if (who) { who.homeKey = r.key; who.homeX = sx; who.homeY = sy; who.x = sx * TS + 2; who.y = (sy + 1) * TS - who.h - 0.01; who.vx = who.vy = 0; }
+      else mobs.spawn(nt.mob, sx * TS + 2, (sy + 1) * TS - 28.01, { force: 1, homeKey: r.key, homeX: sx, homeY: sy, facing: 1 });
+      vacantHouses.delete(key);
+      npcArrivedAt = time;
+      const msg = nt.name + " the " + nt.title + " has moved in!";
+      toast(msg); if (net && net.connected()) net.sendMsg(msg);
+      return;
     }
   }
   // right-click a piece of furniture: is this a valid house?
