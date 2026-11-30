@@ -346,6 +346,8 @@
       while (r < tx + 22 && !api.isSolid(r + 1, row)) r++;
       while (top > fy - 16 && !api.isSolid(tx, top - 1)) top--;
       const roomFloor = Math.max(floor, floorBelow((l + 2) * TS, floor - 2 * TS), floorBelow((r - 1) * TS, floor - 2 * TS));
+      // a small room (e.g. summoned with an Ancient Skull inside a house): use an open box around it instead
+      if (r - l + 1 < 16 || fy - top < 8) return { x0: px - 18 * TS, x1: px + 18 * TS, y0: floor - 14 * TS, y1: floor };
       return { x0: l * TS, x1: (r + 1) * TS, y0: top * TS, y1: Math.min(roomFloor, floor + 3 * TS) };
     }
     function keepInArena(m, a, below) {

@@ -20,7 +20,9 @@
     STORAGE_CHEST: 64,
     // underground structures (v1.9)
     SPIKES: 65, COBWEB: 66, CRUMBLE: 67, GLOW_MUSHROOM: 68, MUSHROOM_GRASS: 69, MUSHROOM_CAP: 70, MUSHROOM_STEM: 71,
-    BOOKSHELF: 72, SWORD_PEDESTAL: 73, PEDESTAL: 74, ICICLE: 75
+    BOOKSHELF: 72, SWORD_PEDESTAL: 73, PEDESTAL: 74, ICICLE: 75,
+    // the crust sealing off the Underworld (v1.16)
+    LAVA_ROCK: 76
   };
 
   // solid: blocks movement · opaque: blocks light and hides the wall behind it
@@ -37,8 +39,8 @@
     [T.LEAVES]:      { name: "Tree top",                          hard: 1,   drop: "wood",       tex: "wood",       color: "#2f8a2a", tree: 1 },
     [T.DOOR]:        { name: "Door (closed)", solid: 1,           hard: 2,   drop: "door",                          color: "#a8743f", door: "base", ground: 1 },
     [T.DOOR_PART]:   { name: "Door (closed)", solid: 1,           hard: 2,   drop: null,                            color: "#a8743f", door: "part" },
-    [T.IRON_ORE]:    { name: "Iron Ore",     solid: 1, opaque: 1, hard: 4,   drop: "ironOre",    tex: "ironOre",    color: "#c9a27e", minTier: 1 },
-    [T.GOLD_ORE]:    { name: "Gold Ore",     solid: 1, opaque: 1, hard: 5,   drop: "goldOre",    tex: "goldOre",    color: "#f0c84a", minTier: 2 },
+    [T.IRON_ORE]:    { name: "Iron Ore",     solid: 1, opaque: 1, hard: 4,   drop: "ironOre",    tex: "ironOre",    color: "#c9a27e", minTier: 2 },
+    [T.GOLD_ORE]:    { name: "Gold Ore",     solid: 1, opaque: 1, hard: 5,   drop: "goldOre",    tex: "goldOre",    color: "#f0c84a", minTier: 3 },
     [T.PLANK]:       { name: "Wood Plank",   solid: 1, opaque: 1, hard: 2,   drop: "plank",      tex: "plank",      color: "#b07a44" },
     [T.STONE_BRICK]: { name: "Stone Brick",  solid: 1, opaque: 1, hard: 4,   drop: "stoneBrick", tex: "stoneBrick", color: "#8d8d96" },
     [T.PLATFORM]:    { name: "Platform",     platform: 1,         hard: 1,   drop: "platform",   tex: "platform",   color: "#b07a44" },
@@ -53,12 +55,12 @@
     [T.BEAM]:        { name: "Timber Beam",                       hard: 2,   drop: "wood",       tex: "beam",       color: "#8a5a2b" },
 
     [T.COPPER_ORE]:  { name: "Copper Ore",   solid: 1, opaque: 1, hard: 3,   drop: "copperOre",  tex: "copperOre",  color: "#d9733a", minTier: 1 },
-    [T.SILVER_ORE]:  { name: "Silver Ore",   solid: 1, opaque: 1, hard: 4.5, drop: "silverOre",  tex: "silverOre",  color: "#d8dde6", minTier: 2 },
-    [T.MYTHRIL_ORE]: { name: "Mythril Ore",  solid: 1, opaque: 1, hard: 7,   drop: "mythrilOre", tex: "mythrilOre", color: "#3fd0b0", minTier: 3 },
+    [T.SILVER_ORE]:  { name: "Silver Ore",   solid: 1, opaque: 1, hard: 4.5, drop: "silverOre",  tex: "silverOre",  color: "#d8dde6", minTier: 3 },
+    [T.MYTHRIL_ORE]: { name: "Mythril Ore",  solid: 1, opaque: 1, hard: 7,   drop: "mythrilOre", tex: "mythrilOre", color: "#3fd0b0", minTier: 4 },
     [T.ASH]:         { name: "Ash",          solid: 1, opaque: 1, hard: 2,   drop: "ash",        tex: "ash",        color: "#5a5052" },
-    [T.OBSIDIAN]:    { name: "Obsidian",     solid: 1, opaque: 1, hard: 8,   drop: "obsidian",   tex: "obsidian",   color: "#3a2a52", minTier: 3 },
-    [T.HELLSTONE]:   { name: "Hellstone",    solid: 1, opaque: 1, hard: 8,   drop: "hellstone",  tex: "hellstone",  color: "#e0482a", minTier: 3, light: 0.45 },
-    [T.HELLBRICK]:   { name: "Hell Brick",   solid: 1, opaque: 1, hard: 5,   drop: "hellbrick",  tex: "hellbrick",  color: "#6a2a2a", minTier: 2 },
+    [T.OBSIDIAN]:    { name: "Obsidian",     solid: 1, opaque: 1, hard: 8,   drop: "obsidian",   tex: "obsidian",   color: "#3a2a52", minTier: 5 },
+    [T.HELLSTONE]:   { name: "Hellstone",    solid: 1, opaque: 1, hard: 8,   drop: "hellstone",  tex: "hellstone",  color: "#e0482a", minTier: 6, light: 0.45 },
+    [T.HELLBRICK]:   { name: "Hell Brick",   solid: 1, opaque: 1, hard: 5,   drop: "hellbrick",  tex: "hellbrick",  color: "#6a2a2a", minTier: 6 },
     [T.CHAIN]:       { name: "Chain",        climb: 1,            hard: 0.5, drop: "chain",      tex: "chain",      color: "#8a909b" },
     [T.SHADOW_CHEST]:{ name: "Shadow Chest",                      hard: 3,   drop: null,         tex: "shadowChest",     color: "#3a2a52", ground: 1, chest: 2 },
     [T.SHADOW_CHEST_OPEN]: { name: "Open Shadow Chest",           hard: 3,   drop: "hellbrick",  tex: "shadowChestOpen", color: "#3a2a52", ground: 1 },
@@ -111,6 +113,8 @@
     [T.BOOKSHELF]:     { name: "Bookshelf",        hard: 2,    drop: "bookshelf",    tex: "bookshelf",     color: "#6a4a2a" },
     [T.SWORD_PEDESTAL]:{ name: "Sword in the Stone", hard: 4,  drop: null,           tex: "swordPedestal", color: "#a8a8b8", ground: 1, pedestal: 1, light: 0.45 },
     [T.PEDESTAL]:      { name: "Stone Pedestal",   hard: 4,    drop: "stoneBrick",   tex: "pedestal",      color: "#8d8d96", ground: 1 },
+    // Lava Rock: the barrier above the Underworld. Needs a tier 6 (Eyeforged) pickaxe; bombs can't crack it.
+    [T.LAVA_ROCK]:     { name: "Lava Rock",        solid: 1, opaque: 1, hard: 10, drop: "lavaRock", tex: "lavaRock", color: "#5a2418", minTier: 6, barrier: 1, light: 0.15 },
     [T.ICICLE]:        { name: "Icicle",           hard: 0.3,  drop: "ice",          tex: "icicle",        color: "#bfefff", hang: 1, light: 0.3 }
   };
   // tree tops: oak keeps its old id (LEAVES), the others have their own
@@ -141,14 +145,16 @@
   //       material | armor | potion | food | throw | light | accessory
   // mat (armor / tools): copper | iron | silver | gold | mythril | molten
   const ITEMS = {
-    // pickaxes: power = damage per hit, tier = which ores it can mine
+    // pickaxes: power = damage per hit, tier = which ores it can mine:
+    // 1 copper · 2 iron · 3 silver, gold · 4 mythril · 5 obsidian · 6 Lava Rock, hellstone (Eye King tier) · 7 everything
     woodPick:    { name: "Wooden Pickaxe",  icon: "woodPick",    kind: "pickaxe", power: 1,   tier: 1, speed: 0.30 },
-    copperPick:  { name: "Copper Pickaxe",  icon: "copperPick",  kind: "pickaxe", power: 1.4, tier: 1, speed: 0.27, mat: "copper" },
-    ironPick:    { name: "Iron Pickaxe",    icon: "ironPick",    kind: "pickaxe", power: 2,   tier: 2, speed: 0.22, mat: "iron" },
-    silverPick:  { name: "Silver Pickaxe",  icon: "silverPick",  kind: "pickaxe", power: 2.6, tier: 2, speed: 0.20, mat: "silver" },
-    goldPick:    { name: "Gold Pickaxe",    icon: "goldPick",    kind: "pickaxe", power: 3.5, tier: 3, speed: 0.16, mat: "gold" },
-    mythrilPick: { name: "Mythril Pickaxe", icon: "mythrilPick", kind: "pickaxe", power: 5,   tier: 4, speed: 0.14, mat: "mythril" },
-    moltenPick:  { name: "Molten Pickaxe",  icon: "moltenPick",  kind: "pickaxe", power: 7,   tier: 5, speed: 0.12, mat: "molten", fire: 1 },
+    copperPick:  { name: "Copper Pickaxe",  icon: "copperPick",  kind: "pickaxe", power: 1.4, tier: 2, speed: 0.27, mat: "copper" },
+    ironPick:    { name: "Iron Pickaxe",    icon: "ironPick",    kind: "pickaxe", power: 2,   tier: 3, speed: 0.22, mat: "iron" },
+    silverPick:  { name: "Silver Pickaxe",  icon: "silverPick",  kind: "pickaxe", power: 2.6, tier: 3, speed: 0.20, mat: "silver" },
+    goldPick:    { name: "Gold Pickaxe",    icon: "goldPick",    kind: "pickaxe", power: 3.5, tier: 4, speed: 0.16, mat: "gold" },
+    mythrilPick: { name: "Mythril Pickaxe", icon: "mythrilPick", kind: "pickaxe", power: 5,   tier: 5, speed: 0.14, mat: "mythril" },
+    eyeforgedPick:{ name: "Eyeforged Pickaxe", icon: "eyeforgedPick", kind: "pickaxe", power: 6, tier: 6, speed: 0.13, mat: "eyeforged" },
+    moltenPick:  { name: "Molten Pickaxe",  icon: "moltenPick",  kind: "pickaxe", power: 7,   tier: 7, speed: 0.12, mat: "molten", fire: 1 },
     woodHammer:  { name: "Wooden Hammer",   icon: "woodHammer",  kind: "hammer",  power: 1,   speed: 0.32 },
     ironHammer:  { name: "Iron Hammer",     icon: "ironHammer",  kind: "hammer",  power: 2.5, speed: 0.24 },
     goldHammer:  { name: "Gold Hammer",     icon: "goldHammer",  kind: "hammer",  power: 4,   speed: 0.2 },
@@ -190,8 +196,11 @@
     titanClaymore:{ name: "Titan Claymore",       icon: "titanClaymore",kind: "sword", dmg: 44, speed: 0.55, size: 2.4, kb: 2.4, giant: 1, glow: "#fff1a6" },
     doombringer:  { name: "Doombringer",          icon: "doombringer",  kind: "sword", dmg: 64, speed: 0.6,  size: 2.6, kb: 2.8, giant: 1, fire: 1, glow: "#ffb04a" },
     // the unique reward of a Sword Shrine: pulled from the stone (wakes the Bone Colossus)
-    ancientBlade: { name: "Ancient Blade",        icon: "ancientBlade", kind: "sword", dmg: 52, speed: 0.32, size: 2.0, kb: 1.6, giant: 1, beam: 1, ancient: 1, glow: "#aaffe8" },
+    ancientBlade: { name: "Ancient Blade",        icon: "ancientBlade", kind: "sword", dmg: 26, speed: 0.27, size: 1.15, kb: 1.1, beam: 0.5, ancient: 1, glow: "#aaffe8" },
     // Eye King boss loot: fires homing mini-eyes
+    // boss-tier gear: Bonewarden (Bone Colossus) and Eyeforged (Eye King)
+    eyeforgedSword:{ name: "Eyeforged Blade",     icon: "eyeforgedSword", kind: "sword", dmg: 34, speed: 0.22, size: 1.3 },
+    boneBow:      { name: "Bonewarden Bow",       icon: "boneBow",      kind: "bow", dmg: 12, speed: 0.4, vel: 560 },
     eyeStaff:     { name: "Eye Staff",            icon: "eyeStaff",     kind: "staff", dmg: 24, mana: 7, speed: 0.3, proj: "miniEye" },
     grapplingHook:{ name: "Grappling Hook",       icon: "grapplingHook",kind: "hook", range: 340, vel: 980, pull: 440 },
 
@@ -219,6 +228,8 @@
     // buckets: left-click a full liquid tile to scoop it, left-click an empty spot to pour
     // dropped by the Bone Colossus; use it at night to summon the Eye King
     eyeArtifact:{ name: "Cursed Eye Artifact", icon: "eyeArtifact", kind: "summon", boss: "giantEye" },
+    // summons the Bone Colossus (any time, anywhere: it rises out of the floor next to you)
+    ancientSkull:{ name: "Ancient Skull",      icon: "ancientSkull", kind: "summon", boss: "boneColossus" },
     bucket:     { name: "Empty Bucket", icon: "bucket",      kind: "bucket" },
     waterBucket:{ name: "Water Bucket", icon: "waterBucket", kind: "bucket", liquid: "water" },
     lavaBucket: { name: "Lava Bucket",  icon: "lavaBucket",  kind: "bucket", liquid: "lava" },
@@ -272,6 +283,9 @@
     gel:          { name: "Gel",            icon: "gel",          kind: "material" },
     lens:         { name: "Lens",           icon: "lens",         kind: "material" },
     bone:         { name: "Bone",           icon: "bone",         kind: "material" },
+    ancientBone:  { name: "Ancient Bone",   icon: "ancientBone",  kind: "material" },      // Bone Colossus drop
+    cursedFragment:{ name: "Cursed Eye Fragment", icon: "cursedFragment", kind: "material" },   // Eye King drop
+    lavaRock:     { name: "Lava Rock",      icon: "lavaRock",     kind: "tile", tile: T.LAVA_ROCK },
     demonHorn:    { name: "Demon Horn",     icon: "demonHorn",    kind: "material" },
     batWing:      { name: "Hellbat Wing",   icon: "batWing",      kind: "material" },
     magmaGel:     { name: "Magma Gel",      icon: "magmaGel",     kind: "material" },
@@ -297,9 +311,11 @@
   };
 
   // armor: [mat, display name, def head/chest/legs]
+  // progression: ore sets -> Bonewarden (Bone Colossus) -> Eyeforged (Eye King) -> Molten (Underworld)
   const ARMOR_SETS = [
     ["cactus", "Cactus", [1, 2, 1]], ["copper", "Copper", [1, 2, 1]], ["iron", "Iron", [2, 3, 2]], ["silver", "Silver", [2, 4, 3]],
-    ["gold", "Gold", [3, 5, 3]], ["mythril", "Mythril", [4, 7, 5]], ["molten", "Molten", [6, 9, 7]]
+    ["gold", "Gold", [3, 5, 3]], ["mythril", "Mythril", [4, 6, 5]], ["bonewarden", "Bonewarden", [5, 7, 5]],
+    ["eyeforged", "Eyeforged", [5, 8, 6]], ["molten", "Molten", [6, 10, 8]]
   ];
   for (const [mat, label, defs] of ARMOR_SETS) {
     ITEMS[mat + "Helmet"] = { name: label + " Helmet",     icon: mat + "Helmet", kind: "armor", slot: "head",  def: defs[0], mat };
@@ -322,10 +338,13 @@
     if (k === "pickaxe") lines.push("Mines blocks · power " + it.power + " · tier " + it.tier);
     if (k === "hammer") lines.push("Breaks background walls · power " + it.power);
     if (k === "sword") lines.push(it.dmg + " melee damage" + (it.fire ? " · fiery" : ""));
-    if (it.ancient) lines.push("Ancient: unique blade sealed in a Sword Shrine's stone", "Every swing fires a spectral blade beam that pierces enemies", "Glows with a pale ancient light");
+    if (it.ancient) lines.push("Ancient: unique blade sealed in a Sword Shrine's stone", "Every swing fires a short spectral beam (half damage)", "Glows with a pale ancient light");
     else if (it.giant) lines.push("Giant sword: slow, long sweeping reach (" + (38 * it.size / 16).toFixed(1) + " tiles), heavy knockback");
     if (it.fire || it.mat === "molten") lines.push("Glows with warm firelight in the dark");
-    if (k === "summon") lines.push("Use it at night to summon the Eye King", "Only opens in the dark: does nothing by day", "Dropped by the Bone Colossus");
+    if (k === "summon" && it.boss === "giantEye") lines.push("Use it at night to summon the Eye King", "Only opens in the dark: does nothing by day", "Dropped by the Bone Colossus, or craft it at an anvil");
+    if (k === "summon" && it.boss === "boneColossus") lines.push("Use it to summon the Bone Colossus", "It claws its way out of the floor beside you");
+    if (it.icon === "ancientBone") lines.push("Boss material: Bonewarden armor and bow");
+    if (it.icon === "cursedFragment") lines.push("Boss material: Eyeforged pickaxe (breaks Lava Rock), blade and armor");
     if (it.proj === "miniEye") lines.push("Fires mini-eyes that home in on enemies");
     if (k === "bucket") lines.push(it.liquid ? "Left-click an empty spot to pour out the " + it.liquid : "Left-click a full tile of water or lava to scoop it up");
     if (k === "hook") lines.push("Press F to fire it at the cursor (just keep it in your inventory)", "Latches onto blocks and reels you in · Space or F lets go");

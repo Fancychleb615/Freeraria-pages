@@ -22,7 +22,9 @@
     silver:  { def: 2, speed: 1.1,             text: "+2 defense, +10% run speed" },
     gold:    { def: 3, dmg: 1.1,               text: "+3 defense, +10% damage" },
     mythril: { def: 4, dmg: 1.15, speed: 1.08, text: "+4 defense, +15% damage, +8% run speed" },
-    molten:  { def: 5, dmg: 1.2, fireproof: 1, text: "+5 defense, +20% damage, never catch fire" }
+    bonewarden: { def: 4, dmg: 1.15, text: "+4 defense, +15% damage" },
+    eyeforged:  { def: 5, dmg: 1.18, speed: 1.1, text: "+5 defense, +18% damage, +10% run speed" },
+    molten:  { def: 6, dmg: 1.25, fireproof: 1, text: "+6 defense, +25% damage, never catch fire" }
   };
 
   // armor material colors [main, light, dark] used to draw armor on players
@@ -33,6 +35,8 @@
     silver:  ["#d8dde6", "#ffffff", "#8a93a3"],
     gold:    ["#f0bf2e", "#fff1a6", "#a57510"],
     mythril: ["#3fd0b0", "#b6fff0", "#187a66"],
+    bonewarden: ["#e6dec8", "#fffaf0", "#8f846c"],
+    eyeforged:  ["#a8203a", "#ff8a9a", "#4a0a18"],
     molten:  ["#e0482a", "#ffb04a", "#7a1a10"]
   };
 

@@ -23,7 +23,8 @@
     eyeBeam: "./audio/sfx/eye_beam.mp3",       // eye-beam charge-up (telegraph)
     eyeRoar: "./audio/sfx/eye_roar.mp3",       // transforms into its second phase
     eyeDeath: "./audio/sfx/eye_death.mp3",     // bursts on death
-    bossDeath: "./audio/sfx/boss_death.mp3"    // the Bone Colossus shatters
+    bossDeath: "./audio/sfx/boss_death.mp3",   // the Bone Colossus shatters
+    clink: "./audio/sfx/clink.mp3"             // a pickaxe bouncing off Lava Rock
   };
   const SILENT_FADE = 2;                           // seconds to fade to silence (e.g. walking into a Sword Shrine)
   const SILENCE = 0.003;                           // samples quieter than this at either end are trimmed

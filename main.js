@@ -186,8 +186,14 @@
   }
   function mobDied(res, killer) {           // authority only
     const msg = { id: res.id, t: res.type, x: res.x, y: res.y, k: killer, d: res.drops };
-    if (res.type === "boneColossus") lootForFighters("eyeArtifact", res.x, res.y);   // the 2nd boss's summoning item
-    if (res.type === "giantEye") lootForFighters("eyeStaff", res.x, res.y);
+    if (res.type === "boneColossus") {        // boss material + the 2nd boss's summoning item, for every fighter
+      lootForFighters("ancientBone", res.x, res.y, [14, 18]);
+      lootForFighters("eyeArtifact", res.x, res.y);
+    }
+    if (res.type === "giantEye") {            // always enough for the Eyeforged Pickaxe (15) plus some toward gear
+      lootForFighters("cursedFragment", res.x, res.y, [20, 24]);
+      lootForFighters("eyeStaff", res.x, res.y);
+    }
     if (res.lava && liquids) {                // lava slimes leave a puddle of lava behind
       const tx = Math.floor(res.x / TS), ty = Math.floor(res.y / TS);
       if (!isSolid(tx, ty) && !liquidAt(tx, ty)) liquids.set(tx, ty, Liquids.TEMP | 4);   // evaporates after 60 s
@@ -713,7 +719,7 @@
     const dur = it.speed * (hasEffect("miner") ? 0.8 : 1);
     player.swing = { kind: it.kind, aim, facing: player.facing, t: 0, dur, hit: false, item: it, icon: it.icon, size: it.size || 1, reach: it.reach || 0, fire: !!it.fire };
     if (net) net.sendSwing({ k: it.kind, i: it.icon, a: +aim.toFixed(3), f: player.facing, d: +dur.toFixed(3), s: it.size || 1, r: it.reach || 0, fi: it.fire ? 1 : 0 });
-    if (it.beam) fireProjectile("ancientBeam", aim, 540, Math.round(it.dmg * 0.7 * dmgMult()), "");   // spectral blade beam
+    if (it.beam) fireProjectile("ancientBeam", aim, 520, Math.round(it.dmg * it.beam * dmgMult()), "");   // spectral blade beam
   }
   // a short pose for ranged weapons (bow drawn, staff raised, throw)
   function pose(kind, it, aim, dur) {
@@ -751,7 +757,15 @@
       if (id === T.AIR || !inReach(tx, ty) || !inb(tx, ty)) return;
       const d = def(id);
       if (d.chest) { openChest(tx, ty); return; }
-      if (d.minTier && it.tier < d.minTier) { flashes.push({ x: tx, y: ty, t: 0.12 }); toast("You need a better pickaxe for " + d.name, "tier"); return; }
+      if (d.minTier && it.tier < d.minTier) {
+        flashes.push({ x: tx, y: ty, t: 0.12 });
+        if (d.barrier) {                       // the Underworld's lid: clink, sparks, and a hint
+          for (let i = 0; i < 6; i++) particles.push({ x: tx * TS + 8, y: ty * TS + 8, vx: (Math.random() - 0.5) * 160, vy: -Math.random() * 140, life: 0.35, color: i % 2 ? "#ffb04a" : "#ffe08a" });
+          if (music) music.sfx("clink");
+          toast("*clink* The Lava Rock won't budge. You need an Eyeforged Pickaxe (tier 6) from the Eye King's fragments", "barrier");
+        } else toast("You need a tier " + d.minTier + " pickaxe for " + d.name + " (yours is tier " + it.tier + ")", "tier");
+        return;
+      }
       if (hitBlock(tx, ty, 0, it.power, d.hard || 2, d.color)) {
         const changes = breakTile(tx, ty, true);
         if (net) net.sendTiles(changes);
@@ -843,7 +857,7 @@
     spark:       { grav: 0, life: 0.55, size: 4, color: "#ffd04a", core: "#fff6c0", light: 0.6, trail: "#ff8a1e" },
     mythrilBolt: { grav: 0, life: 1.0, size: 5, color: "#3fd0b0", core: "#e0fff8", light: 0.8, pierce: 3, trail: "#b6fff0" },
     miniEye:     { grav: 0, life: 1.6, size: 6, color: "#ff5a6a", core: "#fff0f0", light: 0.5, home: 1, trail: "#ff9aa8" },
-    ancientBeam: { grav: 0, life: 0.55, size: 7, color: "#5affd8", core: "#eafff8", light: 0.9, pierce: 4, trail: "#a8fff0" },
+    ancientBeam: { grav: 0, life: 0.32, size: 6, color: "#5affd8", core: "#eafff8", light: 0.8, pierce: 2, trail: "#a8fff0" },
     infernoBolt: { grav: 0, life: 0.9, size: 6, color: "#ff7a1e", core: "#fff6c0", light: 1.0, blast: 2.6, fire: 1, trail: "#ff4a1e" },
     boomerang:   { grav: 0, life: 6, size: 14, rot: "spin", returns: 1, pierce: 99 }
   };
@@ -1409,7 +1423,7 @@
   // ---------------------------------------------------------------- test buttons: gear up, boss room
   function testGear() {
     for (const [slot, id] of [["head", "moltenHelmet"], ["chest", "moltenChest"], ["legs", "moltenLegs"]]) equip[slot] = { id, n: 1 };
-    for (const [id, n] of [["doombringer", 1], ["ancientBlade", 1], ["eyeArtifact", 1], ["moltenPick", 1], ["hellBow", 1], ["flamingArrow", 200], ["healPotion", 10], ["manaPotion", 5], ["grapplingHook", 1]]) {
+    for (const [id, n] of [["doombringer", 1], ["ancientBlade", 1], ["eyeArtifact", 1], ["ancientSkull", 1], ["eyeforgedPick", 1], ["moltenPick", 1], ["hellBow", 1], ["flamingArrow", 200], ["healPotion", 10], ["manaPotion", 5], ["grapplingHook", 1]]) {
       if (ITEMS[id] && !inv.some((s) => s && s.id === id && ITEMS[id].max === 1)) give(id, n);
     }
     player.hp = player.maxHp = Math.max(player.maxHp, 100);
@@ -1657,30 +1671,37 @@
   }
 
   // Cursed Eye Artifact: only works at night; the host spawns the Eye King above you
+  const colossusAlive = () => !!mobs && [...mobs.all()].some((m) => m.type === "boneColossus");
   function useSummon(slot) {
-    if (isDay()) { toast("The artifact's eye stays shut... it only opens at night.", "summonday"); useCd = 0.5; return; }
-    if (mobs && mobs.eyeAlive()) { toast("The Eye King is already hunting you!", "summonbusy"); useCd = 0.5; return; }
+    const it = ITEMS[inv[slot].id], b = it.boss || "giantEye";
+    if (b === "giantEye" && isDay()) { toast("The artifact's eye stays shut... it only opens at night.", "summonday"); useCd = 0.5; return; }
+    if (b === "giantEye" && mobs && mobs.eyeAlive()) { toast("The Eye King is already hunting you!", "summonbusy"); useCd = 0.5; return; }
+    if (b === "boneColossus" && colossusAlive()) { toast("A Bone Colossus is already awake!", "summonbusy"); useCd = 0.5; return; }
     inv[slot].n--; if (inv[slot].n <= 0) inv[slot] = null;
     changed();
-    const x = Math.round(player.x + 6), y = Math.round(player.y - 12 * TS);
-    if (!net || !net.connected() || net.isMaster()) summonEye(x, y);
-    else net.sendEyeSummon({ x, y });
+    // the Eye King appears high above you; the Colossus claws out of the floor a few tiles in front of you
+    const x = Math.round(b === "giantEye" ? player.x + 6 : player.x + 6 + player.facing * 5 * TS);
+    const y = Math.round(b === "giantEye" ? player.y - 12 * TS : player.y - 2 * TS);
+    if (!net || !net.connected() || net.isMaster()) summonBoss(b, x, y);
+    else net.sendEyeSummon({ x, y, b });
     useCd = 0.8;
   }
-  function summonEye(x, y) {                     // authority only
-    if (!mobs || isDay()) return;
-    if (mobs.summonEye(x, y)) {
-      const msg = "The Eye King has awoken!";
-      toast(msg);
-      if (net && net.connected()) net.sendMsg(msg);
-    }
+  function summonBoss(b, x, y) {                 // authority only
+    if (!mobs) return;
+    let msg = "";
+    if (b === "boneColossus") { if (!colossusAlive() && mobs.summonColossus(x, y)) msg = "The ground trembles... a Bone Colossus rises!"; }
+    else if (!isDay() && mobs.summonEye(x, y)) msg = "The Eye King has awoken!";
+    if (msg) { toast(msg); if (net && net.connected()) net.sendMsg(msg); }
   }
+  const summonEye = (x, y) => summonBoss("giantEye", x, y);
   // boss loot: one drop for every player in the fight, scattered on the ground (picked up through the host)
-  function lootForFighters(item, x, y) {
+  // count: how many of the item each player gets (a number, or [min, max])
+  function lootForFighters(item, x, y, count) {
     if (!drops || !ITEMS[item]) return;
     const n = Math.max(1, mobApi.players().filter((p) => Math.hypot(p.x - x, p.y - y) < 70 * TS).length);
     for (let i = 0; i < n; i++) {
-      const d = drops.add({ id: drops.newId(myActor()), item, n: 1, x: x - Drops.SIZE / 2 + (i - (n - 1) / 2) * 14, y: y - 10,
+      const c = Array.isArray(count) ? count[0] + Math.floor(Math.random() * (count[1] - count[0] + 1)) : (count || 1);
+      const d = drops.add({ id: drops.newId(myActor()), item, n: c, x: x - Drops.SIZE / 2 + (i - (n - 1) / 2) * 14, y: y - 10,
                             vx: (Math.random() - 0.5) * 120, vy: -200, owner: 0, cd: 0.8 });
       if (d && net && net.connected()) net.sendDrop([d.id, d.item, d.n, Math.round(d.x), Math.round(d.y), Math.round(d.vx), Math.round(d.vy), 0]);
     }
@@ -2509,7 +2530,7 @@
       onDropReq: (id, actor) => { if (drops && net.isMaster()) takeDrop(id, actor); },
       onShrinePull: (p, actor) => { if (world && net.isMaster()) shrinePull(p.x | 0, p.y | 0, actor); },
       onShrineGive: (g) => { if (world) onShrineGive(g); },
-      onEyeSummon: (p) => { if (world && net.isMaster()) summonEye(p.x | 0, p.y | 0); },
+      onEyeSummon: (p) => { if (world && net.isMaster()) summonBoss(p.b === "boneColossus" ? "boneColossus" : "giantEye", p.x | 0, p.y | 0); },
       onLiquidEdit: (e) => {
         if (!liquids || !net.isMaster() || !inb(e.x | 0, e.y | 0)) return;
         const v = e.v | 0;

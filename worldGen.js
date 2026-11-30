@@ -213,11 +213,11 @@
         }
       }
     }
-    vein(T.COPPER_ORE, scaleN(560), 3, 90, 0.8, 1.9);
-    vein(T.IRON_ORE, scaleN(520), 8, 170, 0.8, 1.8);
-    vein(T.SILVER_ORE, scaleN(330), 40, 190, 0.7, 1.6);
-    vein(T.GOLD_ORE, scaleN(240), 70, 175, 0.7, 1.5);
-    vein(T.MYTHRIL_ORE, scaleN(170), 115, 175, 0.6, 1.4);
+    vein(T.COPPER_ORE, scaleN(480), 3, 90, 0.8, 1.9);
+    vein(T.IRON_ORE, scaleN(440), 8, 170, 0.8, 1.8);
+    vein(T.SILVER_ORE, scaleN(280), 40, 190, 0.7, 1.6);
+    vein(T.GOLD_ORE, scaleN(200), 70, 175, 0.7, 1.5);
+    vein(T.MYTHRIL_ORE, scaleN(145), 115, 175, 0.6, 1.4);
 
     // 7) mushrooms on cave floors (surface ones come with the other ground props below)
     for (let x = 1; x < W - 1; x++) {
@@ -490,6 +490,13 @@
     }
 
     // never leave lava floating in mid-air or inside blocks
+    // Lava Rock barrier: a sealed crust (5-8 tiles) between the deep caves and the ash band / Underworld, laid down
+    // last so no cave, structure or pool cuts through it. Only a tier 6 (Eyeforged) pickaxe can break it.
+    for (let x = 0; x < W; x++) {
+      const top = ashTop[x] - 2 - Math.floor(fbm1(x * 0.09, seed + 4711, 2) * 3);
+      const thick = 5 + Math.floor(fbm1(x * 0.06, seed + 4712, 3) * 4);
+      for (let y = top; y < top + thick && y < hellCeil[x] - 1; y++) { const i = idx(x, y); tiles[i] = T.LAVA_ROCK; walls[i] = WL.OBSIDIAN; liquid[i] = 0; }
+    }
     for (let i = 0; i < W * H; i++) if (liquid[i] && Items.TILES[tiles[i]] && Items.TILES[tiles[i]].solid) liquid[i] = 0;
 
     // chests with their own loot table (pyramid treasure)
