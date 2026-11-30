@@ -292,7 +292,8 @@ its pupil toward its target. 3200 HP solo, 30 contact damage, a bit faster than 
   30-360 tiles of space inside, a background wall behind every tile (built walls like planks/bricks, or any wall
   you placed), a **door**, a **light** (torch, lantern, campfire...), **furniture** (workbench, bookshelf, anvil,
   furnace or wooden chest) and floor to stand on. The starter house already counts.
-- **Three shopkeepers** move into vacant valid houses near players (the host checks every few seconds):
+- **Three shopkeepers** move into vacant valid houses, but only **while nobody is near the house** (they arrive
+  off-screen, never in front of you), not in a world's first minute, and at least a minute apart:
   1. **Pip the Supply Merchant:** torches, rope, platforms, arrows, bombs, glowsticks, potions, a bucket, lanterns.
   2. **Wren the Explorer:** grappling hook, Ancient Compass, chain, mobility and utility accessories (the Abyssal
      Compass once the Eye King is beaten).
