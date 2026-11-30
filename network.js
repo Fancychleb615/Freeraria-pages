@@ -25,6 +25,8 @@
 //  22 LIQUID_EDIT a bucket scooped or poured liquid { x, y, v: raw cell value }, sent to the Master Client
 //                 (who runs the liquid simulation and broadcasts the result as LIQUID)
 //   (liquid values: 0 empty, 1-8 lava, 17-24 water: 16 + level)
+//  24 MAP_MARK    an Ancient Compass pinned a Sword Shrine on the map { x, y, k: "arena" } (to everyone)
+//   (WORLD also carries mk: [[x, y], ...] map markers, for players who join)
 //  23 EYE_SUMMON  a player used a boss summon { x, y, b: "giantEye" (Cursed Eye Artifact, night only) |
 //                 "boneColossus" (Ancient Skull: x, y = the empty shrine pedestal tile) }, sent to the Master Client, who spawns it (then it syncs like any mob)
 //                 (the pedestal change travels as a TILES edit; the Bone Colossus as mobs)
@@ -37,7 +39,7 @@
 (function () {
   const EV = { STATE: 1, TILES: 2, WORLD: 3, SWING: 4, DAMAGE: 5, REQ_WORLD: 6, PROJ: 7, MSG: 8, MOBS: 9, MOB_HIT: 10, MOB_DIE: 11, TIME: 12, LIQUID: 13, LOOK: 14,
                CHEST: 15, CHEST_LOCK: 16, DROP: 17, DROP_REQ: 18, DROP_TAKE: 19,
-               SHRINE_PULL: 20, SHRINE_GIVE: 21, LIQUID_EDIT: 22, EYE_SUMMON: 23 };
+               SHRINE_PULL: 20, SHRINE_GIVE: 21, LIQUID_EDIT: 22, EYE_SUMMON: 23, MAP_MARK: 24 };
 
   function isConfigured() {
     const id = window.PHOTON_CONFIG && window.PHOTON_CONFIG.APP_ID;
@@ -98,6 +100,7 @@
       sendDropTake(t) { net.send(EV.DROP_TAKE, t); },
       sendShrinePull(p) { net.send(EV.SHRINE_PULL, p, lbc.myRoomMasterActorNr()); },
       sendShrineGive(g) { net.send(EV.SHRINE_GIVE, g); },
+      sendMapMark(m) { net.send(EV.MAP_MARK, m); },
       sendEyeSummon(p) { net.send(EV.EYE_SUMMON, p, lbc.myRoomMasterActorNr()); },
       sendLiquidEdit(e) { net.send(EV.LIQUID_EDIT, e, lbc.myRoomMasterActorNr()); },
       leave() { try { lbc.disconnect(); } catch (e) { /* ignore */ } }
@@ -185,6 +188,7 @@
         case EV.SHRINE_GIVE: handlers.onShrineGive(content, actorNr); break;
         case EV.LIQUID_EDIT: handlers.onLiquidEdit(content, actorNr); break;
         case EV.EYE_SUMMON: handlers.onEyeSummon(content, actorNr); break;
+        case EV.MAP_MARK: handlers.onMapMark(content, actorNr); break;
         case EV.REQ_WORLD:
           if (net.isMaster()) net.send(EV.WORLD, handlers.getWorldForSync(), actorNr);
           break;

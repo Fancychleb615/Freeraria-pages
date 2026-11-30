@@ -1740,6 +1740,17 @@
       return x + y < 15 ? "#c84a6a" : "#5a0a28";
     }, "#1a0408");
   }
+  function ancientCompass() {
+    return shape((x, y) => {
+      const d = Math.hypot(x - 8, y - 8.5);
+      if (d > 6.6) return null;
+      if (d > 5.4) return x + y < 16 ? "#e8c060" : "#8a6a18";                       // brass rim
+      if (seg(x, y, 8, 8.5, 11, 4.5).d < 0.8) return "#e03a2a";                     // needle (points at the shrine)
+      if (seg(x, y, 8, 8.5, 5, 12.5).d < 0.8) return "#dfe6ff";
+      if (d < 1) return "#2a1a08";
+      return Math.abs(x - 8) < 0.5 || Math.abs(y - 8.5) < 0.5 ? "#b8a878" : "#f0e6c8";
+    }, "#2a1a08");
+  }
   function ancientSkull() {
     return shape((x, y) => {
       const cr = ((x - 8) / 6.2) ** 2 + ((y - 7) / 5.6) ** 2 <= 1;
@@ -1937,7 +1948,7 @@
     spikes: ["Spikes.png"], cobweb: ["Cobweb.png"], crumbleBrick: ["CrackedBrick.png"], glowMushroom: ["GlowingMushroom.png"],
     mushroomGrass: ["MushroomGrass.png"], mushroomCap: ["MushroomCap.png"], mushroomStem: ["MushroomStem.png"],
     bookshelf: ["Bookshelf.png"], swordPedestal: ["SwordPedestal.png"], pedestal: ["Pedestal.png"], icicle: ["Icicle.png"],
-    lavaRock: ["LavaRock.png"], ancientBone: ["AncientBone.png"], cursedFragment: ["CursedEyeFragment.png"], ancientSkull: ["AncientSkull.png"],
+    lavaRock: ["LavaRock.png"], ancientBone: ["AncientBone.png"], cursedFragment: ["CursedEyeFragment.png"], ancientSkull: ["AncientSkull.png"], ancientCompass: ["AncientCompass.png"],
     eyeforgedPick: ["EyeforgedPickaxe.png"], eyeforgedSword: ["EyeforgedBlade.png"], boneBow: ["BonewardenBow.png"],
     giantEye: ["GiantEye.png"], giantEyeMaw: ["GiantEyeMaw.png"], eyeBolt: ["EyeBolt.png"], eyeArtifact: ["EyeArtifact.png"], eyeStaff: ["EyeStaff.png"],
     bucket: ["Bucket.png"], waterBucket: ["WaterBucket.png"], lavaBucket: ["LavaBucket.png"],
@@ -2019,7 +2030,7 @@
       grapplingHook, hookHead, spelunkerCharm, storageChest,
       // v1.9
       spikes, cobweb, crumbleBrick, glowMushroom, mushroomGrass, mushroomCap, mushroomStem, bookshelf, swordPedestal, pedestal, icicle,
-      lavaRock, ancientBone, cursedFragment, ancientSkull,
+      lavaRock, ancientBone, cursedFragment, ancientSkull, ancientCompass,
       eyeforgedPick: () => pickaxe(PAL.eyeforged), eyeforgedSword: () => sword(PAL.eyeforged), boneBow: () => bow("#f4eedc", PAL.bonewarden),
       giantEye: () => giantEye(false), giantEyeMaw: () => giantEye(true), eyeBolt, eyeArtifact, eyeStaff,
       bucket: () => bucketIcon(null), waterBucket: () => bucketIcon("#2f6fd8", "#8ac4ff"), lavaBucket: () => bucketIcon("#ff6a1e", "#ffd04a"),

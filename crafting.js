@@ -35,6 +35,7 @@
     R("furnace", 1, [["stone", 20], ["wood", 4], ["torch", 3]], "workbench"),
     R("storageChest", 1, [["wood", 8], ["ironBar", 2]], "workbench"),
     R("bookshelf", 1, [["wood", 10]], "workbench"),
+    R("ancientCompass", 1, [["stone", 20], ["copperBar", 3], ["torch", 5]], "workbench"),
     // biome blocks and walls
     R("borealPlank", 2, [["borealWood", 1]], "workbench"),
     R("mahoganyPlank", 2, [["mahoganyWood", 1]], "workbench"),
