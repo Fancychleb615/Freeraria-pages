@@ -228,7 +228,7 @@
     // buckets: left-click a full liquid tile to scoop it, left-click an empty spot to pour
     // dropped by the Bone Colossus; use it at night to summon the Eye King
     eyeArtifact:{ name: "Cursed Eye Artifact", icon: "eyeArtifact", kind: "summon", boss: "giantEye" },
-    // summons the Bone Colossus (any time, anywhere: it rises out of the floor next to you)
+    // summons the Bone Colossus again: only inside a Sword Shrine whose sword has been pulled
     ancientSkull:{ name: "Ancient Skull",      icon: "ancientSkull", kind: "summon", boss: "boneColossus" },
     bucket:     { name: "Empty Bucket", icon: "bucket",      kind: "bucket" },
     waterBucket:{ name: "Water Bucket", icon: "waterBucket", kind: "bucket", liquid: "water" },
@@ -342,7 +342,7 @@
     else if (it.giant) lines.push("Giant sword: slow, long sweeping reach (" + (38 * it.size / 16).toFixed(1) + " tiles), heavy knockback");
     if (it.fire || it.mat === "molten") lines.push("Glows with warm firelight in the dark");
     if (k === "summon" && it.boss === "giantEye") lines.push("Use it at night to summon the Eye King", "Only opens in the dark: does nothing by day", "Dropped by the Bone Colossus, or craft it at an anvil");
-    if (k === "summon" && it.boss === "boneColossus") lines.push("Use it to summon the Bone Colossus", "It claws its way out of the floor beside you");
+    if (k === "summon" && it.boss === "boneColossus") lines.push("Use it inside a Sword Shrine (sword already pulled)", "to wake the Bone Colossus again");
     if (it.icon === "ancientBone") lines.push("Boss material: Bonewarden armor and bow");
     if (it.icon === "cursedFragment") lines.push("Boss material: Eyeforged pickaxe (breaks Lava Rock), blade and armor");
     if (it.proj === "miniEye") lines.push("Fires mini-eyes that home in on enemies");

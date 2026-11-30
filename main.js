@@ -1677,11 +1677,17 @@
     if (b === "giantEye" && isDay()) { toast("The artifact's eye stays shut... it only opens at night.", "summonday"); useCd = 0.5; return; }
     if (b === "giantEye" && mobs && mobs.eyeAlive()) { toast("The Eye King is already hunting you!", "summonbusy"); useCd = 0.5; return; }
     if (b === "boneColossus" && colossusAlive()) { toast("A Bone Colossus is already awake!", "summonbusy"); useCd = 0.5; return; }
+    let ped = null;
+    if (b === "boneColossus") {
+      ped = shrinePedestalHere();
+      if (!ped) { toast("The skull is silent here... take it to a Sword Shrine.", "skullwhere"); useCd = 0.5; return; }
+      if (getTile(ped[0], ped[1]) === T.SWORD_PEDESTAL) { toast("The sword is still in the stone: pull it out to wake the Colossus.", "skullsword"); useCd = 0.5; return; }
+    }
     inv[slot].n--; if (inv[slot].n <= 0) inv[slot] = null;
     changed();
-    // the Eye King appears high above you; the Colossus claws out of the floor a few tiles in front of you
-    const x = Math.round(b === "giantEye" ? player.x + 6 : player.x + 6 + player.facing * 5 * TS);
-    const y = Math.round(b === "giantEye" ? player.y - 12 * TS : player.y - 2 * TS);
+    // the Eye King appears high above you; the Colossus rises from the shrine's pedestal (x, y = its tile)
+    const x = b === "giantEye" ? Math.round(player.x + 6) : ped[0];
+    const y = b === "giantEye" ? Math.round(player.y - 12 * TS) : ped[1];
     if (!net || !net.connected() || net.isMaster()) summonBoss(b, x, y);
     else net.sendEyeSummon({ x, y, b });
     useCd = 0.8;
@@ -1689,7 +1695,9 @@
   function summonBoss(b, x, y) {                 // authority only
     if (!mobs) return;
     let msg = "";
-    if (b === "boneColossus") { if (!colossusAlive() && mobs.summonColossus(x, y)) msg = "The ground trembles... a Bone Colossus rises!"; }
+    if (b === "boneColossus") {               // x, y: an empty shrine pedestal (checked again here, by the host)
+      if (!colossusAlive() && getTile(x, y) === T.PEDESTAL && mobs.summonColossus((x + 0.5) * TS, (y - 9) * TS)) msg = "The shrine trembles... the Bone Colossus rises again!";
+    }
     else if (!isDay() && mobs.summonEye(x, y)) msg = "The Eye King has awoken!";
     if (msg) { toast(msg); if (net && net.connected()) net.sendMsg(msg); }
   }
@@ -1963,6 +1971,11 @@
       if (m.type === "giantEye" && m.st !== 6) return "eyeBoss";
       if (m.type === "boneColossus") return "boss";
     }
+    const p = shrinePedestalHere();
+    return p && getTile(p[0], p[1]) === T.SWORD_PEDESTAL ? "silent" : "";
+  }
+  // the pedestal [x, y] of the Sword Shrine you're standing in, or null
+  function shrinePedestalHere() {
     const px = (player.x + 6) / TS, py = (player.y + 14) / TS;
     for (const st of world.structures) {
       if (st.name !== "Sword shrine" || Math.abs(px - st.x) > 15 || Math.abs(py - st.y) > 8) continue;
@@ -1975,9 +1988,9 @@
         }
         shrinePedestal.set(st, p);
       }
-      if (p && getTile(p[0], p[1]) === T.SWORD_PEDESTAL) return "silent";
+      if (p) return p;
     }
-    return "";
+    return null;
   }
 
   // Eye King: react to its state changes (sound slots, messages) and run its death effects
