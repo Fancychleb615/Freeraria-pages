@@ -1136,46 +1136,48 @@
     function drawWall(ctx, images, m) {
       const s = api.world().sanctum;
       if (!s) return;
-      const top = s.top * TS, fl = s.floor * TS, ax0 = s.x0 * TS, front = m.x + m.w;
+      const top = s.top * TS, fl = s.floor * TS, ax0 = s.x0 * TS, wx = Math.round(m.x), front = wx + m.w;
       const parts = [...mobs.values()].filter((p) => p.wallId === m.id || TYPES[p.type].wallPart);
       const total = parts.reduce((a, p) => a + Math.max(0, p.hp), 0), enraged = m.maxHp > 1 && total < 0.3 * m.maxHp;
       const dying = m.hp <= 0, dT = m.deathT || 0, t = time;
-      const y0 = Math.max(top, m.y);
+      const y0 = Math.max(top, Math.round(m.y));
+      const v = lastView || { x0: ax0, x1: front + 200, y0: top, y1: fl };
+      const flesh = images.wallFlesh, mass = images.fleshMass, tooth = images.wallTooth;
       ctx.save();
+      ctx.imageSmoothingEnabled = false;
       ctx.beginPath(); ctx.rect(ax0, top, (s.x1 + 1) * TS - ax0, fl - top); ctx.clip();
-      if (dying) { ctx.globalAlpha = Math.max(0, 1 - dT / WALL_DEATH); ctx.translate((Math.random() - 0.5) * 4, 0); }
-      // the mass behind
-      ctx.fillStyle = "#2a060c"; ctx.fillRect(ax0, y0, m.x - ax0 + 10, fl - y0);
-      ctx.fillStyle = "#3a0a12";
-      for (let y = y0; y < fl; y += 22) for (let x = m.x - 10; x > ax0 - 20; x -= 34) {
-        ctx.beginPath(); ctx.arc(x + Math.sin(y * 0.1 + x) * 6, y + 10, 12 + Math.sin(t * 2 + x + y) * 2, 0, Math.PI * 2); ctx.fill();
+      if (dying) { ctx.globalAlpha = Math.max(0, 1 - dT / WALL_DEATH); ctx.translate(Math.round((Math.random() - 0.5) * 4), 0); }
+      // the mass behind (tiled, slowly churning), only where it's on screen
+      const scroll = Math.floor(t * 6) % 32;
+      const mx0 = Math.max(ax0, Math.floor((v.x0 - 32) / 32) * 32), mx1 = Math.min(wx + 8, v.x1 + 32);
+      for (let x = mx0; x < mx1; x += 32) for (let y = y0 - 32 + ((scroll + (x >> 5) * 11) % 32); y < fl; y += 32) {
+        if (y + 32 < v.y0 || y > v.y1) continue;
+        ctx.drawImage(mass, x, y);
       }
-      // the wall column
-      const g = ctx.createLinearGradient(m.x, 0, front, 0);
-      g.addColorStop(0, "#4a0a14"); g.addColorStop(0.6, "#8a1a24"); g.addColorStop(1, "#b83038");
-      ctx.fillStyle = g; ctx.fillRect(m.x, y0, m.w, fl - y0);
-      ctx.strokeStyle = "#c84a50"; ctx.lineWidth = 2;
-      for (let k = 0; k < 6; k++) {                                  // pulsing veins
-        ctx.beginPath();
-        for (let y = y0; y <= fl; y += 8) { const x = m.x + 8 + k * 9 + Math.sin(y * 0.05 + k * 1.7 + t * 2) * 4; if (y === y0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
-        ctx.stroke();
-      }
-      // tendrils reaching forward
-      ctx.strokeStyle = "#7a1420"; ctx.lineWidth = 4; ctx.lineCap = "round";
-      const reach = enraged ? 70 : 34;
+      // the wall column: the flesh tile repeated down its height, flowing slowly
+      const flow = Math.floor(t * 10) % 32;
+      for (let y = y0 - 32 + flow; y < fl; y += 32) ctx.drawImage(flesh, wx, y);
+      // tendrils: chunky pixel blobs along a wave, longer when enraged
+      const reach = enraged ? 72 : 36;
       for (let k = 0; k < 7; k++) {
-        const ty = y0 + 20 + k * ((fl - y0 - 40) / 6), wv = Math.sin(t * 3 + k * 1.3);
-        ctx.beginPath(); ctx.moveTo(front - 4, ty);
-        ctx.quadraticCurveTo(front + reach * 0.5, ty + wv * 16, front + reach * (0.8 + 0.2 * Math.sin(t * 2 + k)), ty + wv * 6); ctx.stroke();
+        const ty = y0 + 20 + k * Math.floor((fl - y0 - 40) / 6);
+        for (let j = 0; j <= 9; j++) {
+          const f = j / 9, px = Math.round(front - 4 + f * reach * (0.8 + 0.2 * Math.sin(t * 2 + k)));
+          const py = Math.round(ty + Math.sin(t * 3 + k * 1.3 + f * 3) * 8 * f);
+          const sz = f < 0.7 ? 4 : (f < 0.9 ? 3 : 2);
+          ctx.fillStyle = "#1e0408"; ctx.fillRect(px - 1, py - 1, sz + 2, sz + 2);
+          ctx.fillStyle = j % 3 === 0 ? FLESH_HI : "#7a1420"; ctx.fillRect(px, py, sz, sz);
+        }
       }
-      // teeth along the front edge
-      ctx.fillStyle = "#f0e6d0";
-      for (let y = y0 + 4; y < fl - 6; y += 14) {
-        const l = 9 + (enraged ? 4 : 0) + Math.sin(y + t * 4) * 2;
-        ctx.beginPath(); ctx.moveTo(front - 2, y); ctx.lineTo(front + l, y + 5); ctx.lineTo(front - 2, y + 10); ctx.closePath(); ctx.fill();
+      // teeth along the front edge (they jut out further when enraged)
+      const tlen = enraged ? 4 : 0;
+      for (let y = y0 + 4; y < fl - 10; y += 14) {
+        const jut = Math.round(Math.sin(y * 0.7 + t * 4) * 1.5) + tlen;
+        ctx.drawImage(tooth, front - 6 + jut, y);
       }
       ctx.restore();
     }
+    const FLESH_HI = "#a83038";
     function drawWallPart(ctx, images, m) {
       const cx = m.x + m.w / 2, cy = m.y + m.h / 2;
       if (m.type === "infernalEye") {
@@ -1193,21 +1195,18 @@
         drawRotated(ctx, images.infernalEye, cx, cy, m.drawA);
         return;
       }
-      // the maw: lips around a dark throat, rows of fangs; opens wide to spit leeches or to inhale
-      const open = m.st === 6 ? 1 : m.st === 5 ? 0.45 + 0.15 * Math.sin(time * 20) : m.st === 1 ? 0.8 : 0.12;
-      ctx.fillStyle = "#5a0a14"; ctx.beginPath(); ctx.ellipse(cx, cy, m.w / 2 + 4, m.h / 2 + 4, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#a8283a"; ctx.beginPath(); ctx.ellipse(cx, cy, m.w / 2, m.h / 2, 0, 0, Math.PI * 2); ctx.fill();
-      const ih = Math.max(3, (m.h / 2 - 4) * open);
-      ctx.fillStyle = "#120206"; ctx.beginPath(); ctx.ellipse(cx + 2, cy, m.w / 2 - 6, ih, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#f4ead8";
-      for (let k = -3; k <= 3; k++) {
-        const tx = cx + 2 + k * 5;
-        ctx.beginPath(); ctx.moveTo(tx - 2, cy - ih); ctx.lineTo(tx, cy - ih + 5); ctx.lineTo(tx + 2, cy - ih); ctx.fill();
-        ctx.beginPath(); ctx.moveTo(tx - 2, cy + ih); ctx.lineTo(tx, cy + ih - 5); ctx.lineTo(tx + 2, cy + ih); ctx.fill();
-      }
-      if (m.st === 6 || m.st === 5) {                                // suction swirl
-        ctx.strokeStyle = "rgba(255,120,80,0.5)"; ctx.lineWidth = 1;
-        for (let k = 0; k < 4; k++) { const r = 30 + ((time * 80 + k * 20) % 80); ctx.beginPath(); ctx.arc(cx, cy, r, -0.9, 0.9); ctx.stroke(); }
+      // the maw: pixel frames (closed / half / wide open); it flutters while inhaling
+      const frame = m.st === 6 ? 2 : m.st === 1 ? 2 : m.st === 5 ? (Math.floor(time * 12) % 2 ? 1 : 2) : 0;
+      const img = images["wallMaw" + frame];
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(img, Math.round(cx - img.width / 2), Math.round(cy - img.height / 2));
+      if (m.st === 6 || m.st === 5) {                                // suction: pixel dust streaming into it
+        for (let k = 0; k < 14; k++) {
+          const ph = ((time * 1.6 + k * 0.137) % 1), r = 90 * (1 - ph);
+          const a = -0.9 + (k * 0.618 % 1) * 1.8;
+          ctx.fillStyle = k % 2 ? "#ff8a5a" : "#ffd0a0";
+          ctx.fillRect(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r), 2, 2);
+        }
       }
     }
     function drawHand(ctx, images, m) {
@@ -1232,7 +1231,9 @@
     }
 
     let FILTER = null;                                              // canvas filters supported? (checked once)
+    let lastView = null;
     function draw(ctx, images, view) {
+      lastView = view;
       if (FILTER === null) FILTER = typeof ctx.filter === "string";
       const first = (m) => (m.type === "boneColossus" || m.type === "abyssWall" ? 1 : 0);
       const order = [...mobs.values()].sort((a, b) => first(b) - first(a));
