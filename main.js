@@ -931,7 +931,7 @@
     spark:       { grav: 0, life: 0.55, size: 4, color: "#ffd04a", core: "#fff6c0", light: 0.6, trail: "#ff8a1e" },
     mythrilBolt: { grav: 0, life: 1.0, size: 5, color: "#3fd0b0", core: "#e0fff8", light: 0.8, pierce: 3, trail: "#b6fff0" },
     miniEye:     { grav: 0, life: 1.6, size: 6, color: "#ff5a6a", core: "#fff0f0", light: 0.5, home: 1, trail: "#ff9aa8" },
-    ancientBeam: { grav: 0, life: 0.32, size: 6, color: "#5affd8", core: "#eafff8", light: 0.8, pierce: 2, trail: "#a8fff0" },
+    ancientBeam: { grav: 0, life: 0.3276923076923077, size: 6, color: "#5affd8", core: "#eafff8", light: 0.8, pierce: 2, trail: "#a8fff0" },
     infernoBolt: { grav: 0, life: 0.9, size: 6, color: "#ff7a1e", core: "#fff6c0", light: 1.0, blast: 2.6, fire: 1, trail: "#ff4a1e" },
     boomerang:   { grav: 0, life: 6, size: 14, rot: "spin", returns: 1, pierce: 99 }
   };
