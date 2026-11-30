@@ -25,8 +25,8 @@
 //  22 LIQUID_EDIT a bucket scooped or poured liquid { x, y, v: raw cell value }, sent to the Master Client
 //                 (who runs the liquid simulation and broadcasts the result as LIQUID)
 //   (liquid values: 0 empty, 1-8 lava, 17-24 water: 16 + level)
-//  23 EYE_SUMMON  a player used a Cursed Eye Artifact at night { x, y }, sent to the Master Client, who spawns
-//                 the Eye King (it then syncs like any mob)
+//  23 EYE_SUMMON  a player used a boss summon { x, y, b: "giantEye" (Cursed Eye Artifact, night only) |
+//                 "boneColossus" (Ancient Skull) }, sent to the Master Client, who spawns it (then it syncs like any mob)
 //                 (the pedestal change travels as a TILES edit; the Bone Colossus as mobs)
 //   (WORLD also carries ct: storage chest contents and dr: dropped items)
 //   (STATE also carries as: animation state index and hk: [hookX, hookY, latched] or 0;

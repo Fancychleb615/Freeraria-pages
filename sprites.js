@@ -47,7 +47,9 @@
     copper: { m: "#d9733a", l: "#f6b07a", d: "#8a3e1a" },
     silver: { m: "#d8dde6", l: "#ffffff", d: "#8a93a3" },
     mythril: { m: "#3fd0b0", l: "#b6fff0", d: "#187a66" },
-    molten: { m: "#e0482a", l: "#ffb04a", d: "#7a1a10" }
+    molten: { m: "#e0482a", l: "#ffb04a", d: "#7a1a10" },
+    bonewarden: { m: "#e6dec8", l: "#fffaf0", d: "#8f846c" },
+    eyeforged: { m: "#a8203a", l: "#ff8a9a", d: "#4a0a18" }
   };
   const HANDLE = { m: "#8a5a2b", d: "#563517" };
 
@@ -1710,6 +1712,46 @@
     }, "#1a0a08");
   }
 
+  // ================================================================ v1.16: progression
+  // Lava Rock: dark basalt with glowing magma cracks (the Underworld's lid)
+  function lavaRock() {
+    return tex((x, y) => {
+      const crack = Math.abs(Math.sin(x * 0.9 + y * 0.35) + Math.sin(y * 1.3 - x * 0.2)) < 0.22;
+      if (crack) return hp(x, y, 77) > 0.4 ? "#ff7a1e" : "#c83a12";
+      const n = hp(x, y, 78);
+      return n > 0.8 ? "#5a3a30" : (n < 0.25 ? "#24140e" : "#3a221a");
+    });
+  }
+  function ancientBone() {
+    return shape((x, y) => {
+      const s = seg(x, y, 3.5, 12.5, 12.5, 3.5);
+      for (const [kx, ky] of [[2.5, 11.5], [4.5, 13.5], [11.5, 2.5], [13.5, 4.5]]) if (Math.hypot(x - kx, y - ky) < 1.7) return "#e6dec8";
+      if (s.d < 1.3) return Math.abs(s.t - 0.5) < 0.12 ? "#5affd8" : (s.side > 0 ? "#b3a88e" : "#f4eedc");   // a glowing rune band
+      return null;
+    }, "#1e1814");
+  }
+  function cursedFragment() {
+    return shape((x, y) => {
+      const inShard = Math.abs(x - 8) * 1.4 + Math.abs(y - 8) * 0.9 < 7 && !(y > 11 && x > 9);
+      if (!inShard) return null;
+      const d = Math.hypot(x - 8, y - 8);
+      if (d < 1.2) return "#100408";
+      if (d < 2.4) return "#ff3a3a";
+      return x + y < 15 ? "#c84a6a" : "#5a0a28";
+    }, "#1a0408");
+  }
+  function ancientSkull() {
+    return shape((x, y) => {
+      const cr = ((x - 8) / 6.2) ** 2 + ((y - 7) / 5.6) ** 2 <= 1;
+      const jaw = y >= 11 && y <= 14 && Math.abs(x - 8) <= 4;
+      if (!cr && !jaw) return null;
+      for (const ex of [5.5, 10.5]) if (Math.hypot(x - ex, y - 8) < 1.6) return Math.hypot(x - ex, y - 8) < 0.7 ? "#5affd8" : "#140c10";
+      if (jaw && y === 12 && Math.floor(x) % 2 === 0) return "#140c10";
+      if (Math.abs(x - 8) < 0.6 && y > 2 && y < 6) return "#5affd8";                 // rune
+      return x + y < 14 ? "#fffaf0" : "#d6cdb4";
+    }, "#1e1814");
+  }
+
   const GIANTS = {
     greatblade:    { d: "#5a6270", m: "#b4bac4", l: "#eef1f6", tip: "#ffffff", fuller: "#3e4654", guard: "#3a2a1e", leaf: "#4a9a34", leafL: "#9ad860", gem: "#3a8ae8", grip: "#4a3424" },
     titanClaymore: { d: "#4a5878", m: "#9aa8c8", l: "#e8f0ff", tip: "#ffffff", fuller: "#34405e", guard: "#8a6a18", leaf: "#d8a830", leafL: "#fff1a6", gem: "#e03a3a", grip: "#3a2a4a" },
@@ -1895,6 +1937,8 @@
     spikes: ["Spikes.png"], cobweb: ["Cobweb.png"], crumbleBrick: ["CrackedBrick.png"], glowMushroom: ["GlowingMushroom.png"],
     mushroomGrass: ["MushroomGrass.png"], mushroomCap: ["MushroomCap.png"], mushroomStem: ["MushroomStem.png"],
     bookshelf: ["Bookshelf.png"], swordPedestal: ["SwordPedestal.png"], pedestal: ["Pedestal.png"], icicle: ["Icicle.png"],
+    lavaRock: ["LavaRock.png"], ancientBone: ["AncientBone.png"], cursedFragment: ["CursedEyeFragment.png"], ancientSkull: ["AncientSkull.png"],
+    eyeforgedPick: ["EyeforgedPickaxe.png"], eyeforgedSword: ["EyeforgedBlade.png"], boneBow: ["BonewardenBow.png"],
     giantEye: ["GiantEye.png"], giantEyeMaw: ["GiantEyeMaw.png"], eyeBolt: ["EyeBolt.png"], eyeArtifact: ["EyeArtifact.png"], eyeStaff: ["EyeStaff.png"],
     bucket: ["Bucket.png"], waterBucket: ["WaterBucket.png"], lavaBucket: ["LavaBucket.png"],
     colossusSkull: ["ColossusSkull.png"], colossusHand: ["ColossusHand.png"], colossusFist: ["ColossusFist.png"], boneShard: ["BoneShard.png"],
@@ -1902,7 +1946,7 @@
     colossusVert: ["ColossusVertebra.png"], colossusBone: ["ColossusBone.png"], shockwave: ["Shockwave.png"],
     fallingBone: ["FallingBone.png"], boneMark: ["BoneMark.png"]
   };
-  for (const [mat, label] of [["cactus", "Cactus"], ["copper", "Copper"], ["iron", "Iron"], ["silver", "Silver"], ["gold", "Gold"], ["mythril", "Mythril"], ["molten", "Molten"]]) {
+  for (const [mat, label] of [["cactus", "Cactus"], ["copper", "Copper"], ["iron", "Iron"], ["silver", "Silver"], ["gold", "Gold"], ["mythril", "Mythril"], ["bonewarden", "Bonewarden"], ["eyeforged", "Eyeforged"], ["molten", "Molten"]]) {
     OVERRIDES[mat + "Helmet"] = [label + "Helmet.png"];
     OVERRIDES[mat + "Chest"] = [label + "Chestplate.png"];
     OVERRIDES[mat + "Legs"] = [label + "Leggings.png"];
@@ -1975,12 +2019,14 @@
       grapplingHook, hookHead, spelunkerCharm, storageChest,
       // v1.9
       spikes, cobweb, crumbleBrick, glowMushroom, mushroomGrass, mushroomCap, mushroomStem, bookshelf, swordPedestal, pedestal, icicle,
+      lavaRock, ancientBone, cursedFragment, ancientSkull,
+      eyeforgedPick: () => pickaxe(PAL.eyeforged), eyeforgedSword: () => sword(PAL.eyeforged), boneBow: () => bow("#f4eedc", PAL.bonewarden),
       giantEye: () => giantEye(false), giantEyeMaw: () => giantEye(true), eyeBolt, eyeArtifact, eyeStaff,
       bucket: () => bucketIcon(null), waterBucket: () => bucketIcon("#2f6fd8", "#8ac4ff"), lavaBucket: () => bucketIcon("#ff6a1e", "#ffd04a"),
       colossusSkull, colossusHand, colossusFist, boneShard, colossusJaw, colossusRibs: () => colossusRibs(false),
       colossusRibsOpen: () => colossusRibs(true), colossusVert, colossusBone, shockwave, fallingBone, boneMark
     };
-    for (const mat of ["cactus", "copper", "iron", "silver", "gold", "mythril", "molten"]) {
+    for (const mat of ["cactus", "copper", "iron", "silver", "gold", "mythril", "bonewarden", "eyeforged", "molten"]) {
       gen[mat + "Helmet"] = () => helmet(PAL[mat]);
       gen[mat + "Chest"] = () => chestplate(PAL[mat]);
       gen[mat + "Legs"] = () => leggings(PAL[mat]);

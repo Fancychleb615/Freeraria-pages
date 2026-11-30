@@ -125,8 +125,9 @@ kept well apart: at least 70 tiles between surface builds, 45 in the desert, 26 
 
 ### Sword Shrines and the Bone Colossus (mini boss)
 Right-click the sword in the stone to pull it out. You get the **Ancient Blade**, a unique sword
-found nowhere else: a long glowing teal blade with runes and a gold vine guard, 52 damage at 0.32 s with long reach,
-and every swing also fires a **spectral blade beam** (70% damage, pierces 4 enemies). It glows while held. Then the
+found nowhere else: a standard-sized glowing teal blade, 26 damage at 0.27 s, and every swing also fires a short
+**spectral beam** (half damage, pierces 2 enemies). It glows while held. A solid early/mid-game sword: above the
+ore swords, below the Eye King and Underworld gear. Then the
 ground shakes, rubble flies, and over about 3 seconds the **Bone Colossus** wakes: a giant skeleton rising out of the floor
 (skull with a moving jaw and glowing eyes, spine, ribcage and long two-bone arms; its legs stay buried). About
 **2500 HP** over three phases; the health bar at the bottom shows the phase:
@@ -147,7 +148,7 @@ and every part of it is clamped inside that box in every phase, so it can't drif
 bones rain off it, its jaw drops, its eyes go dark and it sinks into the floor, and finally the skull shatters into
 a burst of bone (about 3.6 s, seen by everyone). The boss bar has a gold-trimmed frame with a nameplate, a
 trailing damage fill that catches up a moment after each hit, 10% ticks, gold phase markers and an HP readout.
-When it dies it drops a **Cursed Eye Artifact** for every player in the fight. Online, the host decides who pulls the sword (so only one player can get it) and runs the
+When it dies every player in the fight gets **14-18 Ancient Bones** and a **Cursed Eye Artifact**. Online, the host decides who pulls the sword (so only one player can get it) and runs the
 boss like any other mob; the phase comes from what's left of it, so it needs no extra network data.
 **Testing:** Settings → *Gear up* (Molten armor, Doombringer, Ancient Blade, Hell Bow, potions, grappling hook) and
 *Go to the boss room* (teleports you next to the nearest Sword Shrine and puts a fresh sword back in the stone).
@@ -272,10 +273,32 @@ its pupil toward its target. 3200 HP solo, 30 contact damage, a bit faster than 
    charges up with a growing glow first, then sweeps a stream of bolts across ~80 degrees), aimed bolt fans and
    more mini eyes (at most 12 alive at once).
 - **Dawn, or nobody left:** it flies off into the sky and despawns (its mini eyes vanish too).
-- **Death:** flash + hit-stop, it shakes and spins while cracks spread and blood sprays, then bursts. It drops an
-  **Eye Staff** (fires mini-eyes that home in on enemies) for every player in the fight. More loot can come later.
+- **Death:** flash + hit-stop, it shakes and spins while cracks spread and blood sprays, then bursts. Every player in
+  the fight gets **20-24 Cursed Eye Fragments** (one kill is always enough for the Eyeforged Pickaxe) and an
+  **Eye Staff** (fires mini-eyes that home in on enemies).
 - Online, the host spawns it (EYE_SUMMON) and runs it like any mob; its attack state travels with the mob sync so
   everyone sees the telegraphs.
+
+### Progression (v1.16)
+Ore sets -> **Bone Colossus** (Bonewarden gear) -> **Eye King** (Eyeforged gear + pickaxe) -> **Underworld** (Molten).
+- **Pickaxe tiers** decide what you can mine: tier 1 (wood, cactus) copper · 2 (copper) iron · 3 (iron, silver)
+  silver and gold · 4 (gold) mythril · 5 (mythril) obsidian · **6 (Eyeforged) Lava Rock and hellstone** ·
+  7 (molten) everything. A weaker pickaxe tells you which tier you need.
+- Bars take more ore (copper/iron 4, silver/gold 5, mythril 6), ore gear costs ~30-40% more bars, and ore veins
+  are a bit rarer, so gearing up takes a while.
+- **Boss gear** (anvil): Bonewarden armor (Ancient Bones + mythril bars, set +4 def +15% dmg) and Bonewarden Bow;
+  Eyeforged Pickaxe (15 fragments + 6 mythril bars), Eyeforged Blade and armor (set +5 def +18% dmg +10% speed).
+  Armor defense: mythril 15 -> Bonewarden 17 -> Eyeforged 19 -> Molten 24.
+- **Refight the bosses:** craft an **Ancient Skull** (20 bone, 30 stone, 4 gold bars) to summon the Bone Colossus
+  anywhere (it rises from the floor in front of you; in a small room it fights in an open area around it instead),
+  or a **Cursed Eye Artifact** (8 lenses, 6 silver bars, 3 crystal shards; night only). Only one of each boss can
+  be alive at a time, and a blocked summon isn't used up.
+
+### The Lava Rock barrier
+A sealed crust of **Lava Rock** (5-8 tiles thick, from the world seed, laid down after caves and structures so
+nothing tunnels through) separates the deep caves from the ash band and the Underworld. Only a **tier 6
+(Eyeforged) pickaxe** can break it: weaker ones just clink off with sparks and a hint, and bombs can't crack it.
+Broken Lava Rock is shared like any other block, so everyone sees the tunnel into the Underworld.
 
 ### Boss HP scaling
 Both bosses get **+35% HP for every extra player** within about 60 tiles when they appear (2 players = 1.35×,
@@ -290,7 +313,7 @@ Both bosses get **+35% HP for every extra player** within about 60 tiles when th
   in that fight. Drop the file in and it's used automatically.
 - **Sound effect slots** (`SFX` at the top of `audio.js`, silent until you add the files): `./audio/sfx/eye_summon.mp3`,
   `eye_dash.mp3` (dash telegraph), `eye_beam.mp3` (beam charge), `eye_roar.mp3` (transform), `eye_death.mp3`,
-  `boss_death.mp3` (Colossus). Each is only requested the first time it's needed.
+  `boss_death.mp3` (Colossus), `clink.mp3` (pickaxe bouncing off Lava Rock). Each is only requested the first time it's needed.
 - **Sword Shrines are silent:** walk into a shrine whose sword is still in the stone and the music fades out.
 - **Seamless loops:** tracks are decoded once with the Web Audio API and looped by the audio engine itself (no gap or
   click at the loop point). Near-silent padding at the start and end of each file is detected and skipped.
