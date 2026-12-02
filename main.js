@@ -124,14 +124,25 @@
     if (net && net.connected()) net.sendMsg(text, "boss");
   }
 
+  // chat: checked here (rate limit + word filter), then sent to the room's host, which checks it again and relays it
+  const chatLimit = ChatFilter.limiter(), hostChatLimit = ChatFilter.limiter();
   chatForm.addEventListener("submit", (e) => {
     e.preventDefault();
-    const text = chatInput.value.trim().slice(0, 140);
-    if (!text || !running) return;
-    addChatLine(player.name + ": " + text, "player");
-    if (net && net.connected()) net.sendChat(text);
+    const raw = chatInput.value.trim();
+    if (!raw || !running) return;
+    const why = chatLimit("me", raw, time);
+    if (why) { addChatLine(why === "repeat" ? "Please don't repeat the same message." : "You're sending messages too fast.", "system"); return; }
+    const r = ChatFilter.check(raw);
+    if (!r.ok) { if (r.reason === "blocked") addChatLine("Message not sent: it contains language that isn't allowed here.", "system"); return; }
+    addChatLine(player.name + ": " + r.text, "player");
     chatInput.value = "";
+    if (net && net.connected()) { if (net.isMaster()) relayChat(net.actorNr, r.text); else net.sendChatReq(r.text); }
   });
+  function relayChat(actor, text) {           // host only: rate-limit, filter, then send to everyone
+    if (typeof text !== "string" || hostChatLimit(actor, text, time)) return;
+    const r = ChatFilter.check(text);
+    if (r.ok) net.sendChat({ a: actor, text: r.text });
+  }
   chatInput.addEventListener("keydown", (e) => {
     if (e.key === "Escape") chatInput.blur();
   });
@@ -165,7 +176,7 @@
   }
   const def = (id) => TILES[id] || {};
   const isSolid = (x, y) => !!def(getTile(x, y)).solid;
-  const groundOK = (x, y) => isSolid(x, y + 1) || getTile(x, y + 1) === T.PLATFORM;
+  const groundOK = (x, y) => isSolid(x, y + 1) || !!def(getTile(x, y + 1)).platform;
   const torchSupported = (x, y) => getWall(x, y) || isSolid(x - 1, y) || isSolid(x + 1, y) || isSolid(x, y + 1);
   const climbable = (id) => !!def(id).climb;
 
@@ -236,7 +247,11 @@
     },
     wallEnded: (why) => resetSanctum(why),
     drawNpc: (c, m) => drawNpc(c, m),
-    wallRisen: () => resealPit()
+    wallRisen: () => resealPit(),
+    noSpawn: (x, y) => {                       // no ordinary mob spawns inside the Sanctum room or its arena
+      const s = world && world.sanctum;
+      return !!s && ((x > s.x0 * TS - TS && x < (s.x1 + 2) * TS && y > (s.room.top - 1) * TS && y < (s.floor + 1) * TS));
+    }
   };
   function hitMob(m, dmg, kx, ky) {
     if (Mobs.TYPES[m.type].npc) return;                         // shopkeepers can't be hurt
@@ -568,7 +583,7 @@
     let ty = 0;
     while (ty < world.H && !isSolid(tx, ty) && !isSolid(tx + 1, ty)) ty++;
     player.x = tx * TS + 2; player.y = ty * TS - player.h - 1;
-    player.vx = player.vy = 0; player.hook = null;
+    player.vx = player.vy = 0; player.hook = null; player.fallY = undefined;
     cam.x = player.x - canvas.width / settings.zoom / 2;
     cam.y = player.y - canvas.height / settings.zoom / 2;
   }
@@ -769,7 +784,7 @@
       const tx = 20 + Math.floor(Math.random() * (world.W - 40));
       for (let y = world.hellCeil[tx]; y < world.H - 2; y++) {
         if (isSolid(tx, y + 1) && !isSolid(tx, y) && !isSolid(tx, y - 1) && !isSolid(tx + 1, y) && !isSolid(tx + 1, y - 1) && !liquidAt(tx, y) && !liquidAt(tx + 1, y) && !liquidAt(tx, y + 1)) {
-          player.x = tx * TS + 2; player.y = (y + 1) * TS - player.h - 0.01; player.vx = player.vy = 0;
+          player.x = tx * TS + 2; player.y = (y + 1) * TS - player.h - 0.01; player.vx = player.vy = 0; player.fallY = undefined;
           cam.x = player.x - canvas.width / settings.zoom / 2; cam.y = player.y - canvas.height / settings.zoom / 2;
           toast("Welcome to the Underworld. Mind the lava!");
           return;
@@ -1267,7 +1282,7 @@
     const row = Math.floor((newBottom - 0.001) / TS);
     if (row * TS < oldBottom - 0.01 || row * TS >= newBottom) return false;
     const x0 = Math.floor(player.x / TS), x1 = Math.floor((player.x + player.w - 0.001) / TS);
-    for (let x = x0; x <= x1; x++) if (getTile(x, row) === T.PLATFORM) return true;
+    for (let x = x0; x <= x1; x++) if (def(getTile(x, row)).platform) return true;
     return false;
   }
   function standingOnPlatform() {
@@ -1275,7 +1290,7 @@
     if (Math.abs(b - Math.round(b / TS) * TS) > 0.6) return false;
     const row = Math.round(b / TS);
     const x0 = Math.floor(player.x / TS), x1 = Math.floor((player.x + player.w - 0.001) / TS);
-    for (let x = x0; x <= x1; x++) if (getTile(x, row) === T.PLATFORM) return true;
+    for (let x = x0; x <= x1; x++) if (def(getTile(x, row)).platform) return true;
     return false;
   }
 
@@ -1344,7 +1359,7 @@
     } else {
       if (jumpHeld && player.onGround) { player.vy = hasEffect("jump") ? -450 : -370; player.onGround = false; }
       else if (jumpEdge && !player.onGround && player.canDouble && hasEffect("doubleJump")) {
-        player.vy = -340; player.canDouble = false;
+        player.vy = -340; player.canDouble = false; player.fallY = player.y;   // a double jump restarts the fall
         for (let i = 0; i < 10; i++) particles.push({ x: player.x + 6, y: player.y + 28, vx: (Math.random() - 0.5) * 120, vy: Math.random() * 40, life: 0.5, color: "#eaf4ff", sourcePlayer: player });
       }
       if (!jumpHeld && player.vy < -160) player.vy = -160;
@@ -1388,6 +1403,16 @@
     }
     if (!player.onGround && player.vy >= 0 && (rectHitsSolid(player.x, player.y + 1, player.w, player.h) || (!down && standingOnPlatform()))) player.onGround = true;
     if (player.onGround || player.climbing || hooked) player.canDouble = true;
+    // fall damage: measured from the highest point of the fall. Ropes, the hook, water, lava and cobwebs reset it.
+    if (player.fallY === undefined || player.climbing || hooked || player.inWater || lava || webbed) player.fallY = player.y;
+    else if (!player.onGround) player.fallY = Math.min(player.fallY, player.y);
+    else {
+      const tiles = (player.y - player.fallY) / TS;
+      const safe = FALL_SAFE + (hasEffect("jump") ? 8 : 0) + (hasEffect("doubleJump") ? 3 : 0);
+      const s = world.sanctum, intoArena = s && player.x > s.x0 * TS && player.x < (s.x1 + 1) * TS && player.y > s.top * TS && player.y < (s.floor + 1) * TS;
+      if (tiles > safe && !player.dead && !intoArena) { player.iframes = 0; applyDamage(Math.round((tiles - safe) * FALL_DMG + 5), 0, -60, "a long fall"); }
+      player.fallY = player.y;
+    }
   }
 
   // ---------------------------------------------------------------- fog of war
@@ -1627,7 +1652,7 @@
   function testSanctum() {
     const s = world && world.sanctum;
     if (!s) { toast("This world has no Hell Sanctum"); return; }
-    player.x = (s.x0 + 24) * TS; player.y = s.floor * TS - player.h - 0.01; player.vx = player.vy = 0; player.hook = null;
+    player.x = (s.room.x0 + 3) * TS; player.y = (s.room.floor + 1) * TS - player.h - 0.01; player.vx = player.vy = 0; player.hook = null; player.fallY = player.y;
     toast("Hell Sanctum: right-click the three pedestals with the ritual artifacts");
   }
   // teleport next to the nearest Sword Shrine and put a fresh sword back in its stone
@@ -1641,12 +1666,13 @@
       const t = getTile(x, y);
       if (t !== T.SWORD_PEDESTAL && t !== T.PEDESTAL) continue;
       if (t === T.PEDESTAL) { setTile(x, y, T.SWORD_PEDESTAL); if (net && net.connected()) net.sendTiles([[x, y, T.SWORD_PEDESTAL, 0]]); }
-      player.x = (x - 4) * TS + 2; player.y = (y + 3) * TS - player.h - 0.01; player.vx = player.vy = 0; player.hook = null;
+      player.x = (x - 4) * TS + 2; player.y = (y + 3) * TS - player.h - 0.01; player.vx = player.vy = 0; player.hook = null; player.fallY = undefined;
       toast("Boss room: right-click the sword in the stone to wake the Bone Colossus");
       return;
     }
     toast("Couldn't find the pedestal in that shrine");
   }  // ---------------------------------------------------------------- hazards: lava, burning, mana
+  const FALL_SAFE = 16, FALL_DMG = 6;      // fall damage: free up to 16 tiles, then 6 per extra tile (+5)
   const BREATH = 12;                        // seconds of air under water
   function updateHazards(dt) {
     if (player.dead) return;
@@ -1726,7 +1752,7 @@
     updateHazards(dt);
     updateTraps(dt);
     updateEmerge(dt);
-    if (mobAuthority()) { updateRitual(dt); updateNpcs(dt); }
+    if (mobAuthority()) { updateRitual(dt); updateArena(); updateNpcs(dt); }
     updateShop();
     if (music) music.update(dt, isDay(), musicMode());
     if (!player.dead) {
@@ -1884,7 +1910,7 @@
     if (ITEMS[inv[slot].id].target === "sanctum") {             // Abyssal Compass: the Hell Sanctum
       const s = world.sanctum;
       if (!s) { toast("The compass finds nothing in this world.", "compassdone"); return; }
-      const sx = Math.round((s.x0 + s.x1) / 2), sy = s.floor - 10;
+      const sx = Math.round((s.room.x0 + s.room.x1) / 2), sy = s.room.floor - 3;
       if (marked.some((m) => m.k === "sanctum")) { toast("The Hell Sanctum is already on your map.", "compassdone"); return; }
       inv[slot].n--; if (inv[slot].n <= 0) inv[slot] = null;
       changed();
@@ -2043,7 +2069,7 @@
     const s = world.sanctum;
     if (s && s.altars.every(([ax, ay]) => def(getTile(ax, ay)).altarFull)) {   // all three: begin the ritual
       ritualT = 2.6;
-      const r = { x: (s.pit[0] + s.pit[1]) / 2, y: s.floor };
+      const r = { x: (s.shaft[0] + s.shaft[1] + 1) / 2, y: s.shaftY };
       if (net && net.connected()) net.sendRitual(r);
       onRitual(r);
     }
@@ -2057,7 +2083,7 @@
     lights.push({ x: g.x + 0.5, y: g.y, s: 1.4, t: 0.8 });
   }
   function onRitual(r) {                            // everyone: the abyss tears open
-    toast("The pedestals blaze... the Sealed Abyss tears open!");
+    toast("The pedestals blaze... the seal shatters. Jump into the abyss!");
     if (music) music.sfx("ritual");
     if (Math.hypot(r.x * TS - player.x, r.y * TS - player.y) < 60 * TS) { addShake(4, 2.4); flashT = 0.35; }
     for (let i = 0; i < 60; i++) particles.push({ x: r.x * TS + (Math.random() - 0.5) * 120, y: r.y * TS, vx: (Math.random() - 0.5) * 160, vy: -60 - Math.random() * 260, life: 1.4, color: i % 3 ? "#ff5a2a" : "#2a0608" });
@@ -2068,17 +2094,30 @@
     if (ritualT > 0) return;
     const s = world.sanctum, ch = [];
     if (!s || !mobs) return;
-    for (let x = s.pit[0]; x <= s.pit[1]; x++) { setTile(x, s.floor, T.AIR); ch.push([x, s.floor, T.AIR, 0]); }
+    for (let x = s.shaft[0]; x <= s.shaft[1]; x++) { setTile(x, s.shaftY, T.AIR); ch.push([x, s.shaftY, T.AIR, 0]); }
     if (net && net.connected()) net.sendTiles(ch);
-    const fighters = mobApi.players().filter((p) => p.x > s.x0 * TS - 6 * TS && p.x < (s.x1 + 6) * TS).length;
-    if (mobs.summonAbyssWall(s, 1 + 0.35 * Math.max(0, fighters - 1))) {
-      announceBoss("abyssWall");
-    }
+    arenaArmed = true;                              // the boss comes once someone drops into the arena
   }
-  function resealPit() {                            // authority: close the pit once the wall is out of it
+  // authority: the shaft is open; when the first player lands in the arena, the Abyssal Wall rises
+  let arenaArmed = false;
+  const inArena = (x, y, s) => x > s.x0 * TS && x < (s.x1 + 1) * TS && y > s.top * TS && y < (s.floor + 1) * TS;
+  function updateArena() {
+    const s = world && world.sanctum;
+    if (!arenaArmed || !s || !mobs || mobs.wallAlive()) return;
+    const inside = mobApi.players().filter((p) => inArena(p.x + p.w / 2, p.y + p.h / 2, s));
+    if (!inside.length) return;
+    arenaArmed = false;
+    for (const m of [...mobs.all()]) {                // clear ordinary Underworld mobs out of the arena
+      const t = Mobs.TYPES[m.type];
+      if (t.hostile && !t.boss && !t.projectile && !t.wallMinion && inArena(m.x + m.w / 2, m.y + m.h / 2, s)) mobs.remove(m.id);
+    }
+    const fighters = mobApi.players().filter((p) => p.x > s.x0 * TS - 6 * TS && p.x < (s.x1 + 6) * TS).length;
+    if (mobs.summonAbyssWall(s, 1 + 0.35 * Math.max(0, fighters - 1))) announceBoss("abyssWall");
+  }
+  function resealPit() {                            // authority: the shaft seals above you once the wall has risen
     const s = world && world.sanctum, ch = [];
     if (!s) return;
-    for (let x = s.pit[0]; x <= s.pit[1]; x++) { setTile(x, s.floor, T.ABYSS_SEAL); ch.push([x, s.floor, T.ABYSS_SEAL, 0]); }
+    for (let x = s.shaft[0]; x <= s.shaft[1]; x++) { setTile(x, s.shaftY, T.ABYSS_SEAL); ch.push([x, s.shaftY, T.ABYSS_SEAL, 0]); }
     if (net && net.connected()) net.sendTiles(ch);
   }
   // after the fight (or a wipe), reseal the pit and empty the pedestals so it can be fought again
@@ -2086,7 +2125,8 @@
     const s = world && world.sanctum;
     if (!s) return;
     const ch = [];
-    for (let x = s.pit[0]; x <= s.pit[1]; x++) { setTile(x, s.floor, T.ABYSS_SEAL); ch.push([x, s.floor, T.ABYSS_SEAL, 0]); }
+    arenaArmed = false;
+    for (let x = s.shaft[0]; x <= s.shaft[1]; x++) { setTile(x, s.shaftY, T.ABYSS_SEAL); ch.push([x, s.shaftY, T.ABYSS_SEAL, 0]); }
     for (const [ax, ay, k] of s.altars) { setTile(ax, ay, ALTAR_EMPTY[k]); ch.push([ax, ay, ALTAR_EMPTY[k], 0]); }
     if (net && net.connected()) net.sendTiles(ch);
     const msg = why === "dead" ? "The abyss falls silent. The seal reforms and the altar goes dark." : "The Abyssal Wall sinks back into the abyss... the seal reforms.";
@@ -2989,7 +3029,7 @@
         r.hp = newHp; r.dead = !!d.dead; r.ac = d.ac || []; r.bn = d.bn || 0;
         r.as = d.as | 0; r.hk = Array.isArray(d.hk) && d.hk.length === 3 ? d.hk : 0;
         if (d.tod !== undefined && actor === net.masterActor()) setClock(d.tod);
-        if (d.n) r.name = String(d.n).slice(0, 14);
+        if (d.n) r.name = ChatFilter.cleanName(String(d.n).slice(0, 14));
         if (r.fresh) { r.x = r.tx; r.y = r.ty; r.fresh = false; }
       },
       onTiles: (list) => {
@@ -3013,13 +3053,21 @@
       onLiquid: (list) => { if (liquids && !net.isMaster()) { liquids.apply(list); if (mapui) for (const [i] of list) mapui.markIndex(i); } },
       onMsg: (text, actor, kind) => {
         if (actor === net.actorNr) return;
+        const fr = ChatFilter.check(String(text).slice(0, 180));    // these can contain player names
+        if (!fr.ok) return;
+        text = fr.text;
         if (kind === "boss" || kind === "death") addChatLine(String(text).slice(0, 180), kind);
         else toast(text);
       },
-      onChat: (text, actor) => {
-        if (actor === net.actorNr || typeof text !== "string") return;
-        const name = (remotes.get(actor) || {}).name || "Player " + actor;
-        addChatLine(name + ": " + text.slice(0, 140), "player");
+      onChatReq: (text, actor) => { if (net.isMaster()) relayChat(actor, text); },
+      onChat: (c, actor) => {
+        if (!c || typeof c.text !== "string" || actor !== net.masterActor()) return;   // only the host relays chat
+        const a = c.a | 0;
+        if (a === net.actorNr) return;
+        const r = ChatFilter.check(c.text);
+        if (!r.ok) return;
+        const name = ChatFilter.cleanName((remotes.get(a) || {}).name || "Player " + a);
+        addChatLine(name + ": " + r.text, "player");
       },
       onMobs: (list) => { if (mobs && !net.isMaster()) mobs.applySnapshot(list); },
       onMobHit: (h, actor) => { if (!mobs || !net.isMaster()) return; const res = mobs.hit(h.id, h.dmg, h.kx, h.ky); if (res) mobDied(res, actor); },
@@ -3126,7 +3174,7 @@
     if (e.code === "KeyN" && !e.repeat && !player.dead) quickMana();
     if (e.key === "=" || e.key === "+") { if (mapOpen) mapui.zoom(canvas, 1.25); else G.setSetting("zoom", Math.min(6, settings.zoom + 1)); }
     if (e.key === "-" || e.key === "_") { if (mapOpen) mapui.zoom(canvas, 1 / 1.25); else G.setSetting("zoom", Math.max(1, settings.zoom - 1)); }
-    if (e.code === "KeyR" && !e.repeat && !player.dead) spawnPlayer();
+    if (e.code === "KeyR" && !e.repeat && !player.dead && !multiplayer) spawnPlayer();   // test shortcut: solo only
   });
   window.addEventListener("keyup", (e) => { keys[e.code] = false; });
   window.addEventListener("blur", () => { for (const k in keys) keys[k] = false; mouse.left = mouse.right = false; clearMobileInput(); });
@@ -3368,7 +3416,9 @@
   });
 
   // debug / test hook (also lets tests advance the game while the tab is hidden)
-  window.Freeraria = {
+  // the debug / test API (used for testing in the browser console): Solo Offline Test only.
+  // In an online room every property reads as undefined.
+  const debugApi = {
     get world() { return world; }, player, remotes, mods, wmods, cam, settings, equip,
     get inv() { return inv; }, get sel() { return sel; }, set sel(v) { sel = v; changed(); },
     get net() { return net; }, get images() { return images; }, projectiles,
@@ -3381,5 +3431,12 @@
     dropItem, dropSelected, openStorage, get openBox() { return openBox; }, get trash() { return trash; },
     spawnMob(type, dx, dy) { return mobs.spawn(type, player.x + (dx || 0) * TS, player.y + (dy || 0) * TS); },
     step(frames) { for (let i = 0; i < (frames || 1); i++) update(1 / 60); render(); }
-  };
+  }
+  window.Freeraria = new Proxy(debugApi, {
+    get(o, k) {
+      if (multiplayer) { if (!o.__warned) { o.__warned = 1; console.warn("The Freeraria debug API is only available in Solo Offline Test."); } return undefined; }
+      return o[k];
+    },
+    set(o, k, v) { if (!multiplayer) o[k] = v; return true; }
+  });;
 })();

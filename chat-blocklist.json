@@ -1,0 +1,5 @@
+{
+  "_readme": "Chat word filter (see chatfilter.js). Add lower-case words: 'mask' words are replaced with ***, 'block' words stop the whole message. Leetspeak, accents, repeated letters and spaced-out spellings are handled automatically, so list only the plain spelling.",
+  "mask": [],
+  "block": []
+}

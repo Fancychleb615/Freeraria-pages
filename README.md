@@ -313,11 +313,15 @@ its pupil toward its target. 3200 HP solo, 30 contact damage, a bit faster than 
   flags travel as BOSS_FLAG and with the world (bd), and are kept in world saves.
 
 ### The Hell Sanctum and the Abyssal Wall (final boss)
-- **The Sanctum:** one per world, generated from the seed on the Underworld floor: a sealed hellbrick corridor
-  150 tiles long and 20 tall, with three levels of one-way bridges, obsidian pillars, braziers and torches. You enter
-  at the far end; at the other end is the **Sealed Abyss** (a pit covered by glowing Abyss Seal runes) and a
-  **3-pedestal ritual altar**. Seal, altar and pedestals can't be mined or bombed. Lava next to it is filled in so
-  it never floods.
+- **The Sanctum (v1.21 layout):** one per world, generated from the seed on the Underworld floor. Above ground is a
+  compact **ritual room** (entered from the side through a short tunnel): a **3-pedestal altar** next to a sealed
+  vertical shaft (glowing Abyss Seal runes). Directly underneath is the **boss arena**: a hellbrick corridor 130
+  tiles long and 20 tall, with three levels of one-way bridges (stand on them, hold Down to drop, jump up through),
+  obsidian pillars, **crumbling pillars**, small **lava troughs** and **spike strips**. Seal, altar and pedestals
+  can't be mined or bombed; lava around it is filled in so it never floods. Normal Underworld mobs never spawn in the
+  arena or the ritual room.
+- **The drop:** filling the altar opens the shaft. Jump down into the arena: the landing never hurts, and the
+  Abyssal Wall rises from the pit at the near end as soon as someone is in the arena.
 - **Abyssal Compass** (hellforge: 6 hellstone bars, 10 obsidian, 3 magma gel) pins the Sanctum (☠) on the map.
 - **The ritual artifacts** (each a drop and craftable at the hellforge, so a world can't get stuck):
   1. **Relic of Bones**: the Bone Colossus drops one per fighter, or 20 Ancient Bones + 8 hellstone bars.
@@ -326,7 +330,8 @@ its pupil toward its target. 3200 HP solo, 30 contact damage, a bit faster than 
      30 obsidian, 20 magma gel, 6 demon horns, 6 serpent scales).
 - **The altar:** right-click a pedestal with its artifact to place it (the host confirms, so it's only used up once
   it's accepted; everyone sees the glowing artifact). When all three are in, the room shakes and flashes, the seal
-  bursts open, and **the Abyssal Wall** rises out of the pit (the pit closes again once it's out).
+  bursts open and the shaft down to the arena opens. **The Abyssal Wall** rises out of the pit once a player drops in
+  (the pit and shaft close again once it's out).
 - **The Abyssal Wall:** a towering wall of flesh across the whole corridor that advances toward the far end.
   - Its body can't be hurt: hit its **two Infernal Eyes** (2400 HP each) and its **Abyssal Maw** (3600; takes
     +50% damage while open). All three gone = it dies. +35% HP per extra player.
@@ -345,6 +350,24 @@ its pupil toward its target. 3200 HP solo, 30 contact damage, a bit faster than 
   as tile edits and runs the boss like any mob.
 - Music: `./audio/hellboss.mp3` plays during the fight once you add it (until then the boss theme). Sound slots:
   `ritual.mp3`, `wall_roar.mp3` (the inhale). Test button: Settings -> *Go to the Hell Sanctum*.
+
+### Public-readiness (v1.21)
+- **Chat filter:** every message is checked by the sender, then sent to the room's host, which checks it again
+  (word filter + rate limit) and relays it; every player filters what they receive once more and only accepts chat
+  relayed by the host. Leetspeak, accents, repeated letters and spaced / dotted spellings are normalized first.
+  Words live in `./chat-blocklist.json`: `"mask"` words become `***`, `"block"` words stop the message. The file
+  ships empty, so fill it in. Limits: 140 characters, 4 messages per 6 s, 0.7 s apart, no repeats within 8 s.
+  Player names that hit the filter are masked, or shown as "Player". (Photon has no custom server code, so the host
+  is the "server" here.)
+- **Underworld balance:** pre-boss Hell mobs hit softer and have less HP (Fire Imp 55 HP / 14, Hellbat 32 / 15,
+  Lava Slime 48 / 14, Bone Serpent 300 / 20, fireballs 13) and spawn less densely. Lava from lava slimes is
+  temporary and cools after 10 s for everyone.
+- **Fall damage:** falls of more than 16 tiles hurt (6 HP per extra tile, +5). Spring Boots add 8 safe tiles and
+  the Cloud Charm adds 3. Landing in water, grappling, climbing, a double jump or getting webbed resets the
+  fall. The drop into the boss arena is always safe.
+- **Test tools are Solo Offline Test only:** the test buttons, the R spawn-teleport key and the
+  `window.Freeraria` debug API (reads as undefined) are disabled in online rooms. Only the host may change the time of day
+  (TIME packets from anyone else are ignored).
 
 ### Progression (v1.16)
 Ore sets -> **Bone Colossus** (Bonewarden gear) -> **Eye King** (Eyeforged gear + pickaxe) -> **Underworld** (Molten).
