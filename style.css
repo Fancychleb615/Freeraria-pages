@@ -397,3 +397,6 @@ body.mobile-device #overlay:not(.hidden) ~ #mobileControls { display: none !impo
 #shopGrid .price { font-size: 10px; color: #ffd04a; line-height: 12px; }
 .shopSellRow { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 11px; }
 .slot.sellslot { background: rgba(80, 60, 10, 0.55); border-color: #a8801a; color: #ffd04a; display: flex; align-items: center; justify-content: center; font-weight: bold; }
+
+/* chat: messages from the game itself (filter / rate-limit notices) */
+.chatLine.chat-system { color: #ffb070; font-style: italic; }

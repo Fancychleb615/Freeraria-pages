@@ -547,46 +547,65 @@
     webCorners(api, rng, x0 + 1, fy - h + 1, x0 + w - 1, fy - h + 2, 0.6);
   }
 
-  // ---------------------------------------------------------------- Hell Sanctum (final boss arena)
-  // A long sealed hellbrick corridor (L tiles, 20 tall inside) on the Underworld floor. F = the floor row.
-  // Start (left) end: the Sealed Abyss pit (covered by Abyss Seal runes) and the 3-pedestal ritual altar.
-  // Three levels of one-way bridges give room to move; obsidian pillars with braziers and torches light it.
-  // Returns the layout so every player knows where the pit and pedestals are.
+  // ---------------------------------------------------------------- Hell Sanctum (final boss)
+  // Two parts, one above the other. F = the arena's floor row.
+  //  - The Sanctum: a small hellbrick room (20 wide) sitting on the arena's roof, with the 3-pedestal altar right
+  //    beside a 4-wide shaft in its floor that is sealed with Abyss Seal runes. Its door leads out to the right.
+  //  - The arena: a long corridor (L tiles, 20 tall inside) directly underneath. When the seal opens you drop
+  //    straight into it. Three levels of one-way bridges, obsidian pillars, braziers, and some obstacles: cracked
+  //    pillars that crumble when you stand on them, shallow lava troughs and spike strips (all easy to jump).
+  //    The far end has a doorway out; the near end is where the Abyssal Wall rises.
   function buildSanctum(api, rng, x0, F, L) {
-    const x1 = x0 + L, top = F - 21;
-    for (let x = x0; x <= x1; x++) {
-      for (let y = top; y <= F + 3; y++) {
-        const shell = y === top || y >= F || x === x0 || x === x1;
-        api.set(x, y, shell ? T.HELLBRICK : T.AIR);
-        api.setWall(x, y, (x - x0) % 14 === 7 ? WL.OBSIDIAN : WL.HELLBRICK);
-        api.setLiquid(x, y, 0);
-      }
+    const x1 = x0 + L, top = F - 21;                                // arena ceiling row (= the room's floor)
+    for (let x = x0; x <= x1; x++) for (let y = top; y <= F + 3; y++) {
+      const shell = y === top || y >= F || x === x0 || x === x1;
+      api.set(x, y, shell ? T.HELLBRICK : T.AIR);
+      api.setWall(x, y, (x - x0) % 14 === 7 ? WL.OBSIDIAN : WL.HELLBRICK);
+      api.setLiquid(x, y, 0);
     }
-    // one doorway, at the far end (the pit end stays sealed): you walk in, past the bridges, to the altar
-    for (let y = F - 3; y <= F - 1; y++) api.set(x1, y, T.AIR);
+    for (let y = F - 3; y <= F - 1; y++) api.set(x1, y, T.AIR);     // the way out, at the far end
     tunnel(api, x1 + 1, F - 1, 1, 5, WL.HELLBRICK);
-    // the Sealed Abyss: an 8-wide pit with lava far below, covered by the seal
-    const px0 = x0 + 3, px1 = x0 + 10;
-    for (let x = px0 - 1; x <= px1 + 1; x++) for (let y = F; y <= F + 14; y++) {
-      const edge = x === px0 - 1 || x === px1 + 1 || y === F + 14;
-      api.set(x, y, edge ? T.OBSIDIAN : T.AIR); api.setWall(x, y, WL.OBSIDIAN); api.setLiquid(x, y, 0);
-    }
-    for (let x = px0; x <= px1; x++) { api.setLiquid(x, F + 13, 8); api.setLiquid(x, F + 12, 8); api.set(x, F, T.ABYSS_SEAL); }
-    // the ritual altar: three pedestals on a small obsidian dais
-    for (let x = x0 + 12; x <= x0 + 20; x++) api.set(x, F, T.OBSIDIAN);
-    const altars = [[x0 + 13, F - 1, "bones"], [x0 + 16, F - 1, "iris"], [x0 + 19, F - 1, "core"]];
-    for (const [ax, ay, k] of altars) api.set(ax, ay, { bones: T.ALTAR_EMPTY_B, iris: T.ALTAR_EMPTY_I, core: T.ALTAR_EMPTY_C }[k]);
-    // bridges: three levels of one-way platforms with staggered gaps
+    // bridges: three levels of one-way platforms with staggered gaps (clear of the drop zone under the shaft)
+    const rx0 = x0 + 12, sx0 = rx0 + 3, sx1 = sx0 + 3;               // the room, and the shaft in its floor
     [[F - 6, 0], [F - 11, 6], [F - 16, 3]].forEach(([y, off]) => {
       for (let x = x0 + 22; x < x1 - 1; x++) if ((x - x0 + off) % 12 < 8) api.set(x, y, T.HELL_PLATFORM);
     });
-    // pillars: braziers on the floor, torches higher up, chains from the ceiling
-    for (let x = x0 + 7; x < x1; x += 14) {
+    for (let x = x0 + 7; x < x1; x += 14) {                         // pillars: braziers, torches, chains
       if (x > x0 + 21) api.set(x, F - 1, T.BRAZIER);
       api.set(x, F - 9, T.TORCH); api.set(x, F - 14, T.TORCH);
-      for (let y = top + 1; y <= top + 2; y++) api.set(x, y, T.CHAIN);
+      for (let y = top + 1; y <= top + 2; y++) if (x < sx0 - 1 || x > sx1 + 1) api.set(x, y, T.CHAIN);
     }
-    return { x0, x1, top: top + 1, floor: F, pit: [px0, px1], altars };
+    // obstacles, from past the landing zone onward (never two in a row; each one is jumpable)
+    let k = 0;
+    for (let x = x0 + 30; x < x1 - 10; x += 11 + Math.floor(rng() * 6)) {
+      if ((x - x0) % 14 === 7 || (x - x0) % 14 === 6 || (x - x0) % 14 === 8) x += 3;   // not on a pillar's brazier
+      const kind = k++ % 3;
+      if (kind === 0) {                                             // a cracked pillar (2 tall): it crumbles under you
+        api.set(x, F - 1, T.CRUMBLE); api.set(x, F - 2, T.CRUMBLE);
+      } else if (kind === 1) {                                      // a shallow lava trough, 3 wide and 1 deep
+        for (let dx = 0; dx < 3; dx++) { api.set(x + dx, F, T.AIR); api.setLiquid(x + dx, F, 6); api.set(x + dx, F + 1, T.OBSIDIAN); }
+        api.set(x - 1, F + 1, T.OBSIDIAN); api.set(x + 3, F + 1, T.OBSIDIAN);
+      } else {                                                      // a strip of spikes, 2 wide
+        api.set(x, F - 1, T.SPIKES); api.set(x + 1, F - 1, T.SPIKES);
+      }
+    }
+    // the Sanctum room on the roof
+    const rx1 = rx0 + 20, rtop = top - 9;
+    for (let x = rx0; x <= rx1; x++) for (let y = rtop; y <= top; y++) {
+      const shell = y === rtop || y === top || x === rx0 || x === rx1;
+      api.set(x, y, shell ? T.HELLBRICK : T.AIR);
+      api.setWall(x, y, (x - rx0) % 5 === 2 ? WL.OBSIDIAN : WL.HELLBRICK);
+      api.setLiquid(x, y, 0);
+    }
+    for (let y = top - 3; y <= top - 1; y++) api.set(rx1, y, T.AIR);  // its door (an opening) to the right
+    tunnel(api, rx1 + 1, top - 1, 1, 10, WL.HELLBRICK);
+    for (let x = sx0; x <= sx1; x++) api.set(x, top, T.ABYSS_SEAL);  // the sealed shaft (its floor = the arena's roof)
+    api.set(sx0 - 1, top - 1, T.BRAZIER); api.set(sx1 + 1, top - 1, T.BRAZIER);
+    const altars = [[sx1 + 4, top - 1, "bones"], [sx1 + 7, top - 1, "iris"], [sx1 + 10, top - 1, "core"]];
+    for (const [ax, ay, kk] of altars) api.set(ax, ay, { bones: T.ALTAR_EMPTY_B, iris: T.ALTAR_EMPTY_I, core: T.ALTAR_EMPTY_C }[kk]);
+    api.set(rx0 + 2, top - 5, T.TORCH); api.set(rx1 - 2, top - 5, T.TORCH);
+    return { x0, x1, top: top + 1, floor: F, pit: [x0 + 2, x0 + 9], shaft: [sx0, sx1], shaftY: top,
+             room: { x0: rx0, x1: rx1, top: rtop + 1, floor: top - 1 }, altars };
   }
 
   // ---------------------------------------------------------------- underworld

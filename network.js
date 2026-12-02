@@ -32,7 +32,9 @@
 //                  arrive as TILES edits and mobs)
 //  28 BOSS_FLAG  a boss was beaten for the first time in this world { b: "boneColossus" | "giantEye" | "abyssWall" }
 //                  (unlocks shopkeepers / stock; WORLD also carries bd: the list, for joiners and world saves)
-//  29 CHAT       player chat { text }
+//  30 CHAT_REQ   a player's chat message, sent to the Master Client only { text }
+//  29 CHAT       the Master Client relays it to everyone after filtering + rate limiting { a: author, text }
+//                (receivers only accept CHAT from the Master Client, and filter it again themselves)
 //  24 MAP_MARK    an Ancient Compass pinned a Sword Shrine on the map { x, y, k: "arena" } (to everyone)
 //   (WORLD also carries mk: [[x, y], ...] map markers, for players who join)
 //  23 EYE_SUMMON  a player used a boss summon { x, y, b: "giantEye" (Cursed Eye Artifact, night only) |
@@ -48,7 +50,7 @@
   const EV = { STATE: 1, TILES: 2, WORLD: 3, SWING: 4, DAMAGE: 5, REQ_WORLD: 6, PROJ: 7, MSG: 8, MOBS: 9, MOB_HIT: 10, MOB_DIE: 11, TIME: 12, LIQUID: 13, LOOK: 14,
                CHEST: 15, CHEST_LOCK: 16, DROP: 17, DROP_REQ: 18, DROP_TAKE: 19,
                SHRINE_PULL: 20, SHRINE_GIVE: 21, LIQUID_EDIT: 22, EYE_SUMMON: 23, MAP_MARK: 24,
-               ALTAR_PLACE: 25, ALTAR_OK: 26, RITUAL: 27, BOSS_FLAG: 28, CHAT: 29 };
+               ALTAR_PLACE: 25, ALTAR_OK: 26, RITUAL: 27, BOSS_FLAG: 28, CHAT: 29, CHAT_REQ: 30 };
 
   function isConfigured() {
     const id = window.PHOTON_CONFIG && window.PHOTON_CONFIG.APP_ID;
@@ -96,7 +98,8 @@
       sendDamage(d) { net.send(EV.DAMAGE, d, d.t); },
       sendProj(p) { net.send(EV.PROJ, p); },
       sendMsg(text, kind) { net.send(EV.MSG, { text, kind }); },
-      sendChat(text) { net.send(EV.CHAT, { text }); },
+      sendChat(c) { net.send(EV.CHAT, c); },
+      sendChatReq(text) { net.send(EV.CHAT_REQ, { text }, lbc.myRoomMasterActorNr()); },
       sendMobs(m) { net.send(EV.MOBS, { m }); },
       sendMobHit(h) { net.send(EV.MOB_HIT, h, lbc.myRoomMasterActorNr()); },
       sendMobDie(d) { net.send(EV.MOB_DIE, d); },
@@ -187,11 +190,12 @@
         case EV.DAMAGE: handlers.onDamage(content, actorNr); break;
         case EV.PROJ: handlers.onProj(actorNr, content); break;
         case EV.MSG: handlers.onMsg(content.text, actorNr, content.kind); break;
-        case EV.CHAT: handlers.onChat(content.text, actorNr); break;
+        case EV.CHAT: handlers.onChat(content, actorNr); break;
+        case EV.CHAT_REQ: handlers.onChatReq(content.text, actorNr); break;
         case EV.MOBS: handlers.onMobs(content.m || [], actorNr); break;
         case EV.MOB_HIT: handlers.onMobHit(content, actorNr); break;
         case EV.MOB_DIE: handlers.onMobDie(content, actorNr); break;
-        case EV.TIME: handlers.onTime(content.tod, actorNr); break;
+        case EV.TIME: if (actorNr === lbc.myRoomMasterActorNr()) handlers.onTime(content.tod, actorNr); break;   // only the host sets the clock
         case EV.LIQUID: handlers.onLiquid(content.c || [], actorNr); break;
         case EV.LOOK: if (handlers.onLook) handlers.onLook(actorNr, content.lk); break;
         case EV.CHEST: handlers.onChest(content, actorNr); break;

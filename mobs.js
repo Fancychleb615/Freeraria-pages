@@ -24,15 +24,15 @@
     skeleton: { name: "Skeleton",      w: 12, h: 28, hp: 45, dmg: 16, hostile: 1, ai: "walker", speed: 80, sight: 16, lunge: 1, sprite: "skeleton", kb: 0.7, stepUp: 1,
                 drops: [["bone", 1, 3, 1], ["torch", 2, 4, 0.4], ["ironBar", 1, 2, 0.25], ["shieldCharm", 1, 1, 0.03], ["regenBand", 1, 1, 0.02]] },
     // ---- Underworld ----
-    fireImp:  { name: "Fire Imp",      w: 12, h: 15, hp: 70, dmg: 18, hostile: 1, fly: 1, hell: 1, fireImmune: 1, burn: 1, draw: "flap", sprite: "fireImp", light: 0.45, kb: 0.6,
+    fireImp:  { name: "Fire Imp",      w: 12, h: 15, hp: 55, dmg: 14, hostile: 1, fly: 1, hell: 1, fireImmune: 1, burn: 1, draw: "flap", sprite: "fireImp", light: 0.45, kb: 0.6,
                 drops: [["demonHorn", 1, 1, 0.5], ["hellstone", 2, 5, 0.4], ["healPotion", 1, 1, 0.08], ["obsidianSkull", 1, 1, 0.02]] },
-    hellbat:  { name: "Hellbat",       w: 14, h: 10, hp: 40, dmg: 20, hostile: 1, fly: 1, hell: 1, fireImmune: 1, burn: 1, ai: "flyer", speed: 230, swoop: 1, draw: "flap", sprite: "hellbat", light: 0.25,
+    hellbat:  { name: "Hellbat",       w: 14, h: 10, hp: 32, dmg: 15, hostile: 1, fly: 1, hell: 1, fireImmune: 1, burn: 1, ai: "flyer", speed: 230, swoop: 1, draw: "flap", sprite: "hellbat", light: 0.25,
                 drops: [["batWing", 1, 1, 0.7], ["hellstone", 1, 2, 0.25]] },
-    lavaSlime:{ name: "Lava Slime",    w: 14, h: 11, hp: 60, dmg: 18, hostile: 1, hell: 1, fireImmune: 1, burn: 1, ai: "slime", jump: 1.15, sprite: "lavaSlime", light: 0.45, kb: 0.7,
+    lavaSlime:{ name: "Lava Slime",    w: 14, h: 11, hp: 48, dmg: 14, hostile: 1, hell: 1, fireImmune: 1, burn: 1, ai: "slime", jump: 1.15, sprite: "lavaSlime", light: 0.45, kb: 0.7,
                 drops: [["magmaGel", 1, 3, 1], ["gel", 1, 2, 0.5]], leavesLava: 1 },
-    boneSerpent: { name: "Bone Serpent", w: 14, h: 14, hp: 380, dmg: 26, hostile: 1, fly: 1, noclip: 1, hell: 1, fireImmune: 1, sprite: "serpentHead", kb: 0.15,
+    boneSerpent: { name: "Bone Serpent", w: 14, h: 14, hp: 300, dmg: 20, hostile: 1, fly: 1, noclip: 1, hell: 1, fireImmune: 1, sprite: "serpentHead", kb: 0.15,
                 drops: [["serpentScale", 2, 4, 1], ["bone", 5, 10, 1], ["hellstoneBar", 3, 6, 0.6], ["lavaCharm", 1, 1, 0.05]], segments: 10 },
-    fireball: { name: "Fireball",      w: 8,  h: 8,  hp: 1,  dmg: 16, hostile: 1, fly: 1, hell: 1, fireImmune: 1, burn: 1, draw: "rot", sprite: "fireball", light: 0.6, projectile: 1, drops: [] },
+    fireball: { name: "Fireball",      w: 8,  h: 8,  hp: 1,  dmg: 13, hostile: 1, fly: 1, hell: 1, fireImmune: 1, burn: 1, draw: "rot", sprite: "fireball", light: 0.6, projectile: 1, drops: [] },
     // ---- Desert ----
     scorpion: { name: "Scorpion",      w: 14, h: 9,  hp: 34, dmg: 12, hostile: 1, ai: "walker", speed: 95, sight: 14, lunge: 1, sprite: "scorpion", kb: 0.8,
                 drops: [["stinger", 1, 1, 0.6]] },
@@ -163,6 +163,7 @@
 
     function spawn(type, x, y, extra) {
       const t = TYPES[type];
+      if (!(extra && extra.force) && !t.projectile && api.noSpawn && api.noSpawn(x + t.w / 2, y + t.h / 2)) return null;   // e.g. the Sanctum
       if (!t.projectile && !(extra && extra.force)) { let n = 0; for (const m of mobs.values()) if (!TYPES[m.type].projectile && !TYPES[m.type].npc) n++; if (n >= MAX_MOBS) return null; }
       const m = Object.assign({
         id: api.myActor() * 100000 + (++counter), type, x, y, w: t.w, h: t.h, vx: 0, vy: 0,
@@ -847,10 +848,11 @@
       if (inHell) {
         const c = (type) => count((t, m) => m.type === type);
         const r = rng();
-        if (r < 0.22 && c("hellbat") < 4) trySpawnHell(p, "hellbat");
-        else if (r < 0.36 && c("fireImp") < 3) trySpawnHell(p, "fireImp");
-        else if (r < 0.5 && c("lavaSlime") < 3) trySpawnHell(p, "lavaSlime");
-        else if (r < 0.515 && c("boneSerpent") < 1) {
+        // (fewer at once than before: exploring the Underworld should be tough but fair)
+        if (r < 0.16 && c("hellbat") < 3) trySpawnHell(p, "hellbat");
+        else if (r < 0.25 && c("fireImp") < 2) trySpawnHell(p, "fireImp");
+        else if (r < 0.35 && c("lavaSlime") < 2) trySpawnHell(p, "lavaSlime");
+        else if (r < 0.358 && c("boneSerpent") < 1) {
           const sx = p.x + (rng() < 0.5 ? -1 : 1) * 30 * TS, sy = p.y + 10 * TS;
           const s = spawn("boneSerpent", sx, sy, { vx: 0, vy: -150 });
           if (s) s.trail = [];

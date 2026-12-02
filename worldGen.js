@@ -423,20 +423,21 @@
     // Hell Sanctum: one per world, on the Underworld floor away from the edges (the fortresses avoid it)
     let sanctum = null;
     for (let tries = 0; !sanctum && tries < 300; tries++) {
-      const L = 150, x0 = Math.floor(W * 0.12 + rng() * (W * 0.76 - L));
+      const L = 130, x0 = Math.floor(W * 0.12 + rng() * (W * 0.76 - L));
       let F = 9999, Fmax = 0;
       for (let x = x0; x <= x0 + L; x++) { F = Math.min(F, hellFloor[x]); Fmax = Math.max(Fmax, hellFloor[x]); }
-      if (F - 23 <= Math.max(...Array.from({ length: L + 1 }, (_, i) => hellCeil[x0 + i])) + 1) continue;   // needs headroom below the Underworld ceiling
-      if (!free(x0 - 6, x0 + L + 6, F - 22, F + 14, GAP.hell)) continue;
+      // headroom: the room on top (10 rows above the arena) must stay below the Lava Rock barrier (laid last)
+      if (F - 32 <= Math.max(...Array.from({ length: L + 1 }, (_, i) => ashTop[x0 + i])) + 7) continue;
+      if (!free(x0 - 6, x0 + L + 6, F - 32, F + 4, GAP.hell)) continue;
       sanctum = S.buildSanctum(api, rng, x0, F, L);
       // fill in any lava lake right next to it (with ash) so nothing can flood the arena
-      for (let x = Math.max(1, x0 - 12); x <= Math.min(W - 2, x0 + L + 12); x++) for (let y = F - 24; y <= Math.min(H - 2, F + 16); y++) {
-        if ((x >= x0 && x <= x0 + L && y <= F + 3) || !liquid[idx(x, y)] || liquid[idx(x, y)] & 16) continue;
-        if (x >= x0 + 2 && x <= x0 + 11 && y > F) continue;          // (the pit's own lava stays)
+      for (let x = Math.max(1, x0 - 12); x <= Math.min(W - 2, x0 + L + 12); x++) for (let y = F - 34; y <= Math.min(H - 2, F + 16); y++) {
+        if ((x >= x0 && x <= x0 + L && y <= F + 3 && y >= F - 32) || !liquid[idx(x, y)] || liquid[idx(x, y)] & 16) continue;
+        if (x >= x0 && x <= x0 + L && y >= F && y <= F + 1) continue; // (the arena's lava troughs stay)
         liquid[idx(x, y)] = 0; tiles[idx(x, y)] = T.ASH;
       }
       for (let x = x0; x <= x0 + L; x++) for (let y = F + 1; y < Fmax + 3; y++) if (tiles[idx(x, y)] === T.AIR) tiles[idx(x, y)] = T.ASH;   // solid ground under it
-      mark("Hell Sanctum", x0 - 6, x0 + L + 6, F - 22, F + 14);
+      mark("Hell Sanctum", x0 - 6, x0 + L + 6, F - 32, F + 4);
     }
     let forts = 0;
     for (let tries = 0; forts < scaleN(2) && tries < 200 * W / 1000; tries++) {
