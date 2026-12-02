@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Join a Freeraria room</title>
+  <link rel="stylesheet" href="../style.css?v=39">
+</head>
+<body class="redirect-page">
+  <main class="panel redirect-panel">
+    <h1>Join Freeraria</h1>
+    <p class="sub">Enter your name to join room <strong id="roomCode"></strong>.</p>
+    <form id="joinForm">
+      <label>Your name <input id="playerName" maxlength="14" autocomplete="nickname" placeholder="Player" required></label>
+      <button type="submit">Join room</button>
+    </form>
+    <p id="joinStatus" class="small" role="status"></p>
+  </main>
+  <script>
+    const params = new URLSearchParams(location.search);
+    let room = params.get("room");
+    if (!room) {
+      const raw = location.search.slice(1).split("&", 1)[0];
+      try { room = decodeURIComponent(raw.replace(/\+/g, "%20")); } catch (e) { room = ""; }
+    }
+    room = (room || "").trim().slice(0, 20);
+    document.getElementById("roomCode").textContent = room || "unknown";
+    const form = document.getElementById("joinForm");
+    const status = document.getElementById("joinStatus");
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const name = document.getElementById("playerName").value.trim().slice(0, 14);
+      if (!room) { status.textContent = "This invite link doesn't include a room code."; return; }
+      if (!name) { status.textContent = "Enter a name to join."; return; }
+      status.textContent = "Joining room " + room + "...";
+      const rootPath = location.pathname.replace(/redirect\/?$/, "");
+      const target = new URL(rootPath || "/", location.origin);
+      target.searchParams.set("room", room);
+      target.searchParams.set("name", name);
+      target.searchParams.set("join", "1");
+      location.assign(target.href);
+    });
+  </script>
+</body>
+</html>
