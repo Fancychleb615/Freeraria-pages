@@ -78,9 +78,55 @@
   };
 
   // ---------------------------------------------------------------- helpers
+  const chatLog = document.getElementById("chatLog");
+  const chatForm = document.getElementById("chatForm");
+  const chatInput = document.getElementById("chatInput");
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, t) => a + (b - a) * t;
   const deg = (d) => d * Math.PI / 180;
+
+  function addChatLine(text, kind) {
+    const line = document.createElement("div");
+    line.className = "chatLine chat-" + kind;
+    line.textContent = text;
+    chatLog.appendChild(line);
+    while (chatLog.childElementCount > 40) chatLog.firstElementChild.remove();
+    chatLog.scrollTop = chatLog.scrollHeight;
+  }
+
+  const bossMessages = {
+    boneColossus: [
+      "You feel the earth tremble beneath you...",
+      "The shrine's silence shatters. Something ancient is waking..."
+    ],
+    giantEye: [
+      "You feel a dreadful shiver go down your spine...",
+      "The night watches back. The Eye King is hunting."
+    ],
+    abyssWall: [
+      "The abyss stirs... something is climbing out.",
+      "The walls of the world shudder as the abyss awakens."
+    ]
+  };
+  function announceBoss(type) {
+    const messages = bossMessages[type];
+    if (!messages) return;
+    const text = messages[Math.floor(Math.random() * messages.length)];
+    addChatLine(text, "boss");
+    if (net && net.connected()) net.sendMsg(text, "boss");
+  }
+
+  chatForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const text = chatInput.value.trim().slice(0, 140);
+    if (!text || !running) return;
+    addChatLine(player.name + ": " + text, "player");
+    if (net && net.connected()) net.sendChat(text);
+    chatInput.value = "";
+  });
+  chatInput.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") chatInput.blur();
+  });
 
   function toast(text, onceKey) {
     if (onceKey) { if (toastSeen[onceKey] && time - toastSeen[onceKey] < 3) return; toastSeen[onceKey] = time; }
@@ -890,9 +936,17 @@
     for (let i = particles.length - 1; i >= 0; i--) if (particles[i].sourcePlayer === player) particles.splice(i, 1);
     syncSpectatorPanel(true);
     for (let i = 0; i < 20; i++) particles.push({ x: player.x + 6, y: player.y + 14, vx: (Math.random() - 0.5) * 220, vy: -Math.random() * 220, life: 1, color: "#c2232f" });
-    const msg = by ? player.name + " was slain by " + by : player.name + " was blown up";
-    toast(msg);
-    if (net) net.sendMsg(msg);
+    const deathLines = [
+      "bit the dust",
+      "thought they were unstoppable",
+      "scored under 40% on their test",
+      "became a cautionary tale",
+      "forgot the ground was not optional",
+      "challenged the darkness and lost"
+    ];
+    const msg = player.name + " " + deathLines[Math.floor(Math.random() * deathLines.length)];
+    addChatLine(msg, "death");
+    if (net && net.connected()) net.sendMsg(msg, "death");
   }
   function drinkPotion(slot) {
     const it = ITEMS[inv[slot].id];
@@ -1414,7 +1468,7 @@
     const g = { a: actor, i: pedestalSword(), x, y };
     if (net && net.connected()) { net.sendTiles([[x, y, T.PEDESTAL, 0]]); net.sendShrineGive(g); }
     onShrineGive(g);
-    if (mobs) mobs.summonColossus((x + 0.5) * TS, (y - 9) * TS);
+    if (mobs && mobs.summonColossus((x + 0.5) * TS, (y - 9) * TS)) announceBoss("boneColossus");
   }
   function onShrineGive(g) {
     if (!ITEMS[g.i]) return;
@@ -2010,8 +2064,7 @@
     if (net && net.connected()) net.sendTiles(ch);
     const fighters = mobApi.players().filter((p) => p.x > s.x0 * TS - 6 * TS && p.x < (s.x1 + 6) * TS).length;
     if (mobs.summonAbyssWall(s, 1 + 0.35 * Math.max(0, fighters - 1))) {
-      const msg = "THE ABYSSAL WALL RISES FROM THE ABYSS!";
-      toast(msg); if (net && net.connected()) net.sendMsg(msg);
+      announceBoss("abyssWall");
     }
   }
   function resealPit() {                            // authority: close the pit once the wall is out of it
@@ -2057,10 +2110,16 @@
     if (!mobs) return;
     let msg = "";
     if (b === "boneColossus") {               // x, y: an empty shrine pedestal (checked again here, by the host)
-      if (!colossusAlive() && getTile(x, y) === T.PEDESTAL && mobs.summonColossus((x + 0.5) * TS, (y - 9) * TS)) msg = "The shrine trembles... the Bone Colossus rises again!";
+      if (!colossusAlive() && getTile(x, y) === T.PEDESTAL && mobs.summonColossus((x + 0.5) * TS, (y - 9) * TS)) {
+        announceBoss("boneColossus");
+        msg = "The Bone Colossus has awoken!";
+      }
     }
-    else if (!isDay() && mobs.summonEye(x, y)) msg = "The Eye King has awoken!";
-    if (msg) { toast(msg); if (net && net.connected()) net.sendMsg(msg); }
+    else if (!isDay() && mobs.summonEye(x, y)) {
+      announceBoss("giantEye");
+      msg = "The Eye King has awoken!";
+    }
+    if (msg) toast(msg);
   }
   const summonEye = (x, y) => summonBoss("giantEye", x, y);
   // boss loot: one drop for every player in the fight, scattered on the ground (picked up through the host)
@@ -2919,7 +2978,16 @@
       onProj: (actor, p) => spawnProj({ k: p.k, x: p.x, y: p.y, vx: p.vx, vy: p.vy, icon: p.i || "", range: p.r || 0.45, owner: actor,
                                         fire: p.i === "flamarang" }, false),
       onLiquid: (list) => { if (liquids && !net.isMaster()) { liquids.apply(list); if (mapui) for (const [i] of list) mapui.markIndex(i); } },
-      onMsg: (text) => toast(text),
+      onMsg: (text, actor, kind) => {
+        if (actor === net.actorNr) return;
+        if (kind === "boss" || kind === "death") addChatLine(String(text).slice(0, 180), kind);
+        else toast(text);
+      },
+      onChat: (text, actor) => {
+        if (actor === net.actorNr || typeof text !== "string") return;
+        const name = (remotes.get(actor) || {}).name || "Player " + actor;
+        addChatLine(name + ": " + text.slice(0, 140), "player");
+      },
       onMobs: (list) => { if (mobs && !net.isMaster()) mobs.applySnapshot(list); },
       onMobHit: (h, actor) => { if (!mobs || !net.isMaster()) return; const res = mobs.hit(h.id, h.dmg, h.kx, h.ky); if (res) mobDied(res, actor); },
       onMobDie: (msg) => { if (mobs) onMobDie(msg); },

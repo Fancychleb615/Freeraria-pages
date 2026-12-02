@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Freeraria – test build</title>
-  <link rel="stylesheet" href="./style.css?v=35">
+  <link rel="stylesheet" href="./style.css?v=36">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -17,6 +17,13 @@
     </div>
     <div id="topRight">
       <canvas id="minimap" width="240" height="150" title="Minimap · press M for the full world map"></canvas>
+      <div id="chatPanel">
+        <div id="chatLog" role="log" aria-live="polite" aria-label="Game chat"></div>
+        <form id="chatForm">
+          <input id="chatInput" type="text" maxlength="140" autocomplete="off" placeholder="Press here to chat..." aria-label="Chat message">
+          <button type="submit">Send</button>
+        </form>
+      </div>
       <div id="roomChip" title="Click to copy the room code">
         Room <span id="roomName"></span> <span class="copy">⧉ copy</span>
         <div class="players">Players <span id="roomPlayers"></span></div>
@@ -179,29 +186,29 @@
   </script>
 
   <!-- bump ?v= on every update so browsers fetch the new files -->
-  <script src="./config.js?v=35"></script>
-  <script src="./accessories.js?v=35"></script>
-  <script src="./items.js?v=35"></script>
-  <script src="./crafting.js?v=35"></script>
-  <script src="./sprites.js?v=35"></script>
-  <script src="./assets.js?v=35"></script>
-  <script src="./structures.js?v=35"></script>
-  <script src="./biomes.js?v=35"></script>
-  <script src="./worldGen.js?v=35"></script>
-  <script src="./liquids.js?v=35"></script>
-  <script src="./lighting.js?v=35"></script>
-  <script src="./chunks.js?v=35"></script>
-  <script src="./backdrop.js?v=35"></script>
-  <script src="./mapUI.js?v=35"></script>
-  <script src="./character.js?v=35"></script>
-  <script src="./drops.js?v=35"></script>
-  <script src="./storage.js?v=35"></script>
-  <script src="./saveFiles.js?v=35"></script>
-  <script src="./npcs.js?v=35"></script>
-  <script src="./mobs.js?v=35"></script>
-  <script src="./network.js?v=35"></script>
-  <script src="./audio.js?v=35"></script>
-  <script src="./ui.js?v=35"></script>
-  <script src="./main.js?v=35"></script>
+  <script src="./config.js?v=36"></script>
+  <script src="./accessories.js?v=36"></script>
+  <script src="./items.js?v=36"></script>
+  <script src="./crafting.js?v=36"></script>
+  <script src="./sprites.js?v=36"></script>
+  <script src="./assets.js?v=36"></script>
+  <script src="./structures.js?v=36"></script>
+  <script src="./biomes.js?v=36"></script>
+  <script src="./worldGen.js?v=36"></script>
+  <script src="./liquids.js?v=36"></script>
+  <script src="./lighting.js?v=36"></script>
+  <script src="./chunks.js?v=36"></script>
+  <script src="./backdrop.js?v=36"></script>
+  <script src="./mapUI.js?v=36"></script>
+  <script src="./character.js?v=36"></script>
+  <script src="./drops.js?v=36"></script>
+  <script src="./storage.js?v=36"></script>
+  <script src="./saveFiles.js?v=36"></script>
+  <script src="./npcs.js?v=36"></script>
+  <script src="./mobs.js?v=36"></script>
+  <script src="./network.js?v=36"></script>
+  <script src="./audio.js?v=36"></script>
+  <script src="./ui.js?v=36"></script>
+  <script src="./main.js?v=36"></script>
 </body>
 </html>
