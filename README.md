@@ -10,7 +10,8 @@ cycle with a moon that has phases. Surface and underground structures hold loot.
 see-through world map with fog of war.
 
 Online rooms hold up to 5 players (Photon Realtime). The game is a plain static site on GitHub Pages with no server
-of its own.
+of its own. The in-game chat is shared with everyone in the room; boss warnings and death quips appear in the chat
+feed as well.
 
 ## Play
 - **Customize character** (title screen, or Settings in game): set your name, skin tone, eyes, hair style and
@@ -37,6 +38,7 @@ of its own.
 | **F** | **grappling hook** (if you have one anywhere in your inventory): fires toward the mouse, latches onto blocks and reels you in. Space or F lets go |
 | E | inventory, equipment, trash slot and crafting |
 | **Q** | **throw** the selected hotbar stack (or the stack you're carrying in the inventory) into the world |
+| Chat box | Click or tap the top-right chat box, type a message, then press Enter or Send |
 | **M** | **world map** (or click the minimap). Drag or arrow keys pan, mouse wheel or + / - zoom, M / Esc close |
 | H / N | quick-heal (Healing Potion) / quick mana (Mana Potion) |
 | Esc | settings: PvP toggle, zoom, *reveal the whole map*, and testing tools (test cabin, test materials, skip day/night, teleport to the Underworld) |
@@ -48,6 +50,7 @@ On Android and iOS, touch controls appear in-game: hold the left pad to move and
 buttons to jump or toggle inventory, and tap the hotbar to select an item. Touching the world aims and uses
 the selected item; a long press keeps using it. Double-tap an interactive block to open or interact with it.
 The small gear button beside Inventory opens Settings.
+The top-right chat box works with the on-screen keyboard on mobile.
 For desktop testing, append `?mobile=1` to the game URL to show the same controls and use them with a mouse.
 
 ## The world

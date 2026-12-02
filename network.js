@@ -30,8 +30,9 @@
 //                  as a TILES edit; the placer only gives up the artifact once this arrives)
 //  27 RITUAL       all three artifacts are in: play the opening effects { x, y } (the seal opening and the boss
 //                  arrive as TILES edits and mobs)
-//  28 BOSS_FLAG    a boss was beaten for the first time in this world { b: "boneColossus" | "giantEye" | "abyssWall" }
+//  28 BOSS_FLAG  a boss was beaten for the first time in this world { b: "boneColossus" | "giantEye" | "abyssWall" }
 //                  (unlocks shopkeepers / stock; WORLD also carries bd: the list, for joiners and world saves)
+//  29 CHAT       player chat { text }
 //  24 MAP_MARK    an Ancient Compass pinned a Sword Shrine on the map { x, y, k: "arena" } (to everyone)
 //   (WORLD also carries mk: [[x, y], ...] map markers, for players who join)
 //  23 EYE_SUMMON  a player used a boss summon { x, y, b: "giantEye" (Cursed Eye Artifact, night only) |
@@ -47,7 +48,7 @@
   const EV = { STATE: 1, TILES: 2, WORLD: 3, SWING: 4, DAMAGE: 5, REQ_WORLD: 6, PROJ: 7, MSG: 8, MOBS: 9, MOB_HIT: 10, MOB_DIE: 11, TIME: 12, LIQUID: 13, LOOK: 14,
                CHEST: 15, CHEST_LOCK: 16, DROP: 17, DROP_REQ: 18, DROP_TAKE: 19,
                SHRINE_PULL: 20, SHRINE_GIVE: 21, LIQUID_EDIT: 22, EYE_SUMMON: 23, MAP_MARK: 24,
-               ALTAR_PLACE: 25, ALTAR_OK: 26, RITUAL: 27, BOSS_FLAG: 28 };
+               ALTAR_PLACE: 25, ALTAR_OK: 26, RITUAL: 27, BOSS_FLAG: 28, CHAT: 29 };
 
   function isConfigured() {
     const id = window.PHOTON_CONFIG && window.PHOTON_CONFIG.APP_ID;
@@ -94,7 +95,8 @@
       sendSwing(s) { net.send(EV.SWING, s); },
       sendDamage(d) { net.send(EV.DAMAGE, d, d.t); },
       sendProj(p) { net.send(EV.PROJ, p); },
-      sendMsg(text) { net.send(EV.MSG, { text }); },
+      sendMsg(text, kind) { net.send(EV.MSG, { text, kind }); },
+      sendChat(text) { net.send(EV.CHAT, { text }); },
       sendMobs(m) { net.send(EV.MOBS, { m }); },
       sendMobHit(h) { net.send(EV.MOB_HIT, h, lbc.myRoomMasterActorNr()); },
       sendMobDie(d) { net.send(EV.MOB_DIE, d); },
@@ -184,7 +186,8 @@
         case EV.SWING: handlers.onSwing(actorNr, content); break;
         case EV.DAMAGE: handlers.onDamage(content, actorNr); break;
         case EV.PROJ: handlers.onProj(actorNr, content); break;
-        case EV.MSG: handlers.onMsg(content.text, actorNr); break;
+        case EV.MSG: handlers.onMsg(content.text, actorNr, content.kind); break;
+        case EV.CHAT: handlers.onChat(content.text, actorNr); break;
         case EV.MOBS: handlers.onMobs(content.m || [], actorNr); break;
         case EV.MOB_HIT: handlers.onMobHit(content, actorNr); break;
         case EV.MOB_DIE: handlers.onMobDie(content, actorNr); break;
