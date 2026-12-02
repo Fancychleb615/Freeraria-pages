@@ -25,8 +25,12 @@
     room: document.getElementById("roomInput"), create: document.getElementById("btnCreate"),
     join: document.getElementById("btnJoin"), solo: document.getElementById("btnSolo")
   };
+  const launchParams = new URLSearchParams(location.search);
+  const inviteRoom = launchParams.get("room");
+  const inviteName = launchParams.get("name");
+  const autoJoinInvite = launchParams.get("join") === "1" && !!inviteRoom;
 
-  let images = null, world = null, net = null, running = false;
+  let images = null, world = null, net = null, running = false, multiplayer = false;
   const mods = new Map(), wmods = new Map();           // every block / wall edit since generation
   const cam = { x: 0, y: 0 };
   const settings = Object.assign({ pvp: false, zoom: 3, help: true, mapReveal: false }, JSON.parse(localStorage.getItem("freeraria-settings") || "{}"));
@@ -76,6 +80,10 @@
     climbing: false, canDouble: true, iframes: 0, foodCd: 0, hook: null, anim: null,
     mana: 100, maxMana: 100, manaCd: 0, manaPotCd: 0, burn: 0, burnTick: 0, inLava: false, lavaImmune: LAVA_CHARM_TIME
   };
+  function setMultiplayerSession(enabled) {
+    multiplayer = enabled;
+    document.body.classList.toggle("multiplayer-session", enabled);
+  }
 
   // ---------------------------------------------------------------- helpers
   const chatLog = document.getElementById("chatLog");
@@ -267,9 +275,9 @@
       lootForFighters("cursedVoidIris", res.x, res.y);              // ritual artifact #2
     }
     const msg = { id: res.id, t: res.type, x: res.x, y: res.y, k: killer, d: res.drops };
-    if (res.lava && liquids) {                // lava slimes leave a puddle of lava behind
+    if (res.lava && liquids) {                // lava slimes leave a puddle that evaporates after 10 seconds
       const tx = Math.floor(res.x / TS), ty = Math.floor(res.y / TS);
-      if (!isSolid(tx, ty) && !liquidAt(tx, ty)) liquids.set(tx, ty, Liquids.TEMP | 4);   // evaporates after 60 s
+      if (!isSolid(tx, ty) && !liquidAt(tx, ty)) liquids.set(tx, ty, Liquids.TEMP | 4);
     }
     if (net && net.connected()) net.sendMobDie(msg);
     onMobDie(msg);
@@ -2870,9 +2878,22 @@
     get sel() { return sel; }, select: (i) => { sel = i; changed(); },
     defense, nearStations, recipeList, count, craft, changed, toast,
     addItem: (id, n) => addItem(id, n), settings,
+    get multiplayer() { return multiplayer; },
+    get inviteUrl() {
+      if (!multiplayer || !net || !net.connected()) return "";
+      const url = new URL("./redirect", location.href);
+      url.search = encodeURIComponent(net.roomName);
+      return url.href;
+    },
     dropItem: (id, n) => dropItem(id, n, player.facing),
     get trash() { return trash; }, set trash(v) { trash = v; },
     setSetting(k, v) {
+      if (k === "mapReveal" && multiplayer && v) {
+        settings.mapReveal = false;
+        document.getElementById("mapReveal").checked = false;
+        toast("Map reveal is disabled in multiplayer.");
+        return;
+      }
       settings[k] = v;
       localStorage.setItem("freeraria-settings", JSON.stringify({ zoom: settings.zoom, help: settings.help, mapReveal: settings.mapReveal }));
       if (k === "pvp") { toast(v ? "PvP is ON. You can hurt (and be hurt by) other PvP players." : "PvP is OFF"); if (net) net.sendMsg(player.name + (v ? " turned PvP on" : " turned PvP off")); }
@@ -2884,10 +2905,20 @@
     downloadPlayer: () => downloadSave("frplayer", () => SaveFiles.encodePlayer({
       inv, equip, sel, profile, name: player.name
     })),
-    testCabin, testKit, skipTime, toHell, testGear, testBossRoom, testSanctum, customize: () => Character.openEditor(),
+    testCabin: singlePlayerTest(testCabin), testKit: singlePlayerTest(testKit), skipTime: singlePlayerTest(skipTime),
+    toHell: singlePlayerTest(toHell), testGear: singlePlayerTest(testGear),
+    testBossRoom: singlePlayerTest(testBossRoom), testSanctum: singlePlayerTest(testSanctum),
+    customize: () => Character.openEditor(),
     get music() { return music; },
     toggleMap: () => { if (mapui && running) mapui.toggle(playerCenter(), canvas); }
   };
+
+  function singlePlayerTest(action) {
+    return (...args) => {
+      if (multiplayer) { toast("Testing cheats are only available in Solo Offline Test."); return; }
+      return action(...args);
+    };
+  }
 
   async function downloadSave(extension, createBlob) {
     try {
@@ -2925,6 +2956,8 @@
     let room = (ui.room.value || "").trim();
     if (mode === "create" && !room) { room = "FR" + Math.floor(1000 + Math.random() * 9000); ui.room.value = room; }
     if (mode === "join" && !room) { setStatus("Type the room name you want to join."); return; }
+    setMultiplayerSession(true);
+    if (settings.mapReveal) G.setSetting("mapReveal", false);
     setButtons(false);
     const seed = seedFromText(ui.seed.value);
     if (net) net.leave();
@@ -3232,6 +3265,7 @@
   ui.join.addEventListener("click", () => connect("join"));
   ui.solo.addEventListener("click", () => {
     if (net) { net.leave(); net = null; }
+    setMultiplayerSession(false);
     player.name = (ui.name.value || "").trim().slice(0, 14) || "Player";
     profile.name = player.name; Character.save(profile);
     player.color = PLAYER_COLORS[0];
@@ -3281,6 +3315,7 @@
     if (!images) { worldImportStatus.textContent = "The game is still loading. Try again in a moment."; return; }
     if (!pendingWorldImport) return;
     if (net) { net.leave(); net = null; }
+    setMultiplayerSession(false);
     remotes.clear();
     player.name = (ui.name.value || "").trim().slice(0, 14) || "Player";
     buildSavedWorld(pendingWorldImport);
@@ -3301,6 +3336,10 @@
   window.addEventListener("resize", resize);
   resize();
   ui.name.value = profile.name;
+  if (autoJoinInvite) {
+    ui.room.value = inviteRoom.slice(0, 20);
+    ui.name.value = (inviteName || profile.name || "").slice(0, 14);
+  }
   // character customization (title screen button and Settings button)
   let lookTimer = null;
   Character.initEditor({
@@ -3325,6 +3364,7 @@
     else if (!Net.isConfigured()) setStatus("Add your Photon App ID to config.js for online play. Solo works now.");
     else setStatus(missing.length ? "Missing textures: " + missing.join(", ") + " (placeholders used)" : "Ready.");
     requestAnimationFrame(frame);
+    if (autoJoinInvite) connect("join");
   });
 
   // debug / test hook (also lets tests advance the game while the tab is hidden)

@@ -97,9 +97,23 @@ button.solo { grid-column: 1 / -1; background: #4f9a33; border-bottom-color: #2f
 .fileImport > button { width: 100%; }
 .fileImport > span { display: block; margin-top: 5px; line-height: 1.4; }
 .fileImport .buttons { margin-top: 8px; }
+#testTools { display: flex; flex-direction: column; gap: 8px; }
+#testTools h3 { margin: 6px 0 0; font-size: 14px; color: #ffd85a; }
+#testTools .row { display: flex; gap: 6px; }
+#testTools .row button { flex: 1; }
+#roomInvite button { width: 100%; }
+body.multiplayer-session #mapRevealRow,
+body.multiplayer-session #testTools { display: none !important; }
 
 #status { min-height: 18px; margin: 12px 0 4px; font-size: 13px; color: #ffd36b; }
 .hint { margin: 8px 0 0; font-size: 11px; color: #7f8aa8; line-height: 1.5; }
+
+body.redirect-page { display: flex; align-items: center; justify-content: center; }
+.redirect-panel { box-sizing: border-box; }
+.redirect-panel h1 { margin-bottom: 8px; }
+.redirect-panel p { line-height: 1.5; }
+.redirect-panel button { width: 100%; margin-top: 8px; }
+.redirect-panel .small { min-height: 18px; color: #ffd36b; }
 
 /* ---------- in-game HUD ---------- */
 .hidden { display: none !important; }
