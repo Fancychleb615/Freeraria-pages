@@ -1,5 +1,6 @@
 {
-  "_readme": "Chat word filter (see chatfilter.js). Add lower-case words: 'mask' words are replaced with ***, 'block' words stop the whole message. Leetspeak, accents, repeated letters and spaced-out spellings are handled automatically, so list only the plain spelling.",
-  "mask": [],
+  "_readme": "Chat word filter (see chatfilter.js). Lower-case words. 'mask' = replaced with *** when it is the whole word (plus short endings like -s, -ing). 'anywhere' = masked even inside longer words (use stems). 'block' = the whole message is stopped. Leetspeak, accents, repeated letters and spaced-out spellings are handled automatically. Note: repeated letters are collapsed, so a word like 'ass' would match 'as' - use 'asshole' style words instead.",
+  "mask": ["shit", "bitch", "bitches", "asshole", "dick", "cock", "pussy", "bastard", "slut", "whore", "wanker", "twat", "prick", "damn", "crap", "chuj", "chuja", "chuje", "pizda", "pizdy", "dupa", "dupek", "cipa", "cipka", "suka", "szmata", "dziwka", "kutas", "debil", "huj"],
+  "anywhere": ["fuck", "fuk", "motherf", "shit", "cunt", "kurw", "pierdol", "pierdal", "jebac", "jeban", "jebie", "jebi", "zajeb", "wyjeb", "pojeb", "spierdal", "skurwys", "chujow"],
   "block": []
 }
