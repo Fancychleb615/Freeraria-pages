@@ -232,6 +232,27 @@ input[type=checkbox] { display: inline; width: auto; margin: 0 4px 0 0; }
 #minimap { display: block; width: 240px; height: 150px; image-rendering: pixelated; background: #0b0d18;
   border: 2px solid #26305a; box-shadow: 0 0 0 2px rgba(0,0,0,0.6), inset 0 0 0 1px #4a5a9a; cursor: pointer; }
 
+#chatPanel { display: flex; flex-direction: column; gap: 4px; }
+#chatLog {
+  box-sizing: border-box; max-height: 112px; min-height: 38px; overflow-y: auto;
+  padding: 5px 7px; background: rgba(5, 8, 18, 0.48); border: 1px solid rgba(112, 130, 180, 0.55);
+  font-size: 12px; line-height: 1.35; text-shadow: 1px 1px 0 #000; overflow-wrap: anywhere;
+  scrollbar-color: rgba(150, 165, 205, 0.55) transparent;
+}
+#chatLog:empty::before { content: "The world is quiet..."; color: #aeb8d4; }
+.chatLine + .chatLine { margin-top: 3px; }
+.chatLine.chat-boss { color: #ff626b; font-weight: bold; }
+.chatLine.chat-death { color: #ffe15a; }
+.chatLine.chat-player { color: #f0f3ff; }
+#chatForm { display: flex; gap: 4px; }
+#chatInput {
+  box-sizing: border-box; min-width: 0; flex: 1; height: 32px; padding: 5px 7px;
+  background: rgba(5, 8, 18, 0.42); border: 1px solid rgba(135, 151, 196, 0.72);
+  color: #fff; font: inherit; font-size: 12px;
+}
+#chatInput::placeholder { color: #c0c8dc; }
+#chatForm button { flex: 0 0 auto; padding: 4px 8px; font-size: 11px; }
+
 /* character customization */
 #overlay .custom { margin: 2px auto 10px; display: block; }
 #charPanel { position: fixed; z-index: 60; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 560px; max-width: 96vw;
@@ -319,6 +340,9 @@ body.mobile-device #overlay:not(.hidden) ~ #mobileControls { display: none !impo
     top: 62px; right: 8px; width: min(168px, 44vw); gap: 4px;
   }
   body.mobile-device #minimap { width: 100%; height: auto; aspect-ratio: 8 / 5; box-sizing: border-box; }
+  body.mobile-device #chatLog { max-height: 88px; min-height: 34px; padding: 4px 5px; font-size: 11px; }
+  body.mobile-device #chatInput { height: 34px; padding: 5px; font-size: 12px; }
+  body.mobile-device #chatForm button { padding: 4px 6px; font-size: 10px; }
   body.mobile-device #roomChip { font-size: 11px; }
   body.mobile-device #topRight .hudButtons { flex-wrap: wrap; }
   body.mobile-device #topRight .hudButtons button { font-size: 10px; }
