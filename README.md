@@ -21,6 +21,8 @@ feed as well.
 - **Create Room**: host a world (optional seed). Click the room code in the top-right corner to copy it.
 - **Join Room**: type the host's room code. The host sends the seed and the world size, plus every block, wall and
   lava change so far and the explored part of the map.
+- **Invite friends**: open Settings in a room and copy its invite link. Friends enter a name on the invite page to
+  join that room.
 - **Save and import**: Settings can download gzip-compressed `.frworld` and `.frplayer` files. Import a world to
   continue solo or host it for others; import a player file to restore its hotbar, inventory, armor, accessories
   and character look in the next world or room. Files stay on your device unless you move them yourself.
@@ -41,7 +43,7 @@ feed as well.
 | Chat box | Click or tap the top-right chat box, type a message, then press Enter or Send |
 | **M** | **world map** (or click the minimap). Drag or arrow keys pan, mouse wheel or + / - zoom, M / Esc close |
 | H / N | quick-heal (Healing Potion) / quick mana (Mana Potion) |
-| Esc | settings: PvP toggle, zoom, *reveal the whole map*, and testing tools (test cabin, test materials, skip day/night, teleport to the Underworld) |
+| Esc | settings: PvP toggle, zoom, and room invite link. Single-player testing also includes map reveal and testing tools (test cabin, test materials, skip day/night, teleport, and gear) |
 | + / - | zoom · R = unstuck (back to spawn) |
 
 When slain, use the on-screen arrows to spectate living players in the room while the respawn timer counts down.

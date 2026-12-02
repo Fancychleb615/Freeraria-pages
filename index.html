@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Freeraria – test build</title>
-  <link rel="stylesheet" href="./style.css?v=36">
+  <link rel="stylesheet" href="./style.css?v=39">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -76,22 +76,28 @@
     <h3>Settings</h3>
     <button id="pvpToggle">PvP: OFF</button>
     <p class="small muted">PvP only hurts players who also have it on. Your name shows red while it's on.</p>
+    <div id="roomInvite">
+      <button id="btnInvite" type="button">Show and copy invite link</button>
+      <input id="inviteLink" type="text" readonly aria-label="Room invite link">
+    </div>
     <label>Zoom <input type="range" id="zoomRange" min="1" max="6" step="1"></label>
     <label class="small"><input type="checkbox" id="showHelp"> show controls at the bottom</label>
     <label class="small">Music volume <input type="range" id="musicVol" min="0" max="100" step="1"> <span id="musicVolText"></span></label>
     <label class="small"><input type="checkbox" id="musicMute"> mute music</label>
-    <label class="small"><input type="checkbox" id="mapReveal"> reveal the whole map (no fog of war)</label>
-    <h3>Testing</h3>
+    <label id="mapRevealRow" class="small"><input type="checkbox" id="mapReveal"> reveal the whole map (no fog of war)</label>
     <button id="btnCustomize2">Customize character</button>
     <h3>Save files</h3>
     <button id="btnDownloadWorld">Download world (.frworld)</button>
     <button id="btnDownloadPlayer">Download player inventory (.frplayer)</button>
-    <button id="btnTestCabin">Build a test cabin next to me</button>
-    <button id="btnTestKit">Give test materials (ores, bars, wood, stone, mob drops)</button>
-    <div class="row"><button id="btnNight">Skip to night</button><button id="btnDay">Skip to day</button></div>
-    <button id="btnHell">Teleport to the Underworld (R = back to spawn)</button>
-    <div class="row"><button id="btnGear">Gear up</button><button id="btnBoss">Go to the boss room</button></div>
-    <button id="btnSanctum">Go to the Hell Sanctum</button>
+    <div id="testTools">
+      <h3>Single-player testing</h3>
+      <button id="btnTestCabin">Build a test cabin next to me</button>
+      <button id="btnTestKit">Give test materials (ores, bars, wood, stone, mob drops)</button>
+      <div class="row"><button id="btnNight">Skip to night</button><button id="btnDay">Skip to day</button></div>
+      <button id="btnHell">Teleport to the Underworld (R = back to spawn)</button>
+      <div class="row"><button id="btnGear">Gear up</button><button id="btnBoss">Go to the boss room</button></div>
+      <button id="btnSanctum">Go to the Hell Sanctum</button>
+    </div>
     <button id="closeSettings" class="close">Close</button>
   </div>
 
@@ -186,29 +192,29 @@
   </script>
 
   <!-- bump ?v= on every update so browsers fetch the new files -->
-  <script src="./config.js?v=36"></script>
-  <script src="./accessories.js?v=36"></script>
-  <script src="./items.js?v=36"></script>
-  <script src="./crafting.js?v=36"></script>
-  <script src="./sprites.js?v=36"></script>
-  <script src="./assets.js?v=36"></script>
-  <script src="./structures.js?v=36"></script>
-  <script src="./biomes.js?v=36"></script>
-  <script src="./worldGen.js?v=36"></script>
-  <script src="./liquids.js?v=36"></script>
-  <script src="./lighting.js?v=36"></script>
-  <script src="./chunks.js?v=36"></script>
-  <script src="./backdrop.js?v=36"></script>
-  <script src="./mapUI.js?v=36"></script>
-  <script src="./character.js?v=36"></script>
-  <script src="./drops.js?v=36"></script>
-  <script src="./storage.js?v=36"></script>
-  <script src="./saveFiles.js?v=36"></script>
-  <script src="./npcs.js?v=36"></script>
-  <script src="./mobs.js?v=36"></script>
-  <script src="./network.js?v=36"></script>
-  <script src="./audio.js?v=36"></script>
-  <script src="./ui.js?v=36"></script>
-  <script src="./main.js?v=36"></script>
+  <script src="./config.js?v=39"></script>
+  <script src="./accessories.js?v=39"></script>
+  <script src="./items.js?v=39"></script>
+  <script src="./crafting.js?v=39"></script>
+  <script src="./sprites.js?v=39"></script>
+  <script src="./assets.js?v=39"></script>
+  <script src="./structures.js?v=39"></script>
+  <script src="./biomes.js?v=39"></script>
+  <script src="./worldGen.js?v=39"></script>
+  <script src="./liquids.js?v=39"></script>
+  <script src="./lighting.js?v=39"></script>
+  <script src="./chunks.js?v=39"></script>
+  <script src="./backdrop.js?v=39"></script>
+  <script src="./mapUI.js?v=39"></script>
+  <script src="./character.js?v=39"></script>
+  <script src="./drops.js?v=39"></script>
+  <script src="./storage.js?v=39"></script>
+  <script src="./saveFiles.js?v=39"></script>
+  <script src="./npcs.js?v=39"></script>
+  <script src="./mobs.js?v=39"></script>
+  <script src="./network.js?v=39"></script>
+  <script src="./audio.js?v=39"></script>
+  <script src="./ui.js?v=39"></script>
+  <script src="./main.js?v=39"></script>
 </body>
 </html>
