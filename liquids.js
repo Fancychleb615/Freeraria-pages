@@ -1,7 +1,7 @@
 // Flowing liquids: lava and water share one layer. Each tile holds 0-8 units (8 = full);
 // water is stored with a flag (16 + level), so the network format and joiner sync stay the same:
 // a cell value v means: 0 = empty, 1-8 = lava, 17-24 = water, 33-40 = temporary lava (left by lava slimes;
-// it flows like lava but evaporates 60 seconds after it appeared, shrinking away over the last 5).
+// it flows like lava but evaporates 10 seconds after it appeared, shrinking away over the last 5).
 // Water flows about twice as fast as lava. Where water touches lava, the lava hardens into obsidian.
 // Only "active" cells are simulated, so a still lake costs nothing.
 // The room's Master Client (or you, in Solo) runs the simulation and broadcasts
@@ -10,7 +10,7 @@
   const TICK = 0.055;         // seconds between flow steps (lava only moves every other step)
   const MAX_CELLS = 6000;     // safety cap per step
   const WATER = 16, TEMP = 32;
-  const TEMP_LIFE = 60;       // seconds before slime lava evaporates
+  const TEMP_LIFE = 10;       // seconds before slime lava evaporates
   const lvOf = (v) => v & 15;
   const typeOf = (v) => v & (WATER | TEMP);
   const mk = (type, lv) => (lv > 0 ? type | lv : 0);
@@ -126,10 +126,10 @@
         const v = L[i];
         if (!v || typeOf(v) !== TEMP) { births.delete(i); continue; }
         const age = clock - born;
-        if (age >= TEMP_LIFE || (age > TEMP_LIFE - 5 && lvOf(v) <= 1)) {
+        if (age >= TEMP_LIFE) {
           setLevel(i, 0); births.delete(i); activate(i % W, (i / W) | 0);
           if (api.fizzle) api.fizzle(i % W, (i / W) | 0);
-        } else if (age > TEMP_LIFE - 5) setLevel(i, mk(TEMP, lvOf(v) - 1));
+        } else if (age > TEMP_LIFE - 5) setLevel(i, mk(TEMP, Math.max(1, lvOf(v) - 1)));
       }
     }
 

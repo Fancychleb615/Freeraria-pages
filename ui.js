@@ -328,6 +328,11 @@
       $("showHelp").checked = G.settings.help;
       syncMusic();
       $("mapReveal").checked = !!G.settings.mapReveal;
+      const multiplayer = !!G.multiplayer;
+      $("mapRevealRow").hidden = multiplayer;
+      $("testTools").hidden = multiplayer;
+      $("roomInvite").hidden = !multiplayer;
+      $("inviteLink").hidden = !multiplayer || !$("inviteLink").value;
     }
   }
 
@@ -390,6 +395,25 @@
     $("btnCustomize2").onclick = () => { setSettings(false); G.customize(); };
     $("btnDownloadWorld").onclick = () => G.downloadWorld();
     $("btnDownloadPlayer").onclick = () => G.downloadPlayer();
+    $("btnInvite").onclick = async () => {
+      const link = G.inviteUrl;
+      if (!link) { G.toast("Invite links are available while connected to a room."); return; }
+      const linkInput = $("inviteLink");
+      linkInput.value = link;
+      linkInput.hidden = false;
+      try {
+        if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(link);
+        else {
+          linkInput.focus();
+          linkInput.select();
+          const copied = document.execCommand("copy");
+          if (!copied) throw new Error("Clipboard access was denied");
+        }
+        G.toast("Invite link copied");
+      } catch (e) {
+        G.toast("Couldn't copy invite link: " + e.message);
+      }
+    };
     $("minimap").onclick = () => G.toggleMap();
     $("chestLootAll").onclick = lootAll;
     $("chestDeposit").onclick = depositAll;
