@@ -37,10 +37,13 @@
     if (w <= 0 || h <= 0) return null;
     const L = new Float32Array(w * h), fade = new Float32Array(w * h);
 
+    const skyU = world.skyUnder;   // sky islands (v1.23): sunlight carries on below a floating island
     for (let x = rx0; x <= rx1; x++) {
       let sun = true;
+      const su = skyU ? skyU[x] : 0;
       for (let y = 0; y <= ry1; y++) {
         const k = y * W + x, t = tiles[k];
+        if (!sun && su && y > su && y <= su + 3 && !opaque[t] && !walls[k]) sun = true;
         if (y >= ry0) {
           const i = (y - ry0) * w + (x - rx0);
           fade[i] = opaque[t] ? SOLID_FADE : AIR_FADE;

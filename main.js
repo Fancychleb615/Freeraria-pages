@@ -1019,10 +1019,28 @@
     emeraldBolt: { grav: 0, life: 0.8, size: 5, color: "#2ad870", core: "#d8ffe8", light: 0.6, trail: "#8af0b0", pierce: 1 },
     rubyBolt:    { grav: 0, life: 0.85, size: 6, color: "#ff3a4a", core: "#ffe0e2", light: 0.7, trail: "#ff8a94", pierce: 1 },
     diamondBolt: { grav: 0, life: 0.9, size: 6, color: "#c8f4ff", core: "#ffffff", light: 0.8, trail: "#e8fcff", pierce: 2 },
-    sporeBomb:   { grav: 600, life: 4, size: 10, img: "sporeBomb", rot: "spin", blast: 2.4, cloud: 1 }
+    sporeBomb:   { grav: 600, life: 4, size: 10, img: "sporeBomb", rot: "spin", blast: 2.4, cloud: 1 },
+    // v1.23 sky update: mage spells (stars fall through blocks) and minion shots
+    fallingStar: { grav: 0, life: 1.4, size: 8, color: "#ffe46a", core: "#ffffff", light: 1.0, pierce: 2, trail: "#fff1a6", ghost: 1 },
+    stormBolt:   { grav: 0, life: 0.6, size: 5, color: "#8ad0ff", core: "#ffffff", light: 0.8, pierce: 4, trail: "#d8f0ff" },
+    boneBolt:    { grav: 0, life: 0.9, size: 5, color: "#f4eedc", core: "#ffffff", light: 0.3, pierce: 1, trail: "#d8d0b8" },
+    impFire:     { grav: 0, life: 0.9, size: 6, color: "#ff7a1e", core: "#fff6c0", light: 0.7, fire: 1, trail: "#ff4a1e" }
   };
   const SPELL_SPEED = { spark: 420, mythrilBolt: 520, infernoBolt: 380, miniEye: 300,
-                        amethystBolt: 430, sapphireBolt: 450, emeraldBolt: 470, rubyBolt: 490, diamondBolt: 520 };
+                        amethystBolt: 430, sapphireBolt: 450, emeraldBolt: 470, rubyBolt: 490, diamondBolt: 520,
+                        fallingStar: 640, stormBolt: 660 };
+  // class stats from the armor set and accessories (v1.23)
+  const magicMult = () => dmgMult() * ((setBonus() || {}).magic || 1);
+  const manaCost = (it) => Math.max(1, Math.round(it.mana * ((setBonus() || {}).manaCost || 1)));
+  const minionSlots = () => 1 + ((setBonus() || {}).minions || 0) + (hasEffect("minion") ? 1 : 0);
+  const summonMult = () => ((setBonus() || {}).summon || 1) * (hasEffect("minion") ? 1.1 : 1);
+  const maxManaNow = () => 100 + ((setBonus() || {}).mana || 0) + (hasEffect("mana") ? 40 : 0);
+  // a projectile of mine fired from any point (minions)
+  function fireFrom(kind, x, y, aim, speed, dmg) {
+    const p = { k: kind, x, y, vx: Math.cos(aim) * speed, vy: Math.sin(aim) * speed, dmg, icon: "" };
+    spawnProj(p, true);
+    if (net) net.sendProj({ k: p.k, x: Math.round(p.x), y: Math.round(p.y), vx: Math.round(p.vx), vy: Math.round(p.vy), i: "", r: 0 });
+  }
 
   function fireProjectile(kind, aim, speed, dmg, icon, extra) {
     const s = shoulder(player);
@@ -1042,10 +1060,20 @@
     useCd = it.speed;
   }
   function castStaff(it) {
-    if (player.mana < it.mana) { toast("Not enough mana (M drinks a mana potion)", "nomana"); useCd = 0.3; return; }
-    player.mana -= it.mana; player.manaCd = 1.2;
+    const cost = manaCost(it);
+    if (player.mana < cost) { toast("Not enough mana (N drinks a mana potion)", "nomana"); useCd = 0.3; return; }
+    player.mana -= cost; player.manaCd = 1.2;
     const aim = aimAngle();
-    fireProjectile(it.proj, aim, SPELL_SPEED[it.proj], Math.round(it.dmg * dmgMult()), "");
+    if (it.star) {
+      // Starfall: a star drops from high above, aimed at the cursor (it falls through blocks)
+      const mw = mouseWorld(), sx = mw.x + (Math.random() - 0.5) * 140 - player.facing * 60, sy = mw.y - 300;
+      const a = Math.atan2(mw.y - sy, mw.x - sx), sp = SPELL_SPEED.fallingStar;
+      fireFrom("fallingStar", sx, sy, a, sp, Math.round(it.dmg * magicMult()));
+      pose("staff", it, aim, Math.min(0.3, it.speed));
+      useCd = it.speed;
+      return;
+    }
+    fireProjectile(it.proj, aim, SPELL_SPEED[it.proj], Math.round(it.dmg * magicMult()), "");
     pose("staff", it, aim, Math.min(0.3, it.speed));
     useCd = it.speed;
   }
@@ -1157,7 +1185,7 @@
           const steps = Math.ceil(Math.hypot(p.vx, p.vy) * dt / 4) || 1;
           for (let s = 0; s < steps; s++) {
             p.x += p.vx * dt / steps; p.y += p.vy * dt / steps;
-            if (solidAt(p.x, p.y)) {
+            if (!d.ghost && solidAt(p.x, p.y)) {
               if (d.blast) { blast(p); p.life = 0; }
               else if (d.stick) { p.stuck = true; p.life = Math.min(p.life, 1.5); }
               else { p.life = 0; for (let k = 0; k < 5; k++) particles.push({ x: p.x, y: p.y, vx: (Math.random() - 0.5) * 80, vy: (Math.random() - 0.5) * 80, life: 0.3, color: d.color || "#ccc", noGrav: true }); }
@@ -1317,6 +1345,7 @@
     for (let x = x0; x <= x1; x++) if (def(getTile(x, row)).slippery) return true;
     return false;
   }
+  const CARPET_TIME = 6, CARPET_RISE = 170;
   function movePlayer(dt) {
     const typing = UI.isSettingsOpen() && document.activeElement && document.activeElement.tagName === "INPUT";
     const k = typing ? {} : keys;
@@ -1378,13 +1407,28 @@
       if (jumpHeld) player.vy = Math.max(player.vy - 1600 * dt, -190);
       player.vy = Math.min(player.vy + 450 * dt, 110);
     } else {
-      if (jumpHeld && player.onGround) { player.vy = hasEffect("jump") ? -450 : -370; player.onGround = false; }
+      // Flying Carpet: hold jump in mid-air (once your jump is spent) to rise on the carpet; 6 s, refills on the ground
+      const carpet = hasEffect("carpet");
+      if (!carpet || player.onGround) { player.carpetFuel = CARPET_TIME; player.carpetOn = false; }
+      if (carpet && !player.onGround && jumpHeld && player.carpetFuel > 0 && (player.carpetOn || player.vy > -60) && !(jumpEdge && player.canDouble && hasEffect("doubleJump"))) {
+        player.carpetOn = true;
+        player.carpetFuel -= dt;
+        player.vy += (-CARPET_RISE - player.vy) * Math.min(1, dt * 6);
+        player.fallY = player.y;
+        if (Math.random() < dt * 30) particles.push({ x: player.x + 6 + (Math.random() - 0.5) * 22, y: player.y + 31, vx: (Math.random() - 0.5) * 30, vy: 30, life: 0.4, color: Math.random() < 0.5 ? "#ffd04a" : "#c8303a", noGrav: true });
+      } else player.carpetOn = false;
+      // out of flight time: keep holding jump to glide down gently (no fall damage while gliding)
+      player.carpetGlide = carpet && !player.carpetOn && !player.onGround && jumpHeld && player.carpetFuel <= 0 && player.vy > 0;
+      if (player.carpetGlide) { player.vy = Math.min(player.vy, 85); player.fallY = player.y; }
+      if (player.carpetOn) {
+        if (dir) player.vx += clamp(dir * speed * 1.25 - player.vx, -900 * dt, 900 * dt);
+      } else if (jumpHeld && player.onGround) { player.vy = hasEffect("jump") ? -450 : -370; player.onGround = false; }
       else if (jumpEdge && !player.onGround && player.canDouble && hasEffect("doubleJump")) {
         player.vy = -340; player.canDouble = false; player.fallY = player.y;   // a double jump restarts the fall
         for (let i = 0; i < 10; i++) particles.push({ x: player.x + 6, y: player.y + 28, vx: (Math.random() - 0.5) * 120, vy: Math.random() * 40, life: 0.5, color: "#eaf4ff", sourcePlayer: player });
       }
       if (!jumpHeld && player.vy < -160) player.vy = -160;
-      player.vy = Math.min(player.vy + 1400 * dt, 700);
+      if (!player.carpetOn) player.vy = Math.min(player.vy + 1400 * dt, player.carpetGlide ? 85 : 700);
     }
 
     // cobwebs: everything moves at a crawl
@@ -1428,7 +1472,8 @@
     if (player.fallY === undefined || player.climbing || hooked || player.inWater || lava || webbed) player.fallY = player.y;
     else if (!player.onGround) player.fallY = Math.min(player.fallY, player.y);
     else {
-      const tiles = (player.y - player.fallY) / TS;
+      const under = getTile(Math.floor((player.x + player.w / 2) / TS), Math.floor((player.y + player.h + 2) / TS));
+      const tiles = def(under).soft ? 0 : (player.y - player.fallY) / TS;
       const safe = FALL_SAFE + (hasEffect("jump") ? 8 : 0) + (hasEffect("doubleJump") ? 3 : 0);
       const s = world.sanctum, intoArena = s && player.x > s.x0 * TS && player.x < (s.x1 + 1) * TS && player.y > s.top * TS && player.y < (s.floor + 1) * TS;
       if (tiles > safe && !player.dead && !intoArena) { player.iframes = 0; applyDamage(Math.round((tiles - safe) * FALL_DMG + 5), 0, -60, "a long fall"); }
@@ -1698,8 +1743,10 @@
   function updateHazards(dt) {
     if (player.dead) return;
     // mana refills after a short pause
+    player.maxMana = maxManaNow();
+    if (player.mana > player.maxMana) player.mana = player.maxMana;
     if (player.manaCd > 0) player.manaCd -= dt;
-    else if (player.mana < player.maxMana) player.mana = Math.min(player.maxMana, player.mana + 9 * dt);
+    else if (player.mana < player.maxMana) player.mana = Math.min(player.maxMana, player.mana + (hasEffect("mana") ? 14 : 9) * dt);
     // lava: the Lava Charm gives 7s of immunity that refills outside lava
     const charm = hasEffect("lavaWalk");
     if (player.inLava) {
@@ -1804,6 +1851,7 @@
       if (r.bn && !r.dead && Math.random() < dt * 20) particles.push({ x: r.x + Math.random() * 12, y: r.y + Math.random() * 26, vx: 0, vy: -50, life: 0.35, color: "#ff6a1e", noGrav: true });
     }
     updateProjectiles(dt);
+    if (minions) minions.update(dt, time, minionSlots(), summonMult());
     if (drops) {
       drops.update(dt);
       if (!net || !net.connected() || net.isMaster()) for (const d of drops.expired()) takeDrop(d.id, 0);
@@ -1882,7 +1930,7 @@
           ar: armorMats(), hp: Math.ceil(player.hp), dead: player.dead ? 1 : 0, ac: myAccs(), bn: player.burn > 0 ? 1 : 0,
           as: Math.max(0, Character.STATES.indexOf(player.anim ? player.anim.state : "idle")),
           hk: player.hook ? [Math.round(player.hook.x), Math.round(player.hook.y), player.hook.state === "latched" ? 1 : 0] : 0,
-          mc: player.cart ? 1 : 0,
+          mc: player.cart ? 1 : 0, cp: player.carpetOn || player.carpetGlide ? 1 : 0, mn: minions && minions.count() ? minions.snapshot() : 0,
           tod: net.isMaster() ? +(days + tod).toFixed(4) : undefined
         });
       }
@@ -2276,6 +2324,19 @@
     const msg = player.name + " destroyed a Monster Nest!";
     toast(msg); if (net && net.connected()) net.sendMsg(msg);
   }
+  // ---------------------------------------------------------------- summoner minions (v1.23)
+  let minions = null;
+  function summonMinion(it) {
+    if (!minions) return;
+    const cost = manaCost(it);
+    if (player.mana < cost) { toast("Not enough mana (N drinks a mana potion)", "nomana"); useCd = 0.3; return; }
+    player.mana -= cost; player.manaCd = 1.2;
+    const slots = minionSlots();
+    minions.summon(it.minion, it.dmg, slots);
+    pose("staff", it, aimAngle(), 0.3);
+    useCd = 0.5;
+    toast(Minions.TYPES[it.minion].name + " summoned (" + minions.count() + "/" + slots + " minions)", "minion");
+  }
   function mountCart(tx, ty) {
     if (player.dead || player.cart) return;
     Caves.mount(player, tx, ty);
@@ -2316,6 +2377,7 @@
       else if (it.kind === "throw" && useCd <= 0) throwItem(sel);
       else if (it.kind === "bucket" && mouse.leftPressed) useBucket(sel, tx, ty);
       else if (it.kind === "summon" && mouse.leftPressed && useCd <= 0) useSummon(sel);
+      else if (it.kind === "minionStaff" && mouse.leftPressed && useCd <= 0) summonMinion(it);
       else if (it.kind === "locator" && mouse.leftPressed && useCd <= 0) useCompass(sel);
       else if (it.kind === "potion" && mouse.leftPressed) drinkPotion(sel);
       else if (it.kind === "food" && mouse.leftPressed) eat(sel);
@@ -2494,6 +2556,17 @@
       drawHeld: sw ? () => drawSwingItem(sw, x, y, p.w, armAngle, p01) : null
     });
     if (me ? p.cart : p.mc) Caves.drawCart(ctx, p.x + p.w / 2, p.y + p.h + Caves.CART_LIFT, me ? p.cart.ang : 0);
+    if (me ? p.carpetOn || p.carpetGlide : p.cp) drawCarpet(p.x + p.w / 2, p.y + p.h);
+  }
+  // the flying carpet: a red rug with gold trim, rippling under your feet
+  function drawCarpet(cx, fy) {
+    for (let i = 0; i < 24; i++) {
+      const x = Math.round(cx - 12 + i), y = Math.round(fy + 1 + Math.sin(time * 9 - i * 0.45) * 1.5);
+      ctx.fillStyle = "#1b1822"; ctx.fillRect(x, y - 1, 1, 5);
+      ctx.fillStyle = i === 0 || i === 23 ? "#ffd04a" : "#c8303a"; ctx.fillRect(x, y, 1, 3);
+      ctx.fillStyle = "#ffd04a"; if (i % 4 === 2) ctx.fillRect(x, y + 1, 1, 1);
+      if (i === 0 || i === 23) { ctx.fillStyle = "#ffd04a"; ctx.fillRect(x + (i ? 1 : -1), y + 1, 1, 2); }
+    }
   }
 
   function drawProjectile(p) {
@@ -2707,6 +2780,8 @@
     drawCanopies(vx0, vy0, vx1, vy1);
 
     for (const r of remotes.values()) drawPlayer(r);
+    for (const r of remotes.values()) if (!r.dead && minions) minions.drawRemote(ctx, images, r, time);
+    if (minions) minions.draw(ctx, images, time);
     if (mobs) mobs.draw(ctx, images, { x0: cam.x, y0: cam.y, x1: cam.x + canvas.width / z, y1: cam.y + canvas.height / z });
     if (drops) drops.draw(ctx, images, { x0: cam.x, y0: cam.y, x1: cam.x + canvas.width / z, y1: cam.y + canvas.height / z });
     drawPlayer(player);
@@ -3013,6 +3088,7 @@
       rng: Math.random, announce: (text) => { toast(text); addChatLine(text, "system"); if (net && net.connected()) net.sendMsg(text); }
     });
     player.cart = null;
+    minions = Minions.create({ player, mobs: () => mobs.all(), hitMob, rectHitsSolid, fire: fireFrom, particles, TS });
     spawnPlayer();
     running = true;
     if (mobileControls) mobileControls.classList.remove("hidden");
@@ -3125,7 +3201,7 @@
         sendLook();
         toast(info.host ? "Room \"" + info.room + "\" created. Click the room code (top right) to copy it." : "Joined room \"" + info.room + "\"");
       },
-      onWorld: (c) => buildWorld(c.seed, c.mods || [], c.wmods || [], c.lmods || [], c.ex || "", c.W, c.H, c.ct || [], c.dr || [], c.clock, c.mk || [], c.bd || [], c.gen === 1 ? 1 : 2),
+      onWorld: (c) => buildWorld(c.seed, c.mods || [], c.wmods || [], c.lmods || [], c.ex || "", c.W, c.H, c.ct || [], c.dr || [], c.clock, c.mk || [], c.bd || [], [1, 2, 3].includes(c.gen) ? c.gen : 2),
       getWorldForSync: worldForSync,
       onState: (actor, d) => {
         if (!running) return;
@@ -3135,7 +3211,8 @@
         const newHp = d.hp === undefined ? 100 : d.hp;
         if (newHp < r.hp && !d.dead && !r.dead && !r.fresh) spawnDmg(r.x + 6, r.y - 4, r.hp - newHp, "player");   // a teammate got hurt
         r.hp = newHp; r.dead = !!d.dead; r.ac = d.ac || []; r.bn = d.bn || 0;
-        r.as = d.as | 0; r.hk = Array.isArray(d.hk) && d.hk.length === 3 ? d.hk : 0; r.mc = d.mc ? 1 : 0;
+        r.as = d.as | 0; r.hk = Array.isArray(d.hk) && d.hk.length === 3 ? d.hk : 0; r.mc = d.mc ? 1 : 0; r.cp = d.cp ? 1 : 0;
+        r.mn = Array.isArray(d.mn) ? d.mn.slice(0, 6) : 0;
         if (d.tod !== undefined && actor === net.masterActor()) setClock(d.tod);
         if (d.n) r.name = ChatFilter.cleanName(String(d.n).slice(0, 14));
         if (r.fresh) { r.x = r.tx; r.y = r.ty; r.fresh = false; }
@@ -3538,7 +3615,7 @@
     fireHook, get profile() { return profile; }, get drops() { return drops; }, get chests() { return chests; },
     dropItem, dropSelected, openStorage, get openBox() { return openBox; }, get trash() { return trash; },
     spawnMob(type, dx, dy) { return mobs.spawn(type, player.x + (dx || 0) * TS, player.y + (dy || 0) * TS); },
-    get caveDirector() { return caveDirector; }, mountCart, crackGeode, hookItem,
+    get caveDirector() { return caveDirector; }, mountCart, crackGeode, hookItem, get minions() { return minions; }, minionSlots,
     step(frames) { for (let i = 0; i < (frames || 1); i++) update(1 / 60); render(); }
   }
   window.Freeraria = new Proxy(debugApi, {

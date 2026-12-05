@@ -11,7 +11,11 @@
     shieldCharm:   { name: "Guardian Shield", effect: "shield",     text: "+4 defense, much less knockback" },
     obsidianSkull: { name: "Obsidian Skull",  effect: "fireproof",  text: "never catch fire · lava hurts half as much" },
     lavaCharm:     { name: "Lava Charm",      effect: "lavaWalk",   text: "7 seconds of full lava immunity (refills out of lava)" },
-    spelunkerCharm:{ name: "Spelunker Charm", effect: "spelunker",  text: "ores, crystals and chests nearby glow through the dark" }
+    spelunkerCharm:{ name: "Spelunker Charm", effect: "spelunker",  text: "ores, crystals and chests nearby glow through the dark" },
+    // v1.23 sky update
+    flyingCarpet:  { name: "Flying Carpet",   effect: "carpet",     text: "hold Space in mid-air to fly up on a magic carpet for 6 s, then keep holding to glide down (refills when you land)" },
+    arcaneBand:    { name: "Arcane Band",     effect: "mana",       text: "+40 max mana, mana refills faster" },
+    summonerEmblem:{ name: "Summoner Emblem", effect: "minion",     text: "+1 minion slot, +10% minion damage" }
   };
 
   // full-set bonuses: def = extra defense, dmg = damage multiplier, speed = run speed multiplier
@@ -24,7 +28,11 @@
     mythril: { def: 4, dmg: 1.15, speed: 1.08, text: "+4 defense, +15% damage, +8% run speed" },
     bonewarden: { def: 4, dmg: 1.15, text: "+4 defense, +15% damage" },
     eyeforged:  { def: 5, dmg: 1.18, speed: 1.1, text: "+5 defense, +18% damage, +10% run speed" },
-    molten:  { def: 6, dmg: 1.25, fireproof: 1, text: "+6 defense, +25% damage, never catch fire" }
+    molten:  { def: 6, dmg: 1.25, fireproof: 1, text: "+6 defense, +25% damage, never catch fire" },
+    // class sets: magic = staff damage multiplier, manaCost = mana cost multiplier, mana = extra max mana,
+    // minions = extra minion slots, summon = minion damage multiplier
+    starweave:  { def: 2, magic: 1.2, manaCost: 0.8, mana: 60, text: "+2 defense, +20% magic damage, 20% less mana cost, +60 max mana" },
+    plumeweave: { def: 2, minions: 2, summon: 1.2,             text: "+2 defense, +2 minion slots, +20% minion damage" }
   };
 
   // armor material colors [main, light, dark] used to draw armor on players
@@ -37,7 +45,9 @@
     mythril: ["#3fd0b0", "#b6fff0", "#187a66"],
     bonewarden: ["#e6dec8", "#fffaf0", "#8f846c"],
     eyeforged:  ["#a8203a", "#ff8a9a", "#4a0a18"],
-    molten:  ["#e0482a", "#ffb04a", "#7a1a10"]
+    molten:  ["#e0482a", "#ffb04a", "#7a1a10"],
+    starweave:  ["#3a4ab0", "#ffe46a", "#1a2060"],
+    plumeweave: ["#e8e4f4", "#8ad0ff", "#6a6488"]
   };
 
   // mats: [headMat, chestMat, legsMat] ('' when empty)

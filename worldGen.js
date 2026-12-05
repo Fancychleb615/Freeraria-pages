@@ -68,10 +68,11 @@
   // ---- Generation ----
   // gen: world generation version. 1 = before v1.22 (kept for old saves, so their terrain doesn't change),
   // 2 = the caves update (crystal caverns, mushroom caves, gems, geodes, nests, gas vents, minecart lines).
-  const LATEST_GEN = 2;
+  // 3 = sky islands (v1.23), added last with their own random stream, so gen 3 = gen 2 + islands.
+  const LATEST_GEN = 3;
   function generate(seed, Wreq, Hreq, genReq) {
     seed = seed | 0;
-    const gen = genReq === 1 ? 1 : LATEST_GEN;
+    const gen = genReq === 1 || genReq === 2 ? genReq : LATEST_GEN;
     const W = clampInt(Wreq || DEFAULT_W, 1000, 4000, DEFAULT_W), H = clampInt(Hreq || DEFAULT_H, 260, 400, DEFAULT_H);
     const k = H / 300;                          // depth scale
     const tiles = new Uint8Array(W * H);
@@ -530,6 +531,9 @@
     }
     for (let i = 0; i < W * H; i++) if (liquid[i] && Items.TILES[tiles[i]] && Items.TILES[tiles[i]].solid) liquid[i] = 0;
 
+    // sky islands (gen 3)
+    const sky = gen >= 3 ? SkyGen.islands({ W, H, seed, tiles, walls, surface, chests, mark, scaleN, spawnX, mulberry32, fbm1 }) : null;
+
     // chests with their own loot table (pyramid treasure)
     const chestTags = {};
     for (const c of chests) if (c[2]) chestTags[c[1] * W + c[0]] = c[2];
@@ -537,7 +541,7 @@
     let hellTop = 0; for (let x = 0; x < W; x++) hellTop += hellCeil[x];
     hellTop = Math.round(hellTop / W) - 6;
     let hellCeilMin = H; for (let x = 0; x < W; x++) hellCeilMin = Math.min(hellCeilMin, hellCeil[x]);
-    return { W, H, seed, gen, caveZones, nests, tiles, walls, liquid, surface, spawnX, chests, chestTags, spawners, structures, lakes, caveMouths, sanctum,
+    return { W, H, seed, gen, caveZones, nests, skyIslands: sky ? sky.islands : [], skyUnder: sky ? sky.skyUnder : null, tiles, walls, liquid, surface, spawnX, chests, chestTags, spawners, structures, lakes, caveMouths, sanctum,
              hellTop, hellCeilMin, ashTop, hellCeil, hellFloor, biome, biomeW };
   }
 
