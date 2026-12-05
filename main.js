@@ -950,7 +950,31 @@
       "scored under 40% on their test",
       "became a cautionary tale",
       "forgot the ground was not optional",
-      "challenged the darkness and lost"
+      "challenged the darkness and lost",
+      "tried to mine straight down. The floor won",
+      "gave a creeper a hug. It hugged back",
+      "thought lava was just spicy water",
+      "went exploring without a torch or a plan",
+      "challenged a slime with a wooden sword and confidence",
+      "went boss hunting in beginner gear",
+      "rolled into danger and ran out of invincibility frames",
+      "went looking for a bonfire and found the respawn screen",
+      "trusted a suspiciously celebratory cake",
+      "spent their last extra life on the warm-up",
+      "collected every ring except the one that mattered",
+      "called an emergency meeting with the respawn screen",
+      "tried to parry a boulder",
+      "asked the dungeon chest if it was friendly",
+      "stood still during the boss's extremely obvious wind-up",
+      "made a heroic charge with absolutely no healing potions",
+      "confused a healing potion with a confidence potion",
+      "went looking for loot and became loot",
+      "believed the suspicious tutorial sign",
+      "pushed the big red button. It did exactly what it said",
+      "tried to outrun a blue hedgehog",
+      "used their last life before the final level",
+      "found out that fall damage is, in fact, a feature",
+      "forgot to set a spawn point and learned a valuable lesson"
     ];
     const msg = player.name + " " + deathLines[Math.floor(Math.random() * deathLines.length)];
     addChatLine(msg, "death");
