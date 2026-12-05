@@ -52,7 +52,8 @@
     eyeforged: { m: "#a8203a", l: "#ff8a9a", d: "#4a0a18" },
     starstone: { m: "#6a7aff", l: "#d8e0ff", d: "#2a3080" },
     starweave: { m: "#3a4ab0", l: "#ffe46a", d: "#1a2060" },
-    plumeweave: { m: "#e8e4f4", l: "#8ad0ff", d: "#6a6488" }
+    plumeweave: { m: "#e8e4f4", l: "#8ad0ff", d: "#6a6488" },
+    threadbound: { m: "#4a2a62", l: "#c8a0ff", d: "#1e1028" }
   };
   const HANDLE = { m: "#8a5a2b", d: "#563517" };
 
@@ -2441,6 +2442,125 @@
     }, "#2a0a06", 12, 14);
   }
 
+  // ---------------------------------------------------------------- v1.24 The Puppeteer
+  // 48x56: control bar held up in gloved hands, top hat, cracked porcelain mask, ruff and a ragged cloak
+  function puppeteer() {
+    return shape((x, y) => {
+      if (y >= 1.5 && y <= 4.5 && x >= 4 && x <= 44) return y < 2.5 ? "#c8945a" : "#7c5230";            // control bar
+      if (x >= 22.5 && x <= 25.5 && y >= 0 && y <= 9) return x < 23.5 ? "#c8945a" : "#7c5230";            // its upright
+      if (Math.hypot(x - 9, y - 6) < 2.6 || Math.hypot(x - 39, y - 6) < 2.6) return y < 5 ? "#ffffff" : "#d8d0e8";   // gloves
+      const arm = Math.min(seg(x, y, 10, 8, 15, 28).d, seg(x, y, 38, 8, 33, 28).d);
+      if (arm < 1.8) return arm < 0.8 ? "#4a2a62" : "#2a1838";                                         // sleeves
+      if (x >= 18 && x <= 30 && y >= 5 && y < 14) return y >= 11.5 && y < 13 ? "#a8203a" : (x < 19.5 ? "#3a3448" : "#1a1622");   // top hat
+      if (x >= 15 && x <= 33 && y >= 14 && y < 15.8) return "#1a1622";                                  // brim
+      const mr = ((x - 24) / 6.2) ** 2 + ((y - 21) / 6) ** 2;
+      if (mr <= 1) {
+        if (Math.hypot(x - 21.5, y - 20) < 1.6 || Math.hypot(x - 26.5, y - 20) < 1.6) return Math.hypot(x - 21.5, y - 20) < 0.7 || Math.hypot(x - 26.5, y - 20) < 0.7 ? "#ff3a5a" : "#0a0610";
+        if (y > 23.5 && y < 24.6 && x > 20.5 && x < 27.5) return "#a8203a";                               // painted grin
+        if (y > 22.8 && y < 23.6 && (Math.abs(x - 20.5) < 0.6 || Math.abs(x - 27.5) < 0.6)) return "#a8203a";
+        if (Math.abs(x - 27 - (y - 15) * 0.35) < 0.45 && y < 19) return "#8a8098";                         // crack
+        return x + y < 42 ? "#ffffff" : "#e6e0ee";
+      }
+      if (y >= 26.5 && y < 29.5 && Math.abs(x - 24) < 9) return Math.floor(x) % 2 ? "#ffffff" : "#c8c0d8";   // ruff
+      if (y >= 29.5 && y < 55) {                                                                          // cloak
+        const half = 8 + (y - 29.5) * 0.5;
+        const rag = y > 49 && (Math.floor(x) % 4 === 0 || (Math.floor(x) % 4 === 1 && y > 52));
+        if (Math.abs(x - 24) < half && !rag) {
+          if (Math.abs(x - 24) < 1.2 && y < 46) return "#c8a0ff";                                         // seam / buttons
+          if (Math.abs(x - 24) > half - 1.5) return "#1e1028";
+          return (Math.floor(x + y * 0.5) % 7 === 0) ? "#5a3a76" : "#3a2050";
+        }
+      }
+      return null;
+    }, "#0a0610", 48, 56);
+  }
+  function puppetKnot() {
+    return shape((x, y) => {
+      if (x > 2 && x < 10 && (y < 3.5 || y > 8.5) && y > 1 && y < 11) return "#c8945a";                  // spool ends
+      if (x > 3.5 && x < 8.5 && y >= 3.5 && y <= 8.5) return Math.floor(y) % 2 ? "#c8a0ff" : "#f0e8ff";  // wound thread
+      return null;
+    }, "#1e1028", 12, 12);
+  }
+  function shadowWisp() {
+    return shape((x, y) => {
+      if (Math.hypot(x - 5, y - 4.5) < 3.4) return Math.hypot(x - 3.8, y - 4) < 0.7 || Math.hypot(x - 6.2, y - 4) < 0.7 ? "#ff4aff" : "#3a1a4a";
+      if (y > 6 && y < 10 && Math.abs(x - 5 - Math.sin(y) * 1.5) < (10 - y) * 0.5) return "#2a0e3a";
+      return null;
+    }, "#120614", 10, 10);
+  }
+  function needleShot(col, glint) {
+    return shape((x, y) => {
+      const s = seg(x, y, 0.5, 4, 7.5, 4);
+      if (s.d < 0.75) return s.t > 0.85 ? glint : col;
+      if (x < 2.5 && Math.abs(y - 4 - Math.sin(x * 2) * 1.2) < 0.5) return "#c8a0ff";                     // thread tail
+      return null;
+    }, false, 8, 8);
+  }
+  function shadowArrowSpr() {
+    return shape((x, y) => {
+      if (seg(x, y, 1, 4, 6.5, 4).d < 0.6) return "#3a1a4a";
+      if (x >= 5 && Math.abs(y - 4) < (8 - x) * 0.7) return "#ff4aff";
+      if (x < 2.5 && Math.abs(y - 4) < 2 && Math.abs(y - 4) > 0.6) return "#6a3a86";
+      return null;
+    }, "#120614", 8, 8);
+  }
+  function shadowBoltSpr() {
+    return shape((x, y) => {
+      const r = Math.hypot(x - 5, y - 4);
+      if (r < 3) return r < 1.2 ? "#ffd0ff" : (r < 2.1 ? "#c84aff" : "#5a1a8a");
+      if (x < 4 && Math.abs(y - 4) < (4 - x) * 0.45 + 0.5) return "#3a0e5a";
+      return null;
+    }, false, 8, 8);
+  }
+  function threadMark() {
+    return shape((x, y) => (y > 1.5 && y < 3 && Math.floor(x) % 3 !== 2 ? (Math.floor(x) % 2 ? "#c8a0ff" : "#ffffff") : null), false, 14, 6);
+  }
+  function threadNeedle() {
+    return shape((x, y) => {
+      if (seg(x, y, 3, 1, 3, 12.5).d < 0.75) return y > 11 ? "#ffffff" : "#c8c0d8";
+      if (y < 4 && Math.abs(x - 3 - Math.sin(y * 2) * 1.5) < 0.5) return "#c8a0ff";
+      return null;
+    }, "#1e1028", 6, 14);
+  }
+  // a little wooden marionette: round head, purple coat, thin limbs
+  function minionPuppet() {
+    return shape((x, y) => {
+      if (Math.hypot(x - 5, y - 3.5) < 2.6) return Math.hypot(x - 6, y - 3.2) < 0.6 ? "#1a0a22" : "#f0e0c8";
+      if (x > 2.5 && x < 7.5 && y > 6 && y < 11.5) return Math.abs(x - 5) < 0.6 ? "#c8a0ff" : "#4a2a62";
+      if ((seg(x, y, 2.5, 7, 0.8, 10.5).d < 0.6) || seg(x, y, 7.5, 7, 9.2, 10.5).d < 0.6) return "#c8945a";
+      if ((Math.abs(x - 3.8) < 0.7 || Math.abs(x - 6.2) < 0.7) && y >= 11.5 && y < 15.5) return "#c8945a";
+      return null;
+    }, "#1e1028", 10, 16);
+  }
+  function cursedMarionette() {
+    return shape((x, y) => {
+      if (y >= 1 && y < 2.6 && x > 2 && x < 14) return "#c8945a";                                       // cross bar
+      if (Math.abs(x - 8) < 0.6 && y < 5) return "#c8945a";
+      if ((Math.abs(x - 4 - (y - 2) * 0.25) < 0.4 || Math.abs(x - 12 - (2 - y) * 0.25) < 0.4) && y > 2.6 && y < 9) return "#c8a0ff";   // strings
+      if (Math.hypot(x - 8, y - 6.5) < 2) return Math.hypot(x - 7.3, y - 6.3) < 0.5 || Math.hypot(x - 8.9, y - 6.3) < 0.5 ? "#ff3a5a" : "#f0e8f4";
+      if (x > 6 && x < 10 && y > 8.5 && y < 12.5) return "#4a2a62";
+      if (seg(x, y, 6, 9, 4.5, 9.5).d < 0.6 || seg(x, y, 10, 9, 11.5, 9.5).d < 0.6) return "#4a2a62";
+      if ((Math.abs(x - 7) < 0.6 || Math.abs(x - 9) < 0.6) && y >= 12.5 && y < 15) return "#c8945a";
+      return null;
+    });
+  }
+  function puppeteerSpool() {
+    return shape((x, y) => {
+      if (x > 2.5 && x < 13.5 && ((y > 2 && y < 4.5) || (y > 11.5 && y < 14))) return y < 3.2 || y > 12.8 ? "#e2b27c" : "#7c5230";
+      if (x > 4 && x < 12 && y >= 4.5 && y <= 11.5) return Math.floor(y) % 2 ? "#c8a0ff" : "#8a5ab0";
+      if (Math.abs(x - 13 - (y - 8) * 0.3) < 0.5 && y > 8 && y < 15.5) return "#c8a0ff";                 // loose end
+      return null;
+    });
+  }
+  function soulThread() {
+    return shape((x, y) => {
+      const r = Math.hypot(x - 8, y - 8);
+      if (r > 2 && r < 6 && Math.abs(Math.sin(Math.atan2(y - 8, x - 8) * 1 + r * 1.6)) < 0.45) return r < 4 ? "#f0e8ff" : "#c8a0ff";
+      if (r <= 1.6) return "#ffffff";
+      return null;
+    }, "#2a1838");
+  }
+
   // Builds every generated sprite. `img` holds the loaded base textures and
   // `over` holds any override PNGs that were found.
   function buildAll(img, over) {
@@ -2537,9 +2657,13 @@
       slimeStaff: () => staff("#6ab0ff", HANDLE), hawkStaff: () => staff("#e8e4f4", { m: "#6a6488", l: "#8ad0ff" }),
       skullStaff: () => staff("#5affd8", { m: "#8f846c", l: "#fffaf0" }), impStaff: () => staff("#ff7a1e", { m: "#4a1010", l: "#e0482a" }),
       flyingCarpet, arcaneBand, summonerEmblem, harpy, harpyFeather, minionHawk, minionSkull, minionImp,
-      minionSlime: () => slimeOf("#8ac8ff", "#3a7ad8", "#0e2050")
+      minionSlime: () => slimeOf("#8ac8ff", "#3a7ad8", "#0e2050"),
+      // v1.24 The Puppeteer
+      puppeteer, puppetKnot, shadowWisp, puppetNeedle: () => needleShot("#d8dde6", "#ffffff"), shadowArrow: shadowArrowSpr,
+      shadowBolt: shadowBoltSpr, threadMark, threadNeedle, minionPuppet, cursedMarionette, puppeteerSpool, soulThread,
+      marionetteStaff: () => staff("#c8a0ff", { m: "#2a1838", l: "#c8a0ff" })
     };
-    for (const mat of ["cactus", "copper", "iron", "silver", "gold", "mythril", "bonewarden", "eyeforged", "molten", "starweave", "plumeweave"]) {
+    for (const mat of ["cactus", "copper", "iron", "silver", "gold", "mythril", "bonewarden", "eyeforged", "molten", "starweave", "plumeweave", "threadbound"]) {
       gen[mat + "Helmet"] = () => helmet(PAL[mat]);
       gen[mat + "Chest"] = () => chestplate(PAL[mat]);
       gen[mat + "Legs"] = () => leggings(PAL[mat]);

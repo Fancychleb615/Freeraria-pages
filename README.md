@@ -390,6 +390,22 @@ old terrain exactly, so the new caves only appear in newly created worlds.
   mining gear (E / right-click to trade) before moving on.
 - Zone mobs replace skeletons inside the mushroom and crystal caves. Each zone also has its own themed chest.
 
+### The Puppeteer (v1.24)
+A post-game boss for after the **Abyssal Wall**. Craft a **Cursed Marionette** at the hellforge (8 hellstone bars,
+6 cursed eye fragments, 6 ancient bones, 10 wool) and use it anywhere: it only answers once the Abyssal Wall has
+fallen in your world.
+- **Strings:** four glowing knots hang below it, tied to its control bar. While any are left it takes only 40%
+  damage. Cut all four and it is **stunned** for a few seconds (double damage), then new strings unspool.
+- **Shadow copies:** it strings up a dark copy of every player in the fight, with their look, armor and the weapon
+  they are holding: melee copies dash at you, ranged copies shoot arrows, magic copies cast bolts and summoner
+  copies call shadow wisps. Each copy hunts the player it copies. They go limp while the boss is stunned.
+- **Attacks:** needle fans, a shaking wind-up then a dive (plus a needle burst in phase 2), and thread rain:
+  threads appear above you and drop needles. Below half HP it is enraged and remakes copies faster.
+- **Drops (summoner gear):** Marionette Staff (a marionette minion that dashes through enemies), Puppeteer's Spool
+  (accessory: +2 minion slots, +15% minion damage), 20-26 Soul Thread and coins. Soul Thread + hellstone make the
+  **Threadbound** set (+5 defense, +3 minion slots, +35% minion damage).
+- Has its own music slot `./audio/puppeteer.mp3` (falls back to the boss theme until that file exists).
+
 ### Sky update (v1.23)
 New worlds are **world gen 3** = gen 2 + sky islands (added last with their own random stream, so nothing else
 moves). Gen 1 and gen 2 saves keep their terrain, so islands only appear in newly created worlds.

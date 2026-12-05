@@ -13,9 +13,10 @@
     night: "./audio/night.mp3",
     boss: "./audio/boss.mp3",       // Bone Colossus fight
     eyeBoss: "./audio/eyeboss.mp3", // Eye King fight: until this file exists the Bone Colossus theme plays instead
-    hellBoss: "./audio/hellboss.mp3" // the Abyssal Wall: same fallback until the file exists
+    hellBoss: "./audio/hellboss.mp3", // the Abyssal Wall: same fallback until the file exists
+    puppetBoss: "./audio/puppeteer.mp3" // The Puppeteer: same fallback until the file exists
   };
-  const FADE = { day: 4, night: 4, boss: 1.5, eyeBoss: 1.5, hellBoss: 1.5 };   // seconds to fade a track fully in or out
+  const FADE = { day: 4, night: 4, boss: 1.5, eyeBoss: 1.5, hellBoss: 1.5, puppetBoss: 1.5 };   // seconds to fade a track fully in or out
   // Sound effect slots: drop files at these paths and they play; missing ones are simply silent.
   // Each is only requested the first time it's needed.
   const SFX = {
@@ -95,8 +96,8 @@
       // call every frame: day = daytime in the game; mode = "boss" (in a boss fight), "silent" (no music,
       // e.g. inside a Sword Shrine before the fight) or "" (normal day / night music)
       update(dt, day, mode) {
-        if (mode === "eyeBoss" || mode === "hellBoss") mode = tracks[mode] && tracks[mode].buffer ? mode : "boss";   // fallback until the file exists
-        want = mode === "boss" || mode === "eyeBoss" || mode === "hellBoss" ? mode : (mode === "silent" ? "" : (day ? "day" : "night"));
+        if (mode === "eyeBoss" || mode === "hellBoss" || mode === "puppetBoss") mode = tracks[mode] && tracks[mode].buffer ? mode : "boss";   // fallback until the file exists
+        want = mode === "boss" || mode === "eyeBoss" || mode === "hellBoss" || mode === "puppetBoss" ? mode : (mode === "silent" ? "" : (day ? "day" : "night"));
         if (!ctx) return;
         master.gain.setTargetAtTime(muted ? 0 : volume, ctx.currentTime, 0.05);
         for (const [name, t] of Object.entries(tracks)) {

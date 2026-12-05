@@ -114,6 +114,10 @@
     abyssWall: [
       "The abyss stirs... something is climbing out.",
       "The walls of the world shudder as the abyss awakens."
+    ],
+    puppeteer: [
+      "The curtain rises. Strings drift down from the dark...",
+      "Something above you pulls on its strings. Your shadow twitches."
     ]
   };
   function announceBoss(type) {
@@ -248,14 +252,40 @@
     wallEnded: (why) => resetSanctum(why),
     caveZone: (tx, ty) => Caves.zoneAt(world, tx, ty),
     drawNpc: (c, m) => drawNpc(c, m),
+    drawShadow: (c, m) => drawShadow(c, m),
+    // everyone in the fight with the weapon style they're holding right now (the Puppeteer copies it)
+    fighters: () => {
+      const out = [];
+      if (!player.dead) out.push({ actor: myActor(), x: player.x, y: player.y, cls: weaponClass((heldItem() || {}).kind) });
+      for (const [actor, r] of remotes) if (!r.dead) out.push({ actor, x: r.x, y: r.y, cls: weaponClass(iconKind(r.held)) });
+      return out;
+    },
     wallRisen: () => resealPit(),
     noSpawn: (x, y) => {                       // no ordinary mob spawns inside the Sanctum room or its arena
       const s = world && world.sanctum;
       return !!s && ((x > s.x0 * TS - TS && x < (s.x1 + 2) * TS && y > (s.room.top - 1) * TS && y < (s.floor + 1) * TS));
     }
   };
+  // weapon style from an item kind (for the Puppeteer's shadow copies)
+  function weaponClass(kind) {
+    if (kind === "bow" || kind === "boomerang" || kind === "throw") return "ranged";
+    if (kind === "staff") return "magic";
+    if (kind === "minionStaff") return "summon";
+    return "melee";
+  }
+  let ICON_KINDS = null;
+  function iconKind(icon) {
+    if (!ICON_KINDS) { ICON_KINDS = {}; for (const it of Object.values(ITEMS)) if (!(it.icon in ICON_KINDS)) ICON_KINDS[it.icon] = it.kind; }
+    return ICON_KINDS[icon] || "";
+  }
+  const puppeteerMob = () => { if (!mobs) return null; for (const m of mobs.all()) if (m.type === "puppeteer") return m; return null; };
   function hitMob(m, dmg, kx, ky) {
     if (Mobs.TYPES[m.type].npc) return;                         // shopkeepers can't be hurt
+    if (m.type === "puppeteer") {                               // strung up it shrugs off most damage; stunned it takes double
+      const strings = [...mobs.all()].filter((x) => x.type === "puppetString").length;
+      if (m.st === 5) dmg *= 2; else if (strings) dmg = Math.max(1, Math.round(dmg * 0.4));
+    }
+    if (m.type === "shadowCopy" && (m.st & 4)) dmg *= 2;          // limp puppets break easily
     if (m.type === "abyssWall" || (m.type === "boneColossus" && [...mobs.all()].some((h) => h.type === "colossusHand"))) {   // shielded: hit the weak points
       if (!m.immuneT || time - m.immuneT > 0.4) { floatText(m.x + m.w / 2, m.y - 2, "immune", "#a8a8b8"); m.immuneT = time; }
       return;
@@ -278,12 +308,17 @@
       lootForFighters("relicOfBones", res.x, res.y);                // ritual artifact #1
     }
     if (res.type === "abyssWall") lootForFighters("abyssalRepeater", res.x, res.y);   // the final boss's prize
-    if (res.type === "boneColossus" || res.type === "giantEye" || res.type === "abyssWall") {
-      lootForFighters("coin", res.x, res.y, { boneColossus: [80, 120], giantEye: [150, 200], abyssWall: [300, 400] }[res.type]);
+    if (res.type === "puppeteer") {           // summoner gear: the Marionette Staff, the Spool and thread for Threadbound armor
+      lootForFighters("marionetteStaff", res.x, res.y);
+      lootForFighters("puppeteerSpool", res.x, res.y);
+      lootForFighters("soulThread", res.x, res.y, [20, 26]);
+    }
+    if (res.type === "boneColossus" || res.type === "giantEye" || res.type === "abyssWall" || res.type === "puppeteer") {
+      lootForFighters("coin", res.x, res.y, { boneColossus: [80, 120], giantEye: [150, 200], abyssWall: [300, 400], puppeteer: [400, 500] }[res.type]);
       if (!bossDefeated.has(res.type)) { bossDefeated.add(res.type); if (net && net.connected()) net.sendBossFlag({ b: res.type }); }
     } else {                                  // ordinary enemies drop a few coins for whoever killed them
       const mt = Mobs.TYPES[res.type];
-      if (mt && mt.hostile && !mt.projectile && !mt.wallPart && killer) res.drops.push(["coin", Math.max(1, Math.round(mt.hp / 15 * (0.8 + Math.random() * 0.4)))]);
+      if (mt && mt.hostile && !mt.projectile && !mt.wallPart && !(mt.puppetPart && res.type !== "shadowCopy") && killer) res.drops.push(["coin", Math.max(1, Math.round(mt.hp / 15 * (0.8 + Math.random() * 0.4)))]);
     }
     if (res.type === "giantEye") {            // always enough for the Eyeforged Pickaxe (15) plus some toward gear
       lootForFighters("cursedFragment", res.x, res.y, [20, 24]);
@@ -307,6 +342,9 @@
                   parrot: "#e0302a", jungleSlime: "#5ab040", hornet: "#e8b020", stingerShot: "#c8a020",
                   boneColossus: "#ece6d4", colossusHand: "#ece6d4", boneShard: "#ece6d4", shockwave: "#c8b48a", fallingBone: "#ece6d4", boneMark: "#a02a1a" }[msg.t] || "#ccc";
     if (msg.t === "boneColossus") { toast("The Bone Colossus crumbles to dust!"); for (let i = 0; i < 40; i++) particles.push({ x: msg.x, y: msg.y, vx: (Math.random() - 0.5) * 320, vy: -Math.random() * 260, life: 1.2, color: i % 3 ? "#ece6d4" : "#a8a08a" }); }
+    if (msg.t === "puppetString") { const left = [...mobs.all()].filter((x) => x.type === "puppetString").length; toast(left ? "A string snaps! (" + left + " left)" : "The last string snaps!", "stringcut"); }
+    if (msg.t === "shadowCopy") toast("A shadow copy falls apart", "shadowdown");
+    if (msg.t === "puppeteer") { toast("The Puppeteer's strings fall slack. The show is over."); for (let i = 0; i < 40; i++) particles.push({ x: msg.x, y: msg.y, vx: (Math.random() - 0.5) * 320, vy: -Math.random() * 260, life: 1.2, color: i % 3 ? "#3a1a4a" : "#e8e0f0" }); }
     if (msg.t === "colossusHand") toast([...mobs.all()].some((h) => h.type === "colossusHand") ? "A Colossus hand shatters!" : "Both hands are gone: the skull is exposed!", "handdown");
     for (let i = 0; i < 14; i++) particles.push({ x: msg.x, y: msg.y, vx: (Math.random() - 0.5) * 180, vy: -Math.random() * 180, life: 0.7, color: col });
     if (msg.k === myActor() && msg.d && msg.d.length) {
@@ -1032,8 +1070,8 @@
   // class stats from the armor set and accessories (v1.23)
   const magicMult = () => dmgMult() * ((setBonus() || {}).magic || 1);
   const manaCost = (it) => Math.max(1, Math.round(it.mana * ((setBonus() || {}).manaCost || 1)));
-  const minionSlots = () => 1 + ((setBonus() || {}).minions || 0) + (hasEffect("minion") ? 1 : 0);
-  const summonMult = () => ((setBonus() || {}).summon || 1) * (hasEffect("minion") ? 1.1 : 1);
+  const minionSlots = () => 1 + ((setBonus() || {}).minions || 0) + (hasEffect("minion") ? 1 : 0) + (hasEffect("spool") ? 2 : 0);
+  const summonMult = () => ((setBonus() || {}).summon || 1) * (hasEffect("minion") ? 1.1 : 1) * (hasEffect("spool") ? 1.15 : 1);
   const maxManaNow = () => 100 + ((setBonus() || {}).mana || 0) + (hasEffect("mana") ? 40 : 0);
   // a projectile of mine fired from any point (minions)
   function fireFrom(kind, x, y, aim, speed, dmg) {
@@ -1625,7 +1663,7 @@
   // Works for both bosses (Bone Colossus: hands + skull; Eye King: one body).
   const bossTrail = { v: -1, hold: 0, last: 0, id: 0, t: 0 };
   function bossInfo() {
-    let body = null, eye = null, handHp = 0, handMax = 0, hands = 0, wall = null, wallHp = 0;
+    let body = null, eye = null, handHp = 0, handMax = 0, hands = 0, wall = null, wallHp = 0, pup = null, strings = 0;
     for (const m of mobs.all()) {
       if (m.type === "abyssWall" && Math.hypot(m.x - player.x, m.y + 160 - player.y) < 120 * TS) wall = m;
       else if (Mobs.TYPES[m.type].wallPart) wallHp += Math.max(0, m.hp);
@@ -1640,7 +1678,15 @@
       const near = Math.hypot(m.x - player.x, m.y - player.y) < 70 * TS;
       if (m.type === "boneColossus" && near) body = m;
       else if (m.type === "giantEye" && near) eye = m;
+      else if (m.type === "puppeteer" && near) pup = m;
+      else if (m.type === "puppetString") strings++;
       else if (m.type === "colossusHand") { hands++; handHp += Math.max(0, m.hp); handMax += m.maxHp; }
+    }
+    if (pup) {
+      const half = pup.maxHp / 2, enr = pup.hp <= half;
+      const label = pup.hp <= 0 ? "Defeated!" : pup.st === 5 ? "STUNNED! Strike now: double damage" :
+                    (enr ? "Phase 2 · ENRAGED · " : "") + (strings ? "cut its strings (" + strings + " left): strung up it takes 40% damage" : "the strings are cut!");
+      return { id: pup.id, title: "THE PUPPETEER", icon: images.puppeteer, hp: Math.max(0, pup.hp) * Math.min(1, (pup.life || 0) / 1.5), max: pup.maxHp, marks: [half], label, hot: enr || pup.st === 5 };
     }
     if (eye) {
       const half = eye.maxHp / 2, enr = eye.hp <= half;
@@ -1865,7 +1911,8 @@
       if (!player.dead && player.iframes <= 0) {
         for (const m of mobs.all()) {
           const t = Mobs.TYPES[m.type];
-          if (!t.dmg || (t.boss && ((m.life || 0) < (t.eyeBoss ? 1 : 3) || m.hp <= 0 || m.st >= 5))) continue;   // harmless while it rises, transforms, leaves or dies
+          if (!t.dmg || (t.boss && ((m.life || 0) < (t.eyeBoss ? 1 : 3) || m.hp <= 0 || m.st >= 5))) continue;
+          if (m.type === "shadowCopy" && (m.st & 4)) continue;      // limp shadow copies (their puppeteer is stunned)   // harmless while it rises, transforms, leaves or dies
           const touching = Mobs.boxes(m).some(([x, y, w, h]) => overlap(player.x, player.y, player.w, player.h, x + 1, y + 1, w - 2, h - 2));
           if (touching) {
             if (t.wallBoss) applyDamage(t.dmg, (m.facing || 1) * 560, -340, t.name, true);   // launched away from the wall
@@ -2065,6 +2112,33 @@
     const r = NPCs.checkHouse(houseApi(), x, y);
     toast(r.ok ? "This is a valid house for a shopkeeper (" + r.area + " tiles)." : "Not a valid house: " + r.reason + ".", "housecheck");
   }
+  // a shadow copy: the copied player's look, armor and held weapon, drawn dark with glowing eyes
+  const shadowCv = document.createElement("canvas"); shadowCv.width = 48; shadowCv.height = 56;
+  const shadowG = shadowCv.getContext("2d"); shadowG.imageSmoothingEnabled = false;
+  function drawShadow(c, m) {
+    const of = Math.floor((m.st || 0) / 8), limp = !!(m.st & 4);
+    const me = of === myActor(), r = me ? null : remotes.get(of);
+    const look = me ? profile : (r && r.look) || Character.DEFAULTS;
+    const armor = me ? armorMats() : (r && r.ar) || ["", "", ""];
+    const held = me ? (heldItem() || {}).icon : r && r.held;
+    const now = time, dt = Math.min(0.05, now - (m._lt || now)); m._lt = now;
+    Character.animate(m, dt, { vx: m.vx, vy: limp ? 0 : m.vy, onGround: false });
+    const f = m.facing || 1;
+    shadowG.clearRect(0, 0, 48, 56);
+    Character.draw(shadowG, { x: 18, y: 14, facing: f, look, anim: m.anim, hurt: false, armor, accs: [] });
+    const hi = held && images[held];
+    if (hi && !limp) shadowG.drawImage(hi, f > 0 ? 24 : 6, 22, 12, 12);
+    shadowG.globalCompositeOperation = "source-atop";
+    shadowG.fillStyle = "rgba(26,8,44,0.8)"; shadowG.fillRect(0, 0, 48, 56);
+    shadowG.globalCompositeOperation = "source-over";
+    shadowG.fillStyle = limp ? "#5a3a6a" : "#ff4aff";                    // eyes
+    shadowG.fillRect(18 + (f > 0 ? 7 : 3), 14 + 6, 1, 1); shadowG.fillRect(18 + (f > 0 ? 9 : 5), 14 + 6, 1, 1);
+    c.save();
+    c.translate(Math.round(m.x + 6), Math.round(m.y + 14));
+    if (limp) { c.rotate(Math.sin(time * 2 + m.id) * 0.35); c.globalAlpha *= 0.75; }
+    c.drawImage(shadowCv, -24, -28);
+    c.restore();
+  }
   function drawNpc(c, m) {
     const nt = NPCs.byMob[m.type];
     const now = time, dt = Math.min(0.05, now - (m._lt || now)); m._lt = now;
@@ -2211,6 +2285,8 @@
     if (b === "giantEye" && isDay()) { toast("The artifact's eye stays shut... it only opens at night.", "summonday"); useCd = 0.5; return; }
     if (b === "giantEye" && mobs && mobs.eyeAlive()) { toast("The Eye King is already hunting you!", "summonbusy"); useCd = 0.5; return; }
     if (b === "boneColossus" && colossusAlive()) { toast("A Bone Colossus is already awake!", "summonbusy"); useCd = 0.5; return; }
+    if (b === "puppeteer" && !bossDefeated.has("abyssWall")) { toast("The marionette hangs limp... it only answers once the Abyssal Wall has fallen.", "summonlocked"); useCd = 0.5; return; }
+    if (b === "puppeteer" && puppeteerMob()) { toast("The Puppeteer is already on stage!", "summonbusy"); useCd = 0.5; return; }
     let ped = null;
     if (b === "boneColossus") {
       ped = shrinePedestalHere();
@@ -2220,8 +2296,8 @@
     inv[slot].n--; if (inv[slot].n <= 0) inv[slot] = null;
     changed();
     // the Eye King appears high above you; the Colossus rises from the shrine's pedestal (x, y = its tile)
-    const x = b === "giantEye" ? Math.round(player.x + 6) : ped[0];
-    const y = b === "giantEye" ? Math.round(player.y - 12 * TS) : ped[1];
+    const x = b === "boneColossus" ? ped[0] : Math.round(player.x + 6);
+    const y = b === "boneColossus" ? ped[1] : Math.round(player.y - (b === "puppeteer" ? 11 : 12) * TS);
     if (!net || !net.connected() || net.isMaster()) summonBoss(b, x, y);
     else net.sendEyeSummon({ x, y, b });
     useCd = 0.8;
@@ -2234,6 +2310,9 @@
         announceBoss("boneColossus");
         msg = "The Bone Colossus has awoken!";
       }
+    }
+    else if (b === "puppeteer") {
+      if (bossDefeated.has("abyssWall") && mobs.summonPuppeteer(x, y)) { announceBoss("puppeteer"); msg = "The Puppeteer takes the stage! Cut its strings!"; }
     }
     else if (!isDay() && mobs.summonEye(x, y)) {
       announceBoss("giantEye");
@@ -2600,6 +2679,14 @@
     for (const m of mobs.all()) {
       if (m.type === "boneColossus" && m.hp <= 0) bossDeathFx(m, dt);
       if (m.type === "giantEye") eyeFx(m, dt);
+      if (m.type === "puppeteer" && m.st !== m._seenSt) {
+        if (m._seenSt !== undefined && Math.hypot(m.x - player.x, m.y - player.y) < 80 * TS) {
+          if (m.st === 5) { toast("All strings cut: the Puppeteer is stunned! Double damage!", "pupstun"); addShake(2, 0.2); }
+          else if (m._seenSt === 5 && m.st === 0) toast("New strings unspool from the dark...", "pupregrow");
+          else if (m.st === 2) toast("The Puppeteer winds up a dive!", "pupdive");
+        }
+        m._seenSt = m.st;
+      }
       if (m.type === "abyssWall") wallFx(m, dt);
       if (m.type === "abyssMaw" && m.st === 6 && world.sanctum && player.x > world.sanctum.x0 * TS - 4 * TS && player.x < (world.sanctum.x1 + 4) * TS) suctionNow = 1;
       if (m.type === "abyssMaw" && m.st !== m._seenSt) { m._seenSt = m.st; if (m.st === 5) { toast("The Abyssal Maw inhales... grab onto something!", "inhale"); if (music) music.sfx("wallRoar"); } }
@@ -2630,6 +2717,7 @@
       if (Math.hypot(m.x - player.x, m.y - player.y) > (m.type === "abyssWall" ? 120 : 70) * TS) continue;
       if (m.type === "giantEye" && m.st !== 6) return "eyeBoss";
       if (m.type === "abyssWall") return "hellBoss";
+      if (m.type === "puppeteer") return "puppetBoss";
       if (m.type === "boneColossus") return "boss";
     }
     const p = shrinePedestalHere();
@@ -3287,7 +3375,7 @@
       onAltarPlace: (p, actor) => { if (world && net.isMaster()) altarPlace(p.x | 0, p.y | 0, actor); },
       onAltarOk: (g) => { if (world) onAltarOk(g); },
       onRitual: (r) => { if (world) onRitual(r); },
-      onEyeSummon: (p) => { if (world && net.isMaster()) summonBoss(p.b === "boneColossus" ? "boneColossus" : "giantEye", p.x | 0, p.y | 0); },
+      onEyeSummon: (p) => { if (world && net.isMaster()) summonBoss(p.b === "boneColossus" || p.b === "puppeteer" ? p.b : "giantEye", p.x | 0, p.y | 0); },
       onLiquidEdit: (e) => {
         if (!liquids || !net.isMaster() || !inb(e.x | 0, e.y | 0)) return;
         const v = e.v | 0;
@@ -3616,6 +3704,7 @@
     dropItem, dropSelected, openStorage, get openBox() { return openBox; }, get trash() { return trash; },
     spawnMob(type, dx, dy) { return mobs.spawn(type, player.x + (dx || 0) * TS, player.y + (dy || 0) * TS); },
     get caveDirector() { return caveDirector; }, mountCart, crackGeode, hookItem, get minions() { return minions; }, minionSlots,
+    get bossDefeated() { return bossDefeated; }, useSummon, hitMob, get bossInfo() { return bossInfo(); },
     step(frames) { for (let i = 0; i < (frames || 1); i++) update(1 / 60); render(); }
   }
   window.Freeraria = new Proxy(debugApi, {

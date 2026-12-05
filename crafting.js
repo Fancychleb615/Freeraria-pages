@@ -183,7 +183,12 @@
     R("slimeStaff", 1, [["gel", 35], ["ironBar", 5]], "anvil"),
     R("hawkStaff", 1, [["starstoneBar", 8], ["feather", 14]], "anvil"),
     R("skullStaff", 1, [["ancientBone", 10], ["goldBar", 8]], "anvil"),
-    R("impStaff", 1, [["hellstoneBar", 12], ["demonHorn", 4]], "hellforge")
+    R("impStaff", 1, [["hellstoneBar", 12], ["demonHorn", 4]], "hellforge"),
+    // ---- v1.24 The Puppeteer (after the Abyssal Wall) ----
+    R("cursedMarionette", 1, [["hellstoneBar", 8], ["cursedFragment", 6], ["ancientBone", 6], ["wool", 10]], "hellforge"),
+    R("threadboundHelmet", 1, [["soulThread", 8], ["hellstoneBar", 4]], "hellforge"),
+    R("threadboundChest", 1, [["soulThread", 12], ["hellstoneBar", 6]], "hellforge"),
+    R("threadboundLegs", 1, [["soulThread", 10], ["hellstoneBar", 5]], "hellforge")
   ];
 
   const ACCESSORIES = ["swiftBoots", "cloudCharm", "springBoots", "regenBand", "minerCharm", "shieldCharm"];

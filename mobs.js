@@ -100,7 +100,20 @@
     // ---- sky update (v1.23): harpies circle the sky islands and throw feathers ----
     harpy:      { name: "Harpy",          w: 18, h: 14, hp: 60, dmg: 16, hostile: 1, fly: 1, ai: "flyer", speed: 165, swoop: 1, shoots: "harpyFeather", draw: "flap", sprite: "harpy", sky: 1,
                   drops: [["feather", 1, 3, 1], ["starstoneOre", 1, 2, 0.2]] },
-    harpyFeather:{ name: "Harpy Feather", w: 7,  h: 7,  hp: 1,  dmg: 13, hostile: 1, fly: 1, projectile: 1, draw: "rot", sprite: "harpyFeather", drops: [] }
+    harpyFeather:{ name: "Harpy Feather", w: 7,  h: 7,  hp: 1,  dmg: 13, hostile: 1, fly: 1, projectile: 1, draw: "rot", sprite: "harpyFeather", drops: [] },
+    // ---- The Puppeteer (v1.24, after the Abyssal Wall; summoned with a Cursed Marionette) ----
+    // st: 0 hover, 2 dive wind-up, 3 dive, 5 stunned (all strings cut), 7 dying
+    puppeteer:  { name: "The Puppeteer",  w: 44, h: 52, hp: 9000, dmg: 34, hostile: 1, fly: 1, noclip: 1, boss: 1, slowDeath: 1, sprite: "puppeteer", light: 0.4, kb: 0.02, drops: [] },
+    // its strings: cut all four to stun it (they hang from its control bar down to knots near the ground)
+    puppetString:{ name: "Puppet String", w: 12, h: 12, hp: 420, dmg: 0, hostile: 1, fly: 1, noclip: 1, puppetPart: 1, syncSt: 1, sprite: "puppetKnot", kb: 0, drops: [] },
+    // a shadow copy of a player: their look, armor and weapon, fighting in their style (st = actor * 8 + limp * 4 + class)
+    shadowCopy: { name: "Shadow Copy",    w: 12, h: 28, hp: 320, dmg: 22, hostile: 1, fly: 1, noclip: 1, puppetPart: 1, syncSt: 1, kb: 0.4, drops: [] },
+    shadowWisp: { name: "Shadow Wisp",    w: 10, h: 10, hp: 24, dmg: 12, hostile: 1, fly: 1, ai: "flyer", speed: 170, puppetPart: 1, draw: "flap", sprite: "shadowWisp", light: 0.3, drops: [] },
+    puppetNeedle:{ name: "Needle",        w: 6,  h: 6,  hp: 1,  dmg: 22, hostile: 1, fly: 1, projectile: 1, draw: "rot", sprite: "puppetNeedle", drops: [] },
+    shadowArrow:{ name: "Shadow Arrow",   w: 6,  h: 6,  hp: 1,  dmg: 17, hostile: 1, fly: 1, projectile: 1, grav: 260, draw: "rot", sprite: "shadowArrow", drops: [] },
+    shadowBolt: { name: "Shadow Bolt",    w: 8,  h: 8,  hp: 1,  dmg: 19, hostile: 1, fly: 1, projectile: 1, draw: "rot", sprite: "shadowBolt", light: 0.5, life: 2.5, drops: [] },
+    threadMark: { name: "Thread",         w: 14, h: 6,  hp: 1,  dmg: 0,  hostile: 1, fly: 1, projectile: 1, sprite: "threadMark", life: 1.0, mark: 1, spawns: "threadNeedle", drops: [] },
+    threadNeedle:{ name: "Falling Needle", w: 6, h: 14, hp: 1,  dmg: 24, hostile: 1, fly: 1, projectile: 1, sprite: "threadNeedle", grav: 1000, drops: [] }
   };
   const TYPE_LIST = Object.keys(TYPES);
   const MAX_MOBS = 30;
@@ -201,6 +214,7 @@
       const t = TYPES[m.type];
       m.timer -= dt; m.flee -= dt; m.kbT -= dt; m.lungeCd -= dt; m.life += dt;
       if (t.minion && !eyeAlive()) { mobs.delete(m.id); return; }
+      if (t.puppetPart && !puppeteer()) { mobs.delete(m.id); return; }
       if (t.wallMinion && !wallAlive()) { mobs.delete(m.id); return; }
       if (t.wallPart) { thinkWallPart(m, dt); return; }             // rides along with the wall (no own movement)
       if (t.npc) { thinkNpc(m, dt); moveBody(m, dt); return; }
@@ -313,6 +327,12 @@
         thinkWall(m, dt);
       } else if (m.type === "giantEye") {
         thinkEye(m, dt);
+      } else if (m.type === "puppeteer") {
+        thinkPuppeteer(m, dt);
+      } else if (m.type === "puppetString") {
+        thinkString(m, dt); return;
+      } else if (m.type === "shadowCopy") {
+        thinkShadow(m, dt);
       } else if (m.type === "boneColossus") {
         thinkColossus(m, dt);
       } else if (m.type === "colossusHand") {
@@ -570,6 +590,145 @@
     function hpScale(px, py) {
       const n = api.players().filter((p) => Math.hypot(p.x + p.w / 2 - px, p.y + p.h / 2 - py) < 60 * TS).length;
       return 1 + 0.35 * Math.max(0, n - 1);
+    }
+
+    // ---------------- The Puppeteer (authority only) ----------------
+    const PUP_DEATH = 3.2, STUN = 7, STRINGS = 4;
+    const puppeteer = () => { for (const m of mobs.values()) if (m.type === "puppeteer") return m; return null; };
+    const pupParts = (type) => [...mobs.values()].filter((x) => x.type === type);
+    const CLS = ["melee", "ranged", "magic", "summon"];
+    function summonPuppeteer(px, py) {
+      if (puppeteer()) return null;
+      const k = hpScale(px, py), hp = Math.round(TYPES.puppeteer.hp * k);
+      const m = spawn("puppeteer", px - TYPES.puppeteer.w / 2, py, { force: 1, hp, maxHp: hp, st: 0, atkCd: 3, k, copyCd: {}, cycle: 0 });
+      growStrings(m);
+      return m;
+    }
+    function growStrings(m) {
+      const hp = Math.round(TYPES.puppetString.hp * (m.k || 1));
+      for (let i = 0; i < STRINGS; i++) spawn("puppetString", m.x + m.w / 2, m.y + m.h, { force: 1, slot: i, hp, maxHp: hp, st: 0 });
+    }
+    // where string i's knot hangs: spread out below the puppeteer, swaying, near the ground the fighters stand on
+    function knotPos(m, i) {
+      const cx = m.x + m.w / 2, sway = Math.sin(time * 0.9 + i * 1.7) * 18;
+      const off = [-150, -55, 55, 150][i];
+      return { x: cx + off + sway - 6, y: m.y + m.h + 70 + Math.abs(off) * 0.25 + Math.cos(time * 1.3 + i) * 10 };
+    }
+    function thinkString(m, dt) {
+      const pm = puppeteer();
+      if (!pm) { mobs.delete(m.id); return; }
+      const k = knotPos(pm, m.slot), stunned = pm.st === 5;
+      m.vx = (k.x - m.x) * 6; m.vy = stunned ? 0 : (k.y - m.y) * 6;
+      m.x += m.vx * dt; m.y += m.vy * dt;
+    }
+    function thinkPuppeteer(m, dt) {
+      const cx = m.x + m.w / 2, cy = m.y + m.h / 2;
+      if (m.hp <= 0) {                                              // death: it slumps and falls apart
+        m.st = 7; m.vx *= 0.9; m.vy = 25;
+        for (const x of [...mobs.values()]) if (TYPES[x.type].puppetPart) mobs.delete(x.id);
+        if ((m.deathT || 0) >= PUP_DEATH) { mobs.delete(m.id); api.killed({ id: m.id, type: m.type, x: Math.round(cx), y: Math.round(cy), drops: [], lava: 0 }); }
+        return;
+      }
+      const n = nearest(m, 100);
+      if (!n) { for (const x of [...mobs.values()]) if (TYPES[x.type].puppetPart) mobs.delete(x.id); mobs.delete(m.id); return; }   // everyone left
+      const enraged = m.hp <= m.maxHp / 2;
+      const strings = pupParts("puppetString").length;
+      // all strings cut: stunned (sinks a little, can't attack, its puppets go limp), then the strings grow back
+      if (m.st !== 5 && strings === 0) { m.st = 5; m.stunT = 0; }
+      if (m.st === 5) {
+        m.stunT += dt; m.vx *= 0.9; m.vy = m.stunT < 1 ? 70 : 0;
+        if (m.stunT >= STUN) { m.st = 0; growStrings(m); m.atkCd = 1.5; }
+        return;
+      }
+      // shadow copies: one for every fighter nearby, coming back a while after being destroyed
+      for (const f of (api.fighters ? api.fighters() : [])) {
+        if (Math.hypot(f.x - cx, f.y - cy) > 80 * TS) continue;
+        if (pupParts("shadowCopy").some((s) => Math.floor((s.st || 0) / 8) === f.actor)) continue;
+        if ((m.copyCd[f.actor] || 0) > time) continue;
+        m.copyCd[f.actor] = time + (enraged ? 7 : 11);
+        if (m.life < 1.5) { m.copyCd[f.actor] = time + 2; continue; }       // first ones drop in shortly after it appears
+        const hp = Math.round(TYPES.shadowCopy.hp * (enraged ? 1.2 : 1));
+        spawn("shadowCopy", cx - 6, m.y + m.h, { force: 1, of: f.actor, cls: Math.max(0, CLS.indexOf(f.cls)), hp, maxHp: hp, st: f.actor * 8 + Math.max(0, CLS.indexOf(f.cls)), atkCd: 1.5, vy: 120 });
+      }
+      m.atkCd -= dt;
+      if (m.st === 2) {                                             // dive wind-up: it shakes, then plunges at you
+        m.vx *= 0.85; m.vy *= 0.85;
+        if (m.atkCd <= 0) { const d = Math.max(1, n.d); m.st = 3; m.vx = n.dx / d * (enraged ? 620 : 520); m.vy = n.dy / d * (enraged ? 620 : 520); m.diveT = 0; }
+        return;
+      }
+      if (m.st === 3) {
+        m.diveT += dt;
+        if (m.diveT > 0.75) {
+          m.st = 0; m.atkCd = enraged ? 1.6 : 2.4;
+          if (enraged) for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; spawn("puppetNeedle", cx - 3, cy - 3, { vx: Math.cos(a) * 240, vy: Math.sin(a) * 240, owner: m.id }); }
+        }
+        return;
+      }
+      // hover above its target, swaying side to side
+      const tx = n.p.x + n.p.w / 2 + Math.sin(time * 0.45 + m.id) * 7 * TS - m.w / 2, ty = n.p.y - 9 * TS - m.h / 2;
+      m.vx += ((tx - m.x) * 1.6 - m.vx) * Math.min(1, dt * 2.5);
+      m.vy += ((ty - m.y) * 1.6 - m.vy) * Math.min(1, dt * 2.5);
+      m.facing = n.dx > 0 ? 1 : -1;
+      if (m.atkCd > 0) return;
+      const pick = m.cycle++ % 3;
+      if (pick === 0) {                                             // needle fan from the control bar
+        const count = enraged ? 9 : 5, spread = enraged ? 1.2 : 0.8, base = Math.atan2(n.dy, n.dx);
+        for (let i = 0; i < count; i++) {
+          const a = base + (i / (count - 1) - 0.5) * spread;
+          spawn("puppetNeedle", cx - 3, m.y, { vx: Math.cos(a) * 300, vy: Math.sin(a) * 300, owner: m.id });
+        }
+        m.atkCd = enraged ? 1.6 : 2.4;
+      } else if (pick === 1) { m.st = 2; m.atkCd = 0.8; m.vx = m.vy = 0; }   // dive (telegraphed)
+      else {                                                        // thread rain: needles drop from above onto the floor near you
+        for (let i = 0; i < (enraged ? 7 : 5); i++) {
+          const x = n.p.x + n.p.w / 2 + (i === 0 ? 0 : (rng() - 0.5) * 24 * TS);
+          const fy = floorBelow(x, n.p.y);
+          spawn("threadMark", x - 7, fy - 6, {});
+        }
+        m.atkCd = enraged ? 1.8 : 2.6;
+      }
+    }
+    // shadow copies dangle from the puppeteer's strings and fight like the player they copy
+    function thinkShadow(m, dt) {
+      const pm = puppeteer();
+      if (!pm) { mobs.delete(m.id); return; }
+      const limp = pm.st === 5 || pm.st === 7;
+      m.st = (m.of || 0) * 8 + (limp ? 4 : 0) + (m.cls || 0);
+      if (limp) { m.vx *= 0.9; m.vy = Math.min(m.vy + 300 * dt, 60); return; }
+      // chase the player it copies, or whoever is closest
+      let n = null;
+      for (const f of (api.fighters ? api.fighters() : [])) if (f.actor === m.of) {
+        const dx = f.x + 6 - (m.x + m.w / 2), dy = f.y + 14 - (m.y + m.h / 2);
+        n = { p: { x: f.x, y: f.y, w: 12, h: 28 }, dx, dy, d: Math.hypot(dx, dy) };
+      }
+      if (!n || n.d > 60 * TS) n = nearest(m, 60);
+      if (!n) { m.vx *= 0.95; m.vy *= 0.95; return; }
+      m.atkCd -= dt;
+      m.facing = n.dx > 0 ? 1 : -1;
+      const cls = CLS[m.cls || 0], d = Math.max(1, n.d);
+      if (cls === "melee") {
+        if (m.dashT > 0) { m.dashT -= dt; return; }
+        const k = 150 / d;
+        m.vx += (n.dx * k - m.vx) * Math.min(1, dt * 3); m.vy += (n.dy * k + Math.sin(time * 3 + m.id) * 30 - m.vy) * Math.min(1, dt * 3);
+        if (m.atkCd <= 0 && d < 8 * TS) { m.vx = n.dx / d * 430; m.vy = n.dy / d * 430; m.dashT = 0.4; m.atkCd = 1.7; }
+        return;
+      }
+      // ranged classes keep their distance: hover off to one side, a bit above
+      const side = m.dir || 1, wantX = n.p.x + n.p.w / 2 - side * 8 * TS, wantY = n.p.y - 2 * TS + Math.sin(time * 2 + m.id) * 12;
+      m.vx += ((wantX - m.x) * 2 - m.vx) * Math.min(1, dt * 2); m.vy += ((wantY - m.y) * 2 - m.vy) * Math.min(1, dt * 2);
+      if (m.atkCd > 0 || d > 22 * TS) return;
+      const sx = m.x + m.w / 2 - 3, sy = m.y + 10;
+      if (cls === "ranged") {
+        const tt = clamp(d / 420, 0.25, 0.9), g = TYPES.shadowArrow.grav;
+        spawn("shadowArrow", sx, sy, { vx: n.dx / tt, vy: n.dy / tt - 0.5 * g * tt, owner: m.id });
+        m.atkCd = 1.2;
+      } else if (cls === "magic") {
+        for (let i = -1; i <= 1; i++) { const a = Math.atan2(n.dy, n.dx) + i * 0.16; spawn("shadowBolt", sx, sy, { vx: Math.cos(a) * 280, vy: Math.sin(a) * 280, owner: m.id }); }
+        m.atkCd = 2.1;
+      } else {
+        if (pupParts("shadowWisp").filter((w) => w.owner === m.id).length < 2) spawn("shadowWisp", sx, sy, { force: 1, owner: m.id });
+        m.atkCd = 3.5;
+      }
     }
 
     // ---------------- Eye King (authority only) ----------------
@@ -968,7 +1127,7 @@
       const out = [];
       for (const m of mobs.values()) {
         const e = [m.id, TYPE_LIST.indexOf(m.type), Math.round(m.x), Math.round(m.y), Math.round(m.vx), Math.round(m.vy), Math.ceil(m.hp), m.facing, m.onGround ? 1 : 0];
-        if (TYPES[m.type].boss) e.push(m.st || 0, m.maxHp);           // bosses: attack state + scaled max HP
+        if (TYPES[m.type].boss || TYPES[m.type].syncSt) e.push(m.st || 0, m.maxHp);   // bosses (and puppet parts): state + scaled max HP
         out.push(e);
       }
       return out;
@@ -1010,7 +1169,7 @@
       if (!t.projectile) { m.vx = kx * (t.kb || 1); m.vy = ky * (t.kb || 1); m.kbT = t.noclip ? 0.1 : 0.25; }
       if (t.passive) { m.flee = 5; m.dir = kx > 0 ? 1 : -1; if (t.move === "bird") m.flying = 2.5; }
       if (m.hp > 0) return null;
-      if (t.slowDeath) { m.hp = 0; m.deathT = 0; m.vx = m.vy = 0; if (m.type === "giantEye") m.st = 7; return null; }   // dies slowly (death animation)
+      if (t.slowDeath) { m.hp = 0; m.deathT = 0; m.vx = m.vy = 0; if (m.type === "giantEye" || m.type === "puppeteer") m.st = 7; return null; }   // dies slowly (death animation)
       mobs.delete(id);
       const drops = [];
       for (const [item, a, b, chance] of t.drops) if (rng() < chance) drops.push([item, a + Math.floor(rng() * (b - a + 1))]);
@@ -1307,7 +1466,7 @@
     function draw(ctx, images, view) {
       lastView = view;
       if (FILTER === null) FILTER = typeof ctx.filter === "string";
-      const first = (m) => (m.type === "boneColossus" || m.type === "abyssWall" ? 1 : 0);
+      const first = (m) => (m.type === "boneColossus" || m.type === "abyssWall" || m.type === "puppeteer" ? 1 : 0);
       const order = [...mobs.values()].sort((a, b) => first(b) - first(a));
       for (const m of order) {
         const t = TYPES[m.type];
@@ -1319,6 +1478,8 @@
         }
         if (m.tp > 0) ctx.globalAlpha = 1 - m.tp / 0.4 * 0.8;
         if (t.npc) { if (api.drawNpc) api.drawNpc(ctx, m); ctx.restore(); continue; }
+        if (m.type === "shadowCopy") { if (api.drawShadow) api.drawShadow(ctx, m); ctx.restore(); drawBar(ctx, m, t); continue; }
+        if (m.type === "puppeteer") { drawPuppeteer(ctx, images, m); ctx.restore(); continue; }
         if (t.boss) { if (m.type === "abyssWall") drawWall(ctx, images, m); else if (t.wallPart) drawWallPart(ctx, images, m); else if (m.type === "giantEye") drawEye(ctx, images, m); else if (m.type === "boneColossus") drawColossus(ctx, images, m); else drawHand(ctx, images, m); ctx.restore(); continue; }
         if (m.type === "skeleton" && !images.skeleton) drawSkeleton(ctx, m);
         else if (t.segments) {
@@ -1350,17 +1511,54 @@
           }
         }
         ctx.restore();
-        if (m.hp < m.maxHp && !t.projectile) {
-          const bw = t.segments ? 30 : 16;
-          const bx = Math.round(m.x + m.w / 2 - bw / 2), by = Math.round(m.y - 5);
-          ctx.fillStyle = "#300"; ctx.fillRect(bx, by, bw, 2);
-          ctx.fillStyle = t.passive ? "#6c6" : "#e33"; ctx.fillRect(bx, by, bw * Math.max(0, m.hp) / m.maxHp, 2);
+        drawBar(ctx, m, t);
+      }
+    }
+    function drawBar(ctx, m, t) {
+      if (m.hp < m.maxHp && !t.projectile) {
+        const bw = t.segments ? 30 : 16;
+        const bx = Math.round(m.x + m.w / 2 - bw / 2), by = Math.round(m.y - 5);
+        ctx.fillStyle = "#300"; ctx.fillRect(bx, by, bw, 2);
+        ctx.fillStyle = t.passive ? "#6c6" : "#e33"; ctx.fillRect(bx, by, bw * Math.max(0, m.hp) / m.maxHp, 2);
+      }
+    }
+    // the Puppeteer: strings from its control bar to each knot and each shadow copy, then the body
+    function drawPuppeteer(ctx, images, m) {
+      const img = images.puppeteer, dying = m.hp <= 0, stunned = m.st === 5;
+      const cx = m.x + m.w / 2, barY = m.y + 3;
+      const ends = [m.x + 3, m.x + m.w - 3];
+      if (!dying) {
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = stunned ? "rgba(230,220,255,0.25)" : "rgba(235,228,255,0.75)";
+        for (const x of mobs.values()) {
+          if (x.type !== "puppetString" && x.type !== "shadowCopy") continue;
+          const knot = x.type === "puppetString", tx = x.x + x.w / 2, ty = knot ? x.y + 2 : x.y + 2;
+          if (!knot && (x.st & 4)) continue;                     // limp copies: strings slack (not drawn)
+          const sx = knot ? (tx < cx ? ends[0] : ends[1]) : cx;
+          ctx.beginPath(); ctx.moveTo(sx, barY);
+          ctx.quadraticCurveTo((sx + tx) / 2 + Math.sin(time * 2 + x.id) * 6, (barY + ty) / 2 + 10, tx, ty);
+          ctx.stroke();
+        }
+      }
+      ctx.translate(Math.round(cx), Math.round(m.y + m.h / 2));
+      if (dying) { const k = Math.min(1, (m.deathT || 0) / PUP_DEATH); ctx.rotate(k * 0.5 * (m.facing || 1)); ctx.globalAlpha = 1 - k * 0.8; }
+      else if (stunned) ctx.rotate(Math.sin(time * 3) * 0.18);
+      else if (m.st === 2) ctx.translate(Math.sin(time * 60) * 1.5, 0);   // dive wind-up: shaking
+      else ctx.rotate(Math.sin(time * 1.4) * 0.04);
+      if (m.facing < 0) ctx.scale(-1, 1);
+      if (img) ctx.drawImage(img, -img.width / 2, -img.height / 2);
+      if (stunned) {                                                // dizzy sparks above its head
+        for (let i = 0; i < 4; i++) {
+          const a = time * 4 + i * Math.PI / 2;
+          ctx.fillStyle = i % 2 ? "#ffe46a" : "#ffffff";
+          ctx.fillRect(Math.round(Math.cos(a) * 14) - 1, Math.round(-m.h / 2 - 6 + Math.sin(a) * 4), 2, 2);
         }
       }
     }
 
     return {
       mobs, update, snapshot, applySnapshot, hit, draw, spawn, summonColossus, emerging, summonEye, eyeAlive, summonAbyssWall, wallAlive,
+      summonPuppeteer, puppeteer,
       remove: (id) => mobs.delete(id),
       takeDamageEvents: () => dmgEvents.splice(0, dmgEvents.length),
       all: () => mobs.values()

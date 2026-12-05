@@ -307,6 +307,10 @@
     hawkStaff:     { name: "Sky Hawk Staff",    icon: "hawkStaff",      kind: "minionStaff", minion: "hawk",  dmg: 15, mana: 10 },
     skullStaff:    { name: "Bone Skull Staff",  icon: "skullStaff",     kind: "minionStaff", minion: "skull", dmg: 21, mana: 10 },
     impStaff:      { name: "Imp Staff",         icon: "impStaff",       kind: "minionStaff", minion: "imp",   dmg: 28, mana: 10 },
+    // v1.24 The Puppeteer: its summon item, its drops and Threadbound armor
+    marionetteStaff:{ name: "Marionette Staff", icon: "marionetteStaff", kind: "minionStaff", minion: "puppet", dmg: 42, mana: 10 },
+    cursedMarionette:{ name: "Cursed Marionette", icon: "cursedMarionette", kind: "summon", boss: "puppeteer" },
+    soulThread:    { name: "Soul Thread",       icon: "soulThread",     kind: "material" },
     geode:         { name: "Geode",             icon: "geode",          kind: "geode" },
     eyeArtifact:{ name: "Cursed Eye Artifact", icon: "eyeArtifact", kind: "summon", boss: "giantEye" },
     // summons the Bone Colossus again: only inside a Sword Shrine whose sword has been pulled
@@ -409,7 +413,9 @@
     ["gold", "Gold", [3, 5, 3]], ["mythril", "Mythril", [4, 6, 5]], ["bonewarden", "Bonewarden", [5, 7, 5]],
     ["eyeforged", "Eyeforged", [5, 8, 6]], ["molten", "Molten", [6, 10, 8]],
     // v1.23 class sets: Starweave (mage) and Plumeweave (summoner), both from the sky islands
-    ["starweave", "Starweave", [2, 4, 3]], ["plumeweave", "Plumeweave", [2, 4, 2]]
+    ["starweave", "Starweave", [2, 4, 3]], ["plumeweave", "Plumeweave", [2, 4, 2]],
+    // v1.24 summoner endgame set from the Puppeteer's Soul Thread
+    ["threadbound", "Threadbound", [5, 8, 6]]
   ];
   for (const [mat, label, defs] of ARMOR_SETS) {
     ITEMS[mat + "Helmet"] = { name: label + " Helmet",     icon: mat + "Helmet", kind: "armor", slot: "head",  def: defs[0], mat };
@@ -441,6 +447,9 @@
     if (it.ritual) lines.push("Ritual artifact: place it on its pedestal at the Hell Sanctum altar", "All three together open the Sealed Abyss");
     if (k === "summon" && it.boss === "giantEye") lines.push("Use it at night to summon the Eye King", "Only opens in the dark: does nothing by day", "Dropped by the Bone Colossus, or craft it at an anvil");
     if (k === "summon" && it.boss === "boneColossus") lines.push("Use it inside a Sword Shrine (sword already pulled)", "to wake the Bone Colossus again");
+    if (k === "summon" && it.boss === "puppeteer") lines.push("Use it to summon The Puppeteer", "Only answers once the Abyssal Wall has fallen", "Cut its strings to stun it · it makes shadow copies of you");
+    if (it.id === "soulThread") lines.push("Boss material from The Puppeteer: Threadbound armor");
+    if (it.id === "marionetteStaff") lines.push("The Puppeteer's own trick: a marionette that dashes through enemies");
     if (it.icon === "ancientBone") lines.push("Boss material: Bonewarden armor and bow");
     if (it.icon === "cursedFragment") lines.push("Boss material: Eyeforged pickaxe (breaks Lava Rock), blade and armor");
     if (it.proj === "miniEye") lines.push("Fires mini-eyes that home in on enemies");
