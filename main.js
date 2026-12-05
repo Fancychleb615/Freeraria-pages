@@ -246,6 +246,7 @@
       if (net && net.connected()) net.sendTiles([[x, y, T.AIR, 0]]);
     },
     wallEnded: (why) => resetSanctum(why),
+    caveZone: (tx, ty) => Caves.zoneAt(world, tx, ty),
     drawNpc: (c, m) => drawNpc(c, m),
     wallRisen: () => resealPit(),
     noSpawn: (x, y) => {                       // no ordinary mob spawns inside the Sanctum room or its arena
@@ -517,13 +518,13 @@
   // ---------------------------------------------------------------- world
   // W, H: world size (the host's, sent with the world); explored: the host's map fog data
   const bossDefeated = new Set();           // bosses beaten in this world (unlocks shopkeepers / stock)
-  function buildWorld(seed, modList, wallList, liquidList, explored, W, H, boxList, dropList, clock, markerList, bossList) {
+  function buildWorld(seed, modList, wallList, liquidList, explored, W, H, boxList, dropList, clock, markerList, bossList, gen) {
     bossDefeated.clear(); for (const b of bossList || []) bossDefeated.add(b);
     vacantHouses.clear(); npcArrivedAt = time;                 // nobody moves in during the first minute
     const t0 = performance.now();
     if (mapui) mapui.save();
     chunks = null; mapui = null;
-    world = WorldGen.generate(seed, W, H);
+    world = WorldGen.generate(seed, W, H, gen);
     world.horizon = Math.round(world.surface.reduce((a, b) => a + b, 0) / world.W);
     mods.clear(); wmods.clear();
     liquids = Liquids.create(world, {
@@ -559,7 +560,7 @@
     console.info("[Freeraria] World " + world.W + "x" + world.H + " generated in " + Math.round(performance.now() - t0) + " ms, " + world.structures.length + " structures");
   }
   function buildSavedWorld(save) {
-    buildWorld(save.seed, save.mods, save.wmods, save.lmods, save.ex, save.W, save.H, save.ct, save.dr, save.clock, save.mk, save.bd);
+    buildWorld(save.seed, save.mods, save.wmods, save.lmods, save.ex, save.W, save.H, save.ct, save.dr, save.clock, save.mk, save.bd, save.gen || 1);
   }
   function worldForSync() {
     const m = [], w = [];
@@ -567,7 +568,7 @@
     wmods.forEach((id, i) => w.push([i % world.W, (i / world.W) | 0, id]));
     return { seed: world.seed, W: world.W, H: world.H, mods: m, wmods: w, lmods: liquids ? liquids.forSync() : [],
              ex: mapui ? mapui.exportExplored() : "", ct: chests ? chests.forSync() : [], dr: drops ? drops.forSync() : [], clock: days + tod,
-             mk: mapui ? mapui.exportMarkers() : [], bd: [...bossDefeated] };
+             mk: mapui ? mapui.exportMarkers() : [], bd: [...bossDefeated], gen: world.gen };
   }
   // everyone shown on the maps
   function mapPlayers() {
@@ -583,7 +584,7 @@
     let ty = 0;
     while (ty < world.H && !isSolid(tx, ty) && !isSolid(tx + 1, ty)) ty++;
     player.x = tx * TS + 2; player.y = ty * TS - player.h - 1;
-    player.vx = player.vy = 0; player.hook = null; player.fallY = undefined;
+    player.vx = player.vy = 0; player.hook = null; player.fallY = undefined; player.cart = null;
     cam.x = player.x - canvas.width / settings.zoom / 2;
     cam.y = player.y - canvas.height / settings.zoom / 2;
   }
@@ -601,6 +602,7 @@
       changes.push([tx, ty, T.AIR, 0]);
       burst(tx, ty, def(id).color, def(id).deco ? 3 : 6);
       if (doGive && def(id).drop) give(def(id).drop, 1);
+      if (doGive && def(id).nest) nestLoot(tx, ty);
       if (id === T.LOG && getTile(tx + 1, ty) === T.LOG_R) remove(tx + 1, ty);       // fallen logs are 2 wide
       if (id === T.LOG_R && getTile(tx - 1, ty) === T.LOG) remove(tx - 1, ty);
       if (def(getTile(tx, ty + 1)).hang) remove(tx, ty + 1);                         // vines hanging below
@@ -953,7 +955,7 @@
   }
   function die(by) {
     player.dead = true; player.hp = 0; player.respawn = 5;
-    player.swing = null; player.hook = null; player.anim = null; player.climbing = false;
+    player.swing = null; player.hook = null; player.anim = null; player.climbing = false; player.cart = null;
     player.vx = player.vy = 0; player.hurt = 0; player.iframes = 0;
     player.burn = player.burnTick = 0; player.inLava = player.inWater = player.headUnder = false;
     for (let i = particles.length - 1; i >= 0; i--) if (particles[i].sourcePlayer === player) particles.splice(i, 1);
@@ -1010,9 +1012,17 @@
     miniEye:     { grav: 0, life: 1.6, size: 6, color: "#ff5a6a", core: "#fff0f0", light: 0.5, home: 1, trail: "#ff9aa8" },
     ancientBeam: { grav: 0, life: 0.3276923076923077, size: 6, color: "#5affd8", core: "#eafff8", light: 0.8, pierce: 2, trail: "#a8fff0" },
     infernoBolt: { grav: 0, life: 0.9, size: 6, color: "#ff7a1e", core: "#fff6c0", light: 1.0, blast: 2.6, fire: 1, trail: "#ff4a1e" },
-    boomerang:   { grav: 0, life: 6, size: 14, rot: "spin", returns: 1, pierce: 99 }
+    boomerang:   { grav: 0, life: 6, size: 14, rot: "spin", returns: 1, pierce: 99 },
+    // v1.22 gem staffs and the spore bomb (bursts into a cloud that hurts everything in it, breaks no blocks)
+    amethystBolt:{ grav: 0, life: 0.7, size: 5, color: "#b46aff", core: "#ead2ff", light: 0.6, trail: "#d8a8ff" },
+    sapphireBolt:{ grav: 0, life: 0.75, size: 5, color: "#3a7aff", core: "#d8e8ff", light: 0.6, trail: "#8ab8ff" },
+    emeraldBolt: { grav: 0, life: 0.8, size: 5, color: "#2ad870", core: "#d8ffe8", light: 0.6, trail: "#8af0b0", pierce: 1 },
+    rubyBolt:    { grav: 0, life: 0.85, size: 6, color: "#ff3a4a", core: "#ffe0e2", light: 0.7, trail: "#ff8a94", pierce: 1 },
+    diamondBolt: { grav: 0, life: 0.9, size: 6, color: "#c8f4ff", core: "#ffffff", light: 0.8, trail: "#e8fcff", pierce: 2 },
+    sporeBomb:   { grav: 600, life: 4, size: 10, img: "sporeBomb", rot: "spin", blast: 2.4, cloud: 1 }
   };
-  const SPELL_SPEED = { spark: 420, mythrilBolt: 520, infernoBolt: 380, miniEye: 300 };
+  const SPELL_SPEED = { spark: 420, mythrilBolt: 520, infernoBolt: 380, miniEye: 300,
+                        amethystBolt: 430, sapphireBolt: 450, emeraldBolt: 470, rubyBolt: 490, diamondBolt: 520 };
 
   function fireProjectile(kind, aim, speed, dmg, icon, extra) {
     const s = shoulder(player);
@@ -1049,8 +1059,8 @@
   function throwItem(slot) {
     const it = ITEMS[inv[slot].id];
     const s = shoulder(player), a = aimAngle();
-    const speed = { knife: 480, bomb: 320, glowstick: 360 }[it.proj];
-    const p = { k: it.proj, x: s.x, y: s.y, vx: Math.cos(a) * speed + player.vx * 0.3, vy: Math.sin(a) * speed, dmg: Math.round(11 * dmgMult()), icon: it.icon };
+    const speed = { knife: 480, bomb: 320, glowstick: 360, sporeBomb: 330 }[it.proj];
+    const p = { k: it.proj, x: s.x, y: s.y, vx: Math.cos(a) * speed + player.vx * 0.3, vy: Math.sin(a) * speed, dmg: Math.round((it.dmg || 11) * dmgMult()), icon: it.icon };
     spawnProj(p, true);
     player.facing = Math.cos(a) >= 0 ? 1 : -1;
     player.swing = { kind: "throw", aim: a, facing: player.facing, t: 0, dur: 0.18, hit: true, icon: it.icon };
@@ -1165,13 +1175,14 @@
 
   // Inferno bolt: a burst of fire that hurts what's around it (doesn't break blocks)
   function blast(p) {
-    const R = PROJ[p.k].blast;
-    if (Math.hypot(p.x - player.x, p.y - player.y) < 30 * TS) addShake(2.5, 0.2);
-    for (let i = 0; i < 30; i++) {
-      const a = Math.random() * Math.PI * 2, sp = 40 + Math.random() * 160;
-      particles.push({ x: p.x, y: p.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.5, color: i % 2 ? "#ff7a1e" : "#ffd04a", noGrav: true });
+    const R = PROJ[p.k].blast, cloud = PROJ[p.k].cloud;
+    if (Math.hypot(p.x - player.x, p.y - player.y) < 30 * TS) addShake(cloud ? 1 : 2.5, 0.2);
+    for (let i = 0; i < (cloud ? 44 : 30); i++) {
+      const a = Math.random() * Math.PI * 2, sp = cloud ? 20 + Math.random() * 70 : 40 + Math.random() * 160;
+      particles.push({ x: p.x, y: p.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: cloud ? 0.9 : 0.5,
+                       color: cloud ? (i % 2 ? "#8ad85a" : "#d8ffb0") : (i % 2 ? "#ff7a1e" : "#ffd04a"), noGrav: true });
     }
-    lights.push({ x: p.x / TS, y: p.y / TS, s: 1.2, t: 0.3 });
+    if (!cloud) lights.push({ x: p.x / TS, y: p.y / TS, s: 1.2, t: 0.3 });
     if (!p.mine) return;
     for (const m of [...mobs.all()]) {
       if (Math.hypot(m.x + m.w / 2 - p.x, m.y + m.h / 2 - p.y) < (R + 0.8) * TS) hitMob(m, p.dmg, Math.sign(m.x + m.w / 2 - p.x) * 160, -160);
@@ -1216,14 +1227,18 @@
   // States: fly (travels toward the aim, checking every tile it passes) -> latched (stuck to a
   // solid block; movePlayer reels you in and gravity is off) or back (missed: returns to you).
   // Space or F lets go. Its position is sent in STATE (hk) so others see the chain.
-  const hookItem = () => (count("grapplingHook") > 0 ? ITEMS.grapplingHook : null);
+  const hookItem = () => {                    // your best hook (gem hooks reach further) wherever it is in your inventory
+    let best = null;
+    for (const s of inv) { const it = s && ITEMS[s.id]; if (it && it.kind === "hook" && (!best || it.range > best.range)) best = it; }
+    return best;
+  };
   function fireHook() {
-    if (player.dead || !world) return;
+    if (player.dead || !world || player.cart) return;
     if (player.hook) { player.hook = null; return; }
     const it = hookItem();
     if (!it) { toast("No Grappling Hook. Look for one in chests!", "nohook"); return; }
     const s = shoulder(player), a = aimAngle();
-    player.hook = { x: s.x, y: s.y, vx: Math.cos(a) * it.vel, vy: Math.sin(a) * it.vel, state: "fly", range: it.range, pull: it.pull, tx: 0, ty: 0 };
+    player.hook = { x: s.x, y: s.y, vx: Math.cos(a) * it.vel, vy: Math.sin(a) * it.vel, state: "fly", range: it.range, pull: it.pull, tx: 0, ty: 0, gem: it.gem || "" };
   }
   function updateHook(dt) {
     const h = player.hook;
@@ -1247,7 +1262,7 @@
     } else if (!isSolid(h.tx, h.ty)) player.hook = null;                         // the block was mined away
   }
   // chain links from (x0, y0) to the hook head at (x1, y1)
-  function drawHook(x0, y0, x1, y1) {
+  function drawHook(x0, y0, x1, y1, gem) {
     const dx = x1 - x0, dy = y1 - y0, d = Math.hypot(dx, dy);
     if (d < 1) return;
     for (let k = 0; k < d; k += 4) {
@@ -1255,7 +1270,9 @@
       ctx.fillRect(Math.round(x0 + dx * k / d - 1), Math.round(y0 + dy * k / d - 1), 2, 2);
     }
     ctx.save(); ctx.translate(Math.round(x1), Math.round(y1)); ctx.rotate(Math.atan2(dy, dx));
-    ctx.drawImage(images.hookHead, -6, -4); ctx.restore();
+    ctx.drawImage(images.hookHead, -6, -4);
+    if (gem) { ctx.fillStyle = gem; ctx.fillRect(-2, -1, 3, 3); }
+    ctx.restore();
   }
 
   // ---------------------------------------------------------------- physics
@@ -1319,6 +1336,10 @@
     const swim = player.inWater;
     const jumpEdge = pressed.Space || (!player.climbing && (pressed.KeyW || (arrows && pressed.ArrowUp)));
     const jumpHeld = k.Space || mobileInput.jump || (!player.climbing && keyboardUp);
+    if (player.cart && rideCart(dt, { dir, jump: pressed.Space || (mobileInput.jump && !player.cartJumpHeld), down: !!(k.KeyS || mobileInput.down) })) {
+      player.cartJumpHeld = !!mobileInput.jump; player.inWater = player.inLava = player.headUnder = false;
+      return;
+    }
 
     const speed = 125 * speedMult() * (lava ? 0.5 : (swim ? 0.7 : 1));
     const onIce = player.onGround && iceUnderPlayer();
@@ -1752,7 +1773,8 @@
     updateHazards(dt);
     updateTraps(dt);
     updateEmerge(dt);
-    if (mobAuthority()) { updateRitual(dt); updateArena(); updateNpcs(dt); }
+    if (mobAuthority()) { updateRitual(dt); updateArena(); updateNpcs(dt); if (caveDirector) caveDirector.update(dt); }
+    updateCaveFx(dt);
     updateShop();
     if (music) music.update(dt, isDay(), musicMode());
     if (!player.dead) {
@@ -1860,6 +1882,7 @@
           ar: armorMats(), hp: Math.ceil(player.hp), dead: player.dead ? 1 : 0, ac: myAccs(), bn: player.burn > 0 ? 1 : 0,
           as: Math.max(0, Character.STATES.indexOf(player.anim ? player.anim.state : "idle")),
           hk: player.hook ? [Math.round(player.hook.x), Math.round(player.hook.y), player.hook.state === "latched" ? 1 : 0] : 0,
+          mc: player.cart ? 1 : 0,
           tod: net.isMaster() ? +(days + tod).toFixed(4) : undefined
         });
       }
@@ -1937,6 +1960,7 @@
   // The host checks for valid houses near players every few seconds and moves the next shopkeeper in
   // (Armorer: after the Bone Colossus). Homes are re-checked too: break a house and its shopkeeper leaves it.
   let npcTimer = 2, shopNpc = 0, npcArrivedAt = 0;
+  let caveDirector = null, gasTick = 0;
   const vacantHouses = new Map();            // valid empty houses seen near players: key -> a furniture tile in it
   const houseApi = () => ({ W: world.W, H: world.H, getTile, getWall, playerWall: (x, y) => wmods.has(y * world.W + x) });
   const npcOf = (key) => { for (const m of mobs.all()) if (Mobs.TYPES[m.type].npc && NPCs.byMob[m.type].key === key) return m; return null; };
@@ -2205,6 +2229,77 @@
     changed();
   }
 
+  // ---------------------------------------------------------------- caves (v1.22)
+  // toxic gas from vents, cave-in warnings, the minecart
+  function updateCaveFx(dt) {
+    if (!world || !mobs) return;
+    if (!player.dead && (gasTick -= dt) <= 0 && Caves.inGas(getTile, player.x, player.y, player.w, player.h, time)) {
+      gasTick = 0.6;
+      applyDamage(7, player.vx * 0.3, -40, "toxic gas");
+      for (let i = 0; i < 4; i++) particles.push({ x: player.x + Math.random() * 12, y: player.y + Math.random() * 28, vx: 0, vy: -20, life: 0.5, color: "#a8d05a", noGrav: true, sourcePlayer: player });
+      toast("Toxic gas! Get out of the cloud.", "gas");
+    }
+    for (const m of mobs.all()) {
+      if (m.type !== "caveDust" || m._fx) continue;
+      m._fx = 1;
+      const near = Math.hypot(m.x - player.x, m.y - player.y) < 22 * TS;
+      if (near) { addShake(2.2, 0.5); toast("Cave-in! Watch the ceiling!", "cavein"); }
+    }
+    for (const m of mobs.all()) {                       // dust trickles from the ceiling above each warning
+      if (m.type !== "caveDust" || Math.random() > dt * 18) continue;
+      const tx = Math.floor((m.x + m.w / 2) / TS);
+      let cy = Math.floor(m.y / TS) - 1, k = 0;
+      while (k++ < 14 && !isSolid(tx, cy - 1)) cy--;
+      particles.push({ x: m.x + Math.random() * m.w, y: cy * TS + 2, vx: 0, vy: 30 + Math.random() * 30, life: 0.8, color: Math.random() < 0.5 ? "#a89a80" : "#7a6e5a" });
+    }
+  }
+  function crackGeode(slot) {
+    useOne(slot); useCd = 0.35;
+    const R = Math.random, gems = ["amethyst", "sapphire", "emerald", "ruby", "diamond"], w = [0.32, 0.26, 0.2, 0.14, 0.08];
+    const got = [];
+    for (let n = 2 + Math.floor(R() * 2); n > 0; n--) {
+      let r = R(), i = 0; while (i < w.length - 1 && r > w[i]) { r -= w[i]; i++; }
+      got.push([gems[i], 1]);
+    }
+    if (R() < 0.5) got.push(["crystalShard", 1 + Math.floor(R() * 3)]);
+    if (R() < 0.3) got.push(["coin", 3 + Math.floor(R() * 8)]);
+    const sh = shoulder(player);
+    for (let i = 0; i < 18; i++) particles.push({ x: sh.x, y: sh.y, vx: (R() - 0.5) * 160, vy: -60 - R() * 120, life: 0.6, color: i % 2 ? "#c08aff" : "#e8e0f0" });
+    got.forEach(([id, n], k) => { if (!roomFor(id, n)) dropItem(id, n, player.facing); else give(id, n); floatText(player.x + 6, player.y - 4 - k * 8, "+" + n + " " + ITEMS[id].name, "#e2b8ff"); });
+  }
+  function nestLoot(x, y) {
+    const R = Math.random, gems = ["amethyst", "sapphire", "emerald", "ruby"];
+    give("coin", 15 + Math.floor(R() * 16)); give("geode", 1 + Math.floor(R() * 2));
+    give(gems[Math.floor(R() * gems.length)], 1 + Math.floor(R() * 2));
+    if (R() < 0.6) give("healPotion", 1);
+    for (let i = 0; i < 24; i++) particles.push({ x: x * TS + 8, y: y * TS + 8, vx: (R() - 0.5) * 200, vy: -80 - R() * 140, life: 0.7, color: i % 2 ? "#a8406a" : "#ffd04a" });
+    const msg = player.name + " destroyed a Monster Nest!";
+    toast(msg); if (net && net.connected()) net.sendMsg(msg);
+  }
+  function mountCart(tx, ty) {
+    if (player.dead || player.cart) return;
+    Caves.mount(player, tx, ty);
+    toast("Minecart: A / D to speed up, Space to jump, S to get out", "cart");
+  }
+  function rideCart(dt, inp) {
+    const c = player.cart;
+    if (!Caves.ride(player, dt, inp, { getTile, isSolid, rectHitsSolid, W: world.W, H: world.H })) return false;
+    player.fallY = player.y; player.canDouble = true; player.climbing = false;
+    // ramming: a fast cart knocks monsters flying
+    if (Math.abs(c.v) > 180 && mobs) {
+      for (const m of [...mobs.all()]) {
+        const t = Mobs.TYPES[m.type];
+        if (!t.hostile || t.projectile || t.boss || (c.hits.get(m.id) || -9) > time - 0.6) continue;
+        if (!overlap(player.x - 4, player.y, player.w + 8, player.h + Caves.CART_LIFT, m.x, m.y, m.w, m.h)) continue;
+        c.hits.set(m.id, time);
+        hitMob(m, Math.round((16 + Math.abs(c.v) / 22) * dmgMult()), Math.sign(c.v) * 300, -260);
+        player.iframes = Math.max(player.iframes, 0.35);
+        addShake(1.5, 0.1);
+      }
+    }
+    return true;
+  }
+
   function handleUse(dt) {
     useCd -= dt;
     if (UI.isInvOpen() || (mapui && mapui.isOpen())) return;
@@ -2224,6 +2319,7 @@
       else if (it.kind === "locator" && mouse.leftPressed && useCd <= 0) useCompass(sel);
       else if (it.kind === "potion" && mouse.leftPressed) drinkPotion(sel);
       else if (it.kind === "food" && mouse.leftPressed) eat(sel);
+      else if (it.kind === "geode" && mouse.leftPressed && useCd <= 0) crackGeode(sel);
       else if ((it.kind === "armor" || it.kind === "accessory") && mouse.leftPressed) quickEquip(sel);
     }
     if (mouse.rightPressed && mobs) {                         // right-click a shopkeeper to trade
@@ -2233,6 +2329,8 @@
         if (Math.hypot(m.x - player.x, m.y - player.y) < 6 * TS) { openShop(m); useCd = 0.3; return; }
       }
     }
+    if (mouse.rightPressed && player.cart) { Caves.dismount(player, true); useCd = 0.3; return; }
+    if (mouse.rightPressed && def(getTile(tx, ty)).rail && inReach(tx, ty)) { mountCart(tx, ty); useCd = 0.3; return; }
     if (mouse.rightPressed && NPCs.FURNITURE.has(getTile(tx, ty)) && getTile(tx, ty) !== T.STORAGE_CHEST && inReach(tx, ty)) { queryHouse(tx, ty); useCd = 0.3; return; }
     if (mouse.rightPressed && def(getTile(tx, ty)).chest && inReach(tx, ty)) { openChest(tx, ty); useCd = 0.2; }
     else if (mouse.rightPressed && def(getTile(tx, ty)).storage && inReach(tx, ty)) { openStorage(tx, ty); useCd = 0.25; return; }
@@ -2250,7 +2348,7 @@
     mouse.x = x; mouse.y = y;
     const m = mouseWorld(), tx = Math.floor(m.x / TS), ty = Math.floor(m.y / TS);
     const tile = def(getTile(tx, ty));
-    const interactive = !!(tile.chest || tile.storage || tile.pedestal);
+    const interactive = !!(tile.chest || tile.storage || tile.pedestal || tile.rail);
     const stack = inv[sel], item = stack && ITEMS[stack.id];
     const attackItem = item && ["pickaxe", "hammer", "sword", "spear", "bow", "staff", "boomerang"].includes(item.kind);
     return { tx, ty, interactive, attackItem };
@@ -2395,6 +2493,7 @@
       holdLight: !sw && (held === "torch" || held === "lantern") ? images[held] : null,
       drawHeld: sw ? () => drawSwingItem(sw, x, y, p.w, armAngle, p01) : null
     });
+    if (me ? p.cart : p.mc) Caves.drawCart(ctx, p.x + p.w / 2, p.y + p.h + Caves.CART_LIFT, me ? p.cart.ang : 0);
   }
 
   function drawProjectile(p) {
@@ -2570,13 +2669,16 @@
     // tree roots, branches and cactus arms (behind the props and canopies)
     drawTreeExtras(vx0, vy0, vx1, vy1);
 
-    // per-frame tiles: doors, swaying ground props, vines, fallen logs
+    // per-frame tiles: doors, swaying ground props, vines, fallen logs, minecart track (and gas vents to puff)
+    const gasVents = [];
     for (let y = vy0; y <= Math.min(world.H - 1, vy1 + DOOR_H - 1); y++) for (let x = Math.max(0, vx0 - 1); x <= Math.min(Wd - 1, vx1 + 1); x++) {
       const id = tiles[y * Wd + x];
       const d = TILES[id];
       if (!d) continue;
       if (d.door === "base") drawDoor(id, d, x, y);
       else if (d.deco && y <= vy1 && x >= vx0 && x <= vx1) drawProp(id, d, x, y);
+      else if (d.rail && y <= vy1) Caves.drawRail(ctx, x, y, getTile);
+      else if (d.gasVent) gasVents.push([x, y]);
     }
 
     // lava (drawn from the bottom of each tile; full when lava is above it)
@@ -2608,7 +2710,7 @@
     if (mobs) mobs.draw(ctx, images, { x0: cam.x, y0: cam.y, x1: cam.x + canvas.width / z, y1: cam.y + canvas.height / z });
     if (drops) drops.draw(ctx, images, { x0: cam.x, y0: cam.y, x1: cam.x + canvas.width / z, y1: cam.y + canvas.height / z });
     drawPlayer(player);
-    if (player.hook && !player.dead) { const sh = shoulder(player); drawHook(sh.x, sh.y, player.hook.x, player.hook.y); }
+    if (player.hook && !player.dead) { const sh = shoulder(player); drawHook(sh.x, sh.y, player.hook.x, player.hook.y, player.hook.gem); }
     for (const r of remotes.values()) if (r.hk && !r.dead) drawHook(r.x + 6, r.y + 11, r.hk[0], r.hk[1]);
     for (const p of projectiles) drawProjectile(p);
 
@@ -2624,6 +2726,7 @@
     drawDmgNums();
 
     drawWater(vx0, vy0, vx1, vy1);
+    Caves.drawGas(ctx, gasVents, time, particles);
     if (!player.dead && player.breath !== undefined && player.breath < BREATH) drawBreath();
 
     // lighting
@@ -2905,6 +3008,11 @@
     G.inv = inv;
     player.hp = player.maxHp; player.dead = false; player.iframes = 0; player.breath = BREATH;
     mobs = Mobs.create(mobApi, world.seed);
+    caveDirector = Caves.director({
+      world: () => world, players: () => mobApi.players(), mobs, getTile, getWall, isSolid, isDay: () => isDay(),
+      rng: Math.random, announce: (text) => { toast(text); addChatLine(text, "system"); if (net && net.connected()) net.sendMsg(text); }
+    });
+    player.cart = null;
     spawnPlayer();
     running = true;
     if (mobileControls) mobileControls.classList.remove("hidden");
@@ -3017,7 +3125,7 @@
         sendLook();
         toast(info.host ? "Room \"" + info.room + "\" created. Click the room code (top right) to copy it." : "Joined room \"" + info.room + "\"");
       },
-      onWorld: (c) => buildWorld(c.seed, c.mods || [], c.wmods || [], c.lmods || [], c.ex || "", c.W, c.H, c.ct || [], c.dr || [], c.clock, c.mk || [], c.bd || []),
+      onWorld: (c) => buildWorld(c.seed, c.mods || [], c.wmods || [], c.lmods || [], c.ex || "", c.W, c.H, c.ct || [], c.dr || [], c.clock, c.mk || [], c.bd || [], c.gen === 1 ? 1 : 2),
       getWorldForSync: worldForSync,
       onState: (actor, d) => {
         if (!running) return;
@@ -3027,7 +3135,7 @@
         const newHp = d.hp === undefined ? 100 : d.hp;
         if (newHp < r.hp && !d.dead && !r.dead && !r.fresh) spawnDmg(r.x + 6, r.y - 4, r.hp - newHp, "player");   // a teammate got hurt
         r.hp = newHp; r.dead = !!d.dead; r.ac = d.ac || []; r.bn = d.bn || 0;
-        r.as = d.as | 0; r.hk = Array.isArray(d.hk) && d.hk.length === 3 ? d.hk : 0;
+        r.as = d.as | 0; r.hk = Array.isArray(d.hk) && d.hk.length === 3 ? d.hk : 0; r.mc = d.mc ? 1 : 0;
         if (d.tod !== undefined && actor === net.masterActor()) setClock(d.tod);
         if (d.n) r.name = ChatFilter.cleanName(String(d.n).slice(0, 14));
         if (r.fresh) { r.x = r.tx; r.y = r.ty; r.fresh = false; }
@@ -3430,6 +3538,7 @@
     fireHook, get profile() { return profile; }, get drops() { return drops; }, get chests() { return chests; },
     dropItem, dropSelected, openStorage, get openBox() { return openBox; }, get trash() { return trash; },
     spawnMob(type, dx, dy) { return mobs.spawn(type, player.x + (dx || 0) * TS, player.y + (dy || 0) * TS); },
+    get caveDirector() { return caveDirector; }, mountCart, crackGeode, hookItem,
     step(frames) { for (let i = 0; i < (frames || 1); i++) update(1 / 60); render(); }
   }
   window.Freeraria = new Proxy(debugApi, {

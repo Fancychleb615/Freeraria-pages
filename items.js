@@ -24,7 +24,10 @@
     // the crust sealing off the Underworld (v1.16)
     LAVA_ROCK: 76,
     // Hell Sanctum (v1.19): the abyss seal, the 3-pedestal altar (empty / filled) and bridge platforms
-    ABYSS_SEAL: 77, ALTAR_EMPTY_B: 78, ALTAR_EMPTY_I: 79, ALTAR_EMPTY_C: 80, ALTAR_B: 81, ALTAR_I: 82, ALTAR_C: 83, HELL_PLATFORM: 84
+    ABYSS_SEAL: 77, ALTAR_EMPTY_B: 78, ALTAR_EMPTY_I: 79, ALTAR_EMPTY_C: 80, ALTAR_B: 81, ALTAR_I: 82, ALTAR_C: 83, HELL_PLATFORM: 84,
+    // the caves update (v1.22): minecart track, gem ores, geodes, crystal caverns, mushroom caves, cave hazards
+    RAIL: 85, AMETHYST_ORE: 86, SAPPHIRE_ORE: 87, EMERALD_ORE: 88, RUBY_ORE: 89, DIAMOND_ORE: 90,
+    GEODE: 91, CRYSTAL_BLOCK: 92, GAS_VENT: 93, MONSTER_NEST: 94, CRYSTAL_BLUE: 95
   };
 
   // solid: blocks movement · opaque: blocks light and hides the wall behind it
@@ -126,14 +129,32 @@
     [T.ALTAR_I]:       { name: "Altar of the Iris", hard: 99, drop: null, tex: "altarI", color: "#a84aff", ground: 1, unbreakable: 1, altarFull: "iris", light: 0.8 },
     [T.ALTAR_C]:       { name: "Altar of the Core", hard: 99, drop: null, tex: "altarC", color: "#ff7a1e", ground: 1, unbreakable: 1, altarFull: "core", light: 0.9 },
     [T.HELL_PLATFORM]: { name: "Hellbrick Bridge", platform: 1, hard: 2, drop: "hellPlatform", tex: "hellPlatform", color: "#6a2a2a" },
-    [T.ICICLE]:        { name: "Icicle",           hard: 0.3,  drop: "ice",          tex: "icicle",        color: "#bfefff", hang: 1, light: 0.3 }
+    [T.ICICLE]:        { name: "Icicle",           hard: 0.3,  drop: "ice",          tex: "icicle",        color: "#bfefff", hang: 1, light: 0.3 },
+    // ---- caves update (v1.22) ----
+    // rail: minecart track (right-click it to ride; drawn per frame so slopes join up, see caves.js)
+    [T.RAIL]:          { name: "Minecart Track",   hard: 0.6,  drop: "minecartTrack", tex: null,           color: "#8a8f99", rail: 1 },
+    // gem ores drop the gem itself; they glint a little in the dark
+    [T.AMETHYST_ORE]:  { name: "Amethyst Ore",     solid: 1, opaque: 1, hard: 3.5, drop: "amethyst", tex: "amethystOre", color: "#b46aff", minTier: 1, light: 0.08, gem: 1 },
+    [T.SAPPHIRE_ORE]:  { name: "Sapphire Ore",     solid: 1, opaque: 1, hard: 4.5, drop: "sapphire", tex: "sapphireOre", color: "#3a7aff", minTier: 2, light: 0.08, gem: 1 },
+    [T.EMERALD_ORE]:   { name: "Emerald Ore",      solid: 1, opaque: 1, hard: 5,   drop: "emerald",  tex: "emeraldOre",  color: "#2ad870", minTier: 3, light: 0.08, gem: 1 },
+    [T.RUBY_ORE]:      { name: "Ruby Ore",         solid: 1, opaque: 1, hard: 6,   drop: "ruby",     tex: "rubyOre",     color: "#ff3a4a", minTier: 4, light: 0.08, gem: 1 },
+    [T.DIAMOND_ORE]:   { name: "Diamond Ore",      solid: 1, opaque: 1, hard: 7,   drop: "diamond",  tex: "diamondOre",  color: "#d8f8ff", minTier: 4, light: 0.1, gem: 1 },
+    // a geode nodule in the rock: mine it to get a Geode, then use the Geode to crack it open
+    [T.GEODE]:         { name: "Geode",            solid: 1, opaque: 1, hard: 4,   drop: "geode",    tex: "geodeTile",   color: "#8a7aa0", minTier: 2 },
+    [T.CRYSTAL_BLOCK]: { name: "Crystal Block",    solid: 1, opaque: 1, hard: 3,   drop: "crystalBlock", tex: "crystalBlock", color: "#9a6ae0", light: 0.22 },
+    // gas vent: puffs out a cloud of toxic gas every few seconds (caves.js)
+    [T.GAS_VENT]:      { name: "Gas Vent",         solid: 1, opaque: 1, hard: 4,   drop: "stone",    tex: "gasVent",     color: "#6a8a3a", gasVent: 1 },
+    // monster nest: keeps spawning cave monsters while players are near; break it for loot
+    [T.MONSTER_NEST]:  { name: "Monster Nest",     hard: 8,    drop: null,           tex: "monsterNest",   color: "#7a2a4a", ground: 1, nest: 1, light: 0.3 },
+    [T.CRYSTAL_BLUE]:  { name: "Blue Crystal",     light: 0.7, hard: 1, drop: "crystalShard", tex: "crystalBlue", color: "#6ac8ff" }
   };
   // tree tops: oak keeps its old id (LEAVES), the others have their own
   TILES[T.LEAVES].crown = "oak";
 
   // ---- Background walls ----
   const W = { NONE: 0, DIRT: 1, STONE: 2, WOOD: 3, PLANK: 4, BRICK: 5, OBSIDIAN: 6, HELLBRICK: 7,
-              SANDSTONE: 8, SNOW: 9, ICE: 10, MUD: 11, BOREAL: 12, MAHOGANY: 13, SANDSTONE_BRICK: 14 };
+              SANDSTONE: 8, SNOW: 9, ICE: 10, MUD: 11, BOREAL: 12, MAHOGANY: 13, SANDSTONE_BRICK: 14,
+              MUSHROOM: 15, CRYSTAL: 16 };
   const WALLS = {
     [W.DIRT]:      { name: "Dirt Wall",        hard: 1.5, drop: "dirtWall",      tex: "dirtWall",      color: "#4a3020" },
     [W.STONE]:     { name: "Stone Wall",       hard: 2.5, drop: "stoneWall",     tex: "stoneWall",     color: "#44444a" },
@@ -148,7 +169,9 @@
     [W.MUD]:       { name: "Mud Wall",         hard: 1.5, drop: "mudWall",       tex: "mudWall",       color: "#352218" },
     [W.BOREAL]:    { name: "Boreal Wall",      hard: 1.5, drop: "borealWall",    tex: "borealWall",    color: "#5a4c3e" },
     [W.MAHOGANY]:  { name: "Mahogany Wall",    hard: 1.5, drop: "mahoganyWall",  tex: "mahoganyWall",  color: "#4e2018" },
-    [W.SANDSTONE_BRICK]: { name: "Sandstone Brick Wall", hard: 2.5, drop: "sandstoneBrickWall", tex: "sandstoneBrickWall", color: "#6e5634" }
+    [W.SANDSTONE_BRICK]: { name: "Sandstone Brick Wall", hard: 2.5, drop: "sandstoneBrickWall", tex: "sandstoneBrickWall", color: "#6e5634" },
+    [W.MUSHROOM]:  { name: "Mushroom Wall",    hard: 1.5, drop: "mushroomWall",  tex: "mushroomWall",  color: "#1e2a52" },
+    [W.CRYSTAL]:   { name: "Crystal Wall",     hard: 2.5, drop: "crystalWall",   tex: "crystalWall",   color: "#3a2a5a" }
   };
 
   // ---- Items ----
@@ -216,6 +239,17 @@
     boneBow:      { name: "Bonewarden Bow",       icon: "boneBow",      kind: "bow", dmg: 12, speed: 0.4, vel: 560 },
     eyeStaff:     { name: "Eye Staff",            icon: "eyeStaff",     kind: "staff", dmg: 24, mana: 7, speed: 0.3, proj: "miniEye" },
     grapplingHook:{ name: "Grappling Hook",       icon: "grapplingHook",kind: "hook", range: 340, vel: 980, pull: 440 },
+    // ---- caves update (v1.22): gem staffs (magic bolts in the gem's colour) and gem hooks (longer, faster) ----
+    amethystStaff:{ name: "Amethyst Staff",       icon: "amethystStaff", kind: "staff", dmg: 13, mana: 5, speed: 0.26, proj: "amethystBolt" },
+    sapphireStaff:{ name: "Sapphire Staff",       icon: "sapphireStaff", kind: "staff", dmg: 16, mana: 6, speed: 0.25, proj: "sapphireBolt" },
+    emeraldStaff: { name: "Emerald Staff",        icon: "emeraldStaff",  kind: "staff", dmg: 19, mana: 6, speed: 0.24, proj: "emeraldBolt" },
+    rubyStaff:    { name: "Ruby Staff",           icon: "rubyStaff",     kind: "staff", dmg: 23, mana: 7, speed: 0.23, proj: "rubyBolt" },
+    diamondStaff: { name: "Diamond Staff",        icon: "diamondStaff",  kind: "staff", dmg: 27, mana: 8, speed: 0.22, proj: "diamondBolt" },
+    amethystHook: { name: "Amethyst Hook",        icon: "amethystHook",  kind: "hook", range: 380, vel: 1060, pull: 470, gem: "#b46aff" },
+    sapphireHook: { name: "Sapphire Hook",        icon: "sapphireHook",  kind: "hook", range: 410, vel: 1120, pull: 500, gem: "#3a7aff" },
+    emeraldHook:  { name: "Emerald Hook",         icon: "emeraldHook",   kind: "hook", range: 440, vel: 1180, pull: 530, gem: "#2ad870" },
+    rubyHook:     { name: "Ruby Hook",            icon: "rubyHook",      kind: "hook", range: 470, vel: 1240, pull: 560, gem: "#ff3a4a" },
+    diamondHook:  { name: "Diamond Hook",         icon: "diamondHook",   kind: "hook", range: 520, vel: 1320, pull: 610, gem: "#d8f8ff" },
 
     // blocks
     grass:      { name: "Grass Block",  icon: "grass",      kind: "tile", tile: T.GRASS },
@@ -250,6 +284,9 @@
     moltenAbyssCore:{ name: "Molten Abyss Core", icon: "moltenAbyssCore", kind: "material", ritual: "core" },
     abyssalCompass:{ name: "Abyssal Compass",   icon: "abyssalCompass", kind: "locator", target: "sanctum" },
     hellPlatform:  { name: "Hellbrick Bridge",  icon: "hellPlatform",   kind: "tile", tile: T.HELL_PLATFORM },
+    minecartTrack: { name: "Minecart Track",    icon: "minecartTrack",  kind: "tile", tile: T.RAIL },
+    crystalBlock:  { name: "Crystal Block",     icon: "crystalBlock",   kind: "tile", tile: T.CRYSTAL_BLOCK },
+    geode:         { name: "Geode",             icon: "geode",          kind: "geode" },
     eyeArtifact:{ name: "Cursed Eye Artifact", icon: "eyeArtifact", kind: "summon", boss: "giantEye" },
     // summons the Bone Colossus again: only inside a Sword Shrine whose sword has been pulled
     ancientSkull:{ name: "Ancient Skull",      icon: "ancientSkull", kind: "summon", boss: "boneColossus" },
@@ -291,6 +328,8 @@
     borealWall:    { name: "Boreal Wall",      icon: "borealWall",    kind: "wall", wall: W.BOREAL },
     mahoganyWall:  { name: "Mahogany Wall",    icon: "mahoganyWall",  kind: "wall", wall: W.MAHOGANY },
     sandstoneBrickWall: { name: "Sandstone Brick Wall", icon: "sandstoneBrickWall", kind: "wall", wall: W.SANDSTONE_BRICK },
+    mushroomWall:  { name: "Mushroom Wall",    icon: "mushroomWall",  kind: "wall", wall: W.MUSHROOM },
+    crystalWall:   { name: "Crystal Wall",     icon: "crystalWall",   kind: "wall", wall: W.CRYSTAL },
 
     // materials
     wood:         { name: "Wood",           icon: "wood",         kind: "material" },
@@ -322,11 +361,20 @@
     fur:          { name: "Fur",            icon: "fur",          kind: "material" },
     frostCore:    { name: "Frost Core",     icon: "frostCore",    kind: "material" },
     vine:         { name: "Vine",           icon: "vineItem",     kind: "material" },
+    // gems (from gem ores, geodes and crystal cavern monsters)
+    amethyst:     { name: "Amethyst",       icon: "amethyst",     kind: "material", gemOf: "#b46aff" },
+    sapphire:     { name: "Sapphire",       icon: "sapphire",     kind: "material", gemOf: "#3a7aff" },
+    emerald:      { name: "Emerald",        icon: "emerald",      kind: "material", gemOf: "#2ad870" },
+    ruby:         { name: "Ruby",           icon: "ruby",         kind: "material", gemOf: "#ff3a4a" },
+    diamond:      { name: "Diamond",        icon: "diamond",      kind: "material", gemOf: "#d8f8ff" },
+    sporeSac:     { name: "Spore Sac",      icon: "sporeSac",     kind: "material" },
 
     // consumables and misc
     healPotion: { name: "Healing Potion", icon: "healPotion", kind: "potion", heal: 60, cooldown: 20 },
     manaPotion: { name: "Mana Potion",    icon: "manaPotion", kind: "potion", mana: 100, cooldown: 8 },
     meat:       { name: "Raw Meat",       icon: "meat",       kind: "food", heal: 20, cooldown: 6 },
+    mushroomStew:{ name: "Mushroom Stew", icon: "mushroomStew", kind: "food", heal: 45, cooldown: 12 },
+    sporeBomb:  { name: "Spore Bomb",     icon: "sporeBomb",  kind: "throw", proj: "sporeBomb", cooldown: 0.7, dmg: 28 },
     bomb:       { name: "Bomb",           icon: "bomb",       kind: "throw", proj: "bomb",      cooldown: 0.6 },
     knife:      { name: "Throwing Knife", icon: "knife",      kind: "throw", proj: "knife",     cooldown: 0.28 },
     glowstick:  { name: "Glowstick",      icon: "glowstick",  kind: "throw", proj: "glowstick", cooldown: 0.4 },
@@ -373,6 +421,12 @@
     if (it.icon === "ancientBone") lines.push("Boss material: Bonewarden armor and bow");
     if (it.icon === "cursedFragment") lines.push("Boss material: Eyeforged pickaxe (breaks Lava Rock), blade and armor");
     if (it.proj === "miniEye") lines.push("Fires mini-eyes that home in on enemies");
+    if (k === "hook" && it.gem) lines.push("Gem hook: reaches " + Math.round(it.range / 16) + " tiles, fires and reels in faster");
+    if (it.tile === T.RAIL) lines.push("Right-click a track to ride a minecart · A/D speed up, Space jumps, S gets out");
+    if (k === "geode") lines.push("Use it to crack it open: gems, crystal shards and sometimes coins");
+    if (it.gemOf) lines.push("Gem: craft gem staffs and gem hooks at an anvil, or sell it");
+    if (it.proj === "sporeBomb") lines.push("Throw: bursts into a cloud of spores that hurts everything inside");
+    if (it.id === "sporeSac") lines.push("From mushroom cave monsters · makes Spore Bombs");
     if (k === "bucket") lines.push(it.liquid ? "Left-click an empty spot to pour out the " + it.liquid : "Left-click a full tile of water or lava to scoop it up");
     if (k === "hook") lines.push("Press F to fire it at the cursor (just keep it in your inventory)", "Latches onto blocks and reels you in · Space or F lets go");
     if (k === "spear") lines.push(it.dmg + " damage · long thrust (" + Math.round(it.reach / 16 * 10) / 10 + " tiles)");

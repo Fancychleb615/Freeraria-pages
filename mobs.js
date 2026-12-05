@@ -79,7 +79,24 @@
     npcMerchant:{ name: "Supply Merchant", w: 12, h: 28, hp: 500, npc: 1, fireImmune: 1, stepUp: 1, kb: 0, drops: [] },
     npcExplorer:{ name: "Explorer",        w: 12, h: 28, hp: 500, npc: 1, fireImmune: 1, stepUp: 1, kb: 0, drops: [] },
     npcArmorer: { name: "Armorer",         w: 12, h: 28, hp: 500, npc: 1, fireImmune: 1, stepUp: 1, kb: 0, drops: [] },
-    boneMark:   { name: "Bone Mark",     w: 14, h: 6,  hp: 1,  dmg: 0,  hostile: 1, fly: 1, projectile: 1, sprite: "boneMark", life: 0.9, mark: 1, drops: [] }
+    boneMark:   { name: "Bone Mark",     w: 14, h: 6,  hp: 1,  dmg: 0,  hostile: 1, fly: 1, projectile: 1, sprite: "boneMark", life: 0.9, mark: 1, drops: [] },
+    // ---- caves update (v1.22) ----
+    // mushroom caves
+    sporeling:  { name: "Sporeling",      w: 13, h: 15, hp: 40, dmg: 14, hostile: 1, ai: "walker", speed: 55, sight: 14, lunge: 1, sprite: "sporeling", kb: 0.8, stepUp: 1, light: 0.3, cave: "mushroom",
+                  drops: [["sporeSac", 1, 2, 0.8], ["glowMushroom", 1, 2, 0.5], ["mushroom", 1, 2, 0.3]] },
+    fungalFloater:{ name: "Fungal Floater", w: 14, h: 14, hp: 34, dmg: 13, hostile: 1, fly: 1, ai: "flyer", speed: 85, draw: "flap", sprite: "fungalFloater", light: 0.4, cave: "mushroom",
+                  drops: [["sporeSac", 1, 1, 0.6], ["gel", 1, 2, 0.5]] },
+    // crystal caverns
+    crystalSlime:{ name: "Crystal Slime", w: 14, h: 11, hp: 55, dmg: 16, hostile: 1, ai: "slime", jump: 1.1, sprite: "crystalSlime", kb: 0.7, light: 0.35, cave: "crystal",
+                  drops: [["crystalShard", 1, 3, 1], ["gel", 1, 2, 0.6], ["amethyst", 1, 1, 0.15], ["sapphire", 1, 1, 0.08]] },
+    shardling:  { name: "Shardling",      w: 14, h: 13, hp: 50, dmg: 12, hostile: 1, ai: "turret", shoots: "crystalShot", sprite: "shardling", kb: 0, light: 0.3, cave: "crystal",
+                  drops: [["crystalShard", 2, 4, 1], ["emerald", 1, 1, 0.08], ["ruby", 1, 1, 0.05], ["geode", 1, 1, 0.12]] },
+    crystalShot:{ name: "Crystal Shard",  w: 6,  h: 6,  hp: 1,  dmg: 14, hostile: 1, fly: 1, projectile: 1, grav: 260, draw: "rot", sprite: "crystalShot", light: 0.4, drops: [] },
+    // cave-ins: falling dust on the floor first, then a rock drops from the ceiling above it
+    caveDust:   { name: "Falling Dust",   w: 14, h: 6,  hp: 1,  dmg: 0,  hostile: 1, fly: 1, projectile: 1, sprite: "dustMark", life: 1.3, mark: 1, spawns: "fallingRock", drops: [] },
+    fallingRock:{ name: "Falling Rock",   w: 12, h: 12, hp: 1,  dmg: 20, hostile: 1, fly: 1, projectile: 1, sprite: "fallingRock", grav: 900, draw: "rot", drops: [] },
+    // the Wandering Prospector (a travelling shopkeeper deep in the caves; caves.js brings and removes him)
+    npcProspector:{ name: "Wandering Prospector", w: 12, h: 28, hp: 500, npc: 1, fireImmune: 1, stepUp: 1, kb: 0, drops: [] }
   };
   const TYPE_LIST = Object.keys(TYPES);
   const MAX_MOBS = 30;
@@ -301,7 +318,8 @@
           mobs.delete(m.id);
           let cy = Math.floor(m.y / TS) - 1, k = 0;
           while (k++ < 18 && !api.isSolid(Math.floor((m.x + m.w / 2) / TS), cy - 1)) cy--;
-          spawn("fallingBone", m.x + m.w / 2 - 4, cy * TS + 2, { vy: 60 });
+          const what = t.spawns || "fallingBone";
+          spawn(what, m.x + m.w / 2 - TYPES[what].w / 2, cy * TS + 2, { vy: 60 });
         }
         return;
       } else if (t.projectile) {
@@ -802,14 +820,15 @@
       if (x < 1 || x >= w.W - 1 || y < 1 || api.isSolid(x, y) || api.getWall(x, y)) return;
       spawn(type, x * TS, y * TS);
     }
-    function trySpawnCave(p) {
-      const w = api.world();
+    function trySpawnCave(p, type) {
+      const w = api.world(), t = TYPES[type || "skeleton"];
       const px = Math.floor((p.x + 6) / TS), py = Math.floor((p.y + 14) / TS);
       const x = px + (rng() < 0.5 ? -1 : 1) * Math.floor(18 + rng() * 16);
       if (x < 1 || x >= w.W - 1) return;
       for (let y = py - 12; y <= py + 12; y++) {
         if (!api.isSolid(x, y) && !api.isSolid(x, y - 1) && api.isSolid(x, y + 1) && api.getWall(x, y) && y > w.surface[x] + 20 && y < w.hellTop) {
-          spawn("skeleton", x * TS + 2, (y + 1) * TS - 28.01);
+          if (t.fly) spawn(type, x * TS, (y - 3) * TS);
+          else spawn(type || "skeleton", x * TS + (TS - t.w) / 2, (y + 1) * TS - t.h - 0.01);
           return;
         }
       }
@@ -870,7 +889,12 @@
         if (!day && M.night.length && hostiles < 7 && rng() < 0.4) place(pick(M.night));
       }
       const skeletons = count((t, m) => m.type === "skeleton");
-      if (py > w.surface[px] + 25 && skeletons < 5 && rng() < 0.15) trySpawnCave(p);
+      // crystal caverns and mushroom caves have their own monsters (and no skeletons)
+      const zone = api.caveZone ? api.caveZone(px, py) : null;
+      if (zone) {
+        const kinds = TYPE_LIST.filter((k) => TYPES[k].cave === zone);
+        if (count((t) => t.cave === zone) < 5 && rng() < 0.3) trySpawnCave(p, kinds[Math.floor(rng() * kinds.length)]);
+      } else if (py > w.surface[px] + 25 && skeletons < 5 && rng() < 0.15) trySpawnCave(p);
       for (const [sx, sy] of w.spawners || []) {
         const key = sx + "," + sy;
         if ((spawnerReady.get(key) || 0) > time) continue;
