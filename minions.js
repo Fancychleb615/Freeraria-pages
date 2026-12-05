@@ -10,7 +10,8 @@
     slime: { name: "Slime",     sprite: "minionSlime", w: 12, h: 10, ground: 1, melee: 1, speed: 150, color: "#6ab0ff" },
     hawk:  { name: "Sky Hawk",  sprite: "minionHawk",  w: 14, h: 10, melee: 1, speed: 330, color: "#e8e4f4" },
     skull: { name: "Bone Skull", sprite: "minionSkull", w: 12, h: 12, shot: "boneBolt", rate: 0.85, shotSpeed: 420, color: "#f4eedc" },
-    imp:   { name: "Imp",       sprite: "minionImp",   w: 12, h: 14, shot: "impFire", rate: 1.0, shotSpeed: 380, color: "#ff7a1e" }
+    imp:   { name: "Imp",       sprite: "minionImp",   w: 12, h: 14, shot: "impFire", rate: 1.0, shotSpeed: 380, color: "#ff7a1e" },
+    puppet:{ name: "Marionette", sprite: "minionPuppet", w: 10, h: 16, melee: 1, speed: 380, color: "#c8a0ff" }
   };
   const KEYS = Object.keys(TYPES);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));

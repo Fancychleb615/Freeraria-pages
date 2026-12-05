@@ -15,7 +15,9 @@
     // v1.23 sky update
     flyingCarpet:  { name: "Flying Carpet",   effect: "carpet",     text: "hold Space in mid-air to fly up on a magic carpet for 6 s, then keep holding to glide down (refills when you land)" },
     arcaneBand:    { name: "Arcane Band",     effect: "mana",       text: "+40 max mana, mana refills faster" },
-    summonerEmblem:{ name: "Summoner Emblem", effect: "minion",     text: "+1 minion slot, +10% minion damage" }
+    summonerEmblem:{ name: "Summoner Emblem", effect: "minion",     text: "+1 minion slot, +10% minion damage" },
+    // v1.24 The Puppeteer
+    puppeteerSpool:{ name: "Puppeteer's Spool", effect: "spool",    text: "+2 minion slots, +15% minion damage" }
   };
 
   // full-set bonuses: def = extra defense, dmg = damage multiplier, speed = run speed multiplier
@@ -32,7 +34,8 @@
     // class sets: magic = staff damage multiplier, manaCost = mana cost multiplier, mana = extra max mana,
     // minions = extra minion slots, summon = minion damage multiplier
     starweave:  { def: 2, magic: 1.2, manaCost: 0.8, mana: 60, text: "+2 defense, +20% magic damage, 20% less mana cost, +60 max mana" },
-    plumeweave: { def: 2, minions: 2, summon: 1.2,             text: "+2 defense, +2 minion slots, +20% minion damage" }
+    plumeweave: { def: 2, minions: 2, summon: 1.2,             text: "+2 defense, +2 minion slots, +20% minion damage" },
+    threadbound:{ def: 5, minions: 3, summon: 1.35,            text: "+5 defense, +3 minion slots, +35% minion damage" }
   };
 
   // armor material colors [main, light, dark] used to draw armor on players
@@ -47,7 +50,8 @@
     eyeforged:  ["#a8203a", "#ff8a9a", "#4a0a18"],
     molten:  ["#e0482a", "#ffb04a", "#7a1a10"],
     starweave:  ["#3a4ab0", "#ffe46a", "#1a2060"],
-    plumeweave: ["#e8e4f4", "#8ad0ff", "#6a6488"]
+    plumeweave: ["#e8e4f4", "#8ad0ff", "#6a6488"],
+    threadbound:["#2a1838", "#c8a0ff", "#120a1a"]
   };
 
   // mats: [headMat, chestMat, legsMat] ('' when empty)
