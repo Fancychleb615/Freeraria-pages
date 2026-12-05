@@ -27,7 +27,8 @@
     ABYSS_SEAL: 77, ALTAR_EMPTY_B: 78, ALTAR_EMPTY_I: 79, ALTAR_EMPTY_C: 80, ALTAR_B: 81, ALTAR_I: 82, ALTAR_C: 83, HELL_PLATFORM: 84,
     // the caves update (v1.22): minecart track, gem ores, geodes, crystal caverns, mushroom caves, cave hazards
     RAIL: 85, AMETHYST_ORE: 86, SAPPHIRE_ORE: 87, EMERALD_ORE: 88, RUBY_ORE: 89, DIAMOND_ORE: 90,
-    GEODE: 91, CRYSTAL_BLOCK: 92, GAS_VENT: 93, MONSTER_NEST: 94, CRYSTAL_BLUE: 95
+    GEODE: 91, CRYSTAL_BLOCK: 92, GAS_VENT: 93, MONSTER_NEST: 94, CRYSTAL_BLUE: 95,
+    CLOUD: 96, SUNPLATE: 97, STARSTONE_ORE: 98
   };
 
   // solid: blocks movement · opaque: blocks light and hides the wall behind it
@@ -146,7 +147,12 @@
     [T.GAS_VENT]:      { name: "Gas Vent",         solid: 1, opaque: 1, hard: 4,   drop: "stone",    tex: "gasVent",     color: "#6a8a3a", gasVent: 1 },
     // monster nest: keeps spawning cave monsters while players are near; break it for loot
     [T.MONSTER_NEST]:  { name: "Monster Nest",     hard: 8,    drop: null,           tex: "monsterNest",   color: "#7a2a4a", ground: 1, nest: 1, light: 0.3 },
-    [T.CRYSTAL_BLUE]:  { name: "Blue Crystal",     light: 0.7, hard: 1, drop: "crystalShard", tex: "crystalBlue", color: "#6ac8ff" }
+    [T.CRYSTAL_BLUE]:  { name: "Blue Crystal",     light: 0.7, hard: 1, drop: "crystalShard", tex: "crystalBlue", color: "#6ac8ff" },
+    // ---- sky update (v1.23) ----
+    // clouds are solid but let light through, and landing on one never hurts
+    [T.CLOUD]:         { name: "Cloud",            solid: 1, hard: 0.6, drop: "cloud",        tex: "cloud",        color: "#eef4ff", soft: 1 },
+    [T.SUNPLATE]:      { name: "Sunplate Block",   solid: 1, opaque: 1, hard: 3, drop: "sunplate", tex: "sunplate",   color: "#e8c25a" },
+    [T.STARSTONE_ORE]: { name: "Starstone Ore",    solid: 1, opaque: 1, hard: 5, drop: "starstoneOre", tex: "starstoneOre", color: "#8a9aff", minTier: 3, light: 0.18 }
   };
   // tree tops: oak keeps its old id (LEAVES), the others have their own
   TILES[T.LEAVES].crown = "oak";
@@ -154,7 +160,7 @@
   // ---- Background walls ----
   const W = { NONE: 0, DIRT: 1, STONE: 2, WOOD: 3, PLANK: 4, BRICK: 5, OBSIDIAN: 6, HELLBRICK: 7,
               SANDSTONE: 8, SNOW: 9, ICE: 10, MUD: 11, BOREAL: 12, MAHOGANY: 13, SANDSTONE_BRICK: 14,
-              MUSHROOM: 15, CRYSTAL: 16 };
+              MUSHROOM: 15, CRYSTAL: 16, SUNPLATE: 17 };
   const WALLS = {
     [W.DIRT]:      { name: "Dirt Wall",        hard: 1.5, drop: "dirtWall",      tex: "dirtWall",      color: "#4a3020" },
     [W.STONE]:     { name: "Stone Wall",       hard: 2.5, drop: "stoneWall",     tex: "stoneWall",     color: "#44444a" },
@@ -171,7 +177,8 @@
     [W.MAHOGANY]:  { name: "Mahogany Wall",    hard: 1.5, drop: "mahoganyWall",  tex: "mahoganyWall",  color: "#4e2018" },
     [W.SANDSTONE_BRICK]: { name: "Sandstone Brick Wall", hard: 2.5, drop: "sandstoneBrickWall", tex: "sandstoneBrickWall", color: "#6e5634" },
     [W.MUSHROOM]:  { name: "Mushroom Wall",    hard: 1.5, drop: "mushroomWall",  tex: "mushroomWall",  color: "#1e2a52" },
-    [W.CRYSTAL]:   { name: "Crystal Wall",     hard: 2.5, drop: "crystalWall",   tex: "crystalWall",   color: "#3a2a5a" }
+    [W.CRYSTAL]:   { name: "Crystal Wall",     hard: 2.5, drop: "crystalWall",   tex: "crystalWall",   color: "#3a2a5a" },
+    [W.SUNPLATE]:  { name: "Sunplate Wall",    hard: 2,   drop: "sunplateWall",  tex: "sunplateWall",  color: "#6a5428" }
   };
 
   // ---- Items ----
@@ -286,6 +293,20 @@
     hellPlatform:  { name: "Hellbrick Bridge",  icon: "hellPlatform",   kind: "tile", tile: T.HELL_PLATFORM },
     minecartTrack: { name: "Minecart Track",    icon: "minecartTrack",  kind: "tile", tile: T.RAIL },
     crystalBlock:  { name: "Crystal Block",     icon: "crystalBlock",   kind: "tile", tile: T.CRYSTAL_BLOCK },
+    // ---- sky update (v1.23) ----
+    cloud:         { name: "Cloud",             icon: "cloud",          kind: "tile", tile: T.CLOUD },
+    sunplate:      { name: "Sunplate Block",    icon: "sunplate",       kind: "tile", tile: T.SUNPLATE },
+    starstoneOre:  { name: "Starstone Ore",     icon: "starstoneOre",   kind: "tile", tile: T.STARSTONE_ORE },
+    sunplateWall:  { name: "Sunplate Wall",     icon: "sunplateWall",   kind: "wall", wall: W.SUNPLATE },
+    starstoneBar:  { name: "Starstone Bar",     icon: "starstoneBar",   kind: "material" },
+    // mage: mana weapons (the Starweave set and the Arcane Band make them stronger)
+    starfallStaff: { name: "Starfall Staff",    icon: "starfallStaff",  kind: "staff", dmg: 30, mana: 11, speed: 0.4, proj: "fallingStar", star: 1 },
+    stormTome:     { name: "Storm Tome",        icon: "stormTome",      kind: "staff", dmg: 24, mana: 8,  speed: 0.24, proj: "stormBolt" },
+    // summoner: minion staves (use one to call a minion; you can have 1 at a time, more with summoner gear)
+    slimeStaff:    { name: "Slime Staff",       icon: "slimeStaff",     kind: "minionStaff", minion: "slime", dmg: 9,  mana: 10 },
+    hawkStaff:     { name: "Sky Hawk Staff",    icon: "hawkStaff",      kind: "minionStaff", minion: "hawk",  dmg: 15, mana: 10 },
+    skullStaff:    { name: "Bone Skull Staff",  icon: "skullStaff",     kind: "minionStaff", minion: "skull", dmg: 21, mana: 10 },
+    impStaff:      { name: "Imp Staff",         icon: "impStaff",       kind: "minionStaff", minion: "imp",   dmg: 28, mana: 10 },
     geode:         { name: "Geode",             icon: "geode",          kind: "geode" },
     eyeArtifact:{ name: "Cursed Eye Artifact", icon: "eyeArtifact", kind: "summon", boss: "giantEye" },
     // summons the Bone Colossus again: only inside a Sword Shrine whose sword has been pulled
@@ -386,7 +407,9 @@
   const ARMOR_SETS = [
     ["cactus", "Cactus", [1, 2, 1]], ["copper", "Copper", [1, 2, 1]], ["iron", "Iron", [2, 3, 2]], ["silver", "Silver", [2, 4, 3]],
     ["gold", "Gold", [3, 5, 3]], ["mythril", "Mythril", [4, 6, 5]], ["bonewarden", "Bonewarden", [5, 7, 5]],
-    ["eyeforged", "Eyeforged", [5, 8, 6]], ["molten", "Molten", [6, 10, 8]]
+    ["eyeforged", "Eyeforged", [5, 8, 6]], ["molten", "Molten", [6, 10, 8]],
+    // v1.23 class sets: Starweave (mage) and Plumeweave (summoner), both from the sky islands
+    ["starweave", "Starweave", [2, 4, 3]], ["plumeweave", "Plumeweave", [2, 4, 2]]
   ];
   for (const [mat, label, defs] of ARMOR_SETS) {
     ITEMS[mat + "Helmet"] = { name: label + " Helmet",     icon: mat + "Helmet", kind: "armor", slot: "head",  def: defs[0], mat };
@@ -397,7 +420,7 @@
   // accessories come from accessories.js (loaded before this file)
   for (const [id, a] of Object.entries(Accessories.LIST)) ITEMS[id] = { name: a.name, icon: id, kind: "accessory", effect: a.effect };
 
-  const SINGLE = ["pickaxe", "hammer", "sword", "spear", "bow", "staff", "boomerang", "armor", "accessory", "light", "hook", "bucket"];
+  const SINGLE = ["pickaxe", "hammer", "sword", "spear", "bow", "staff", "boomerang", "armor", "accessory", "light", "hook", "bucket", "minionStaff"];
   for (const [id, it] of Object.entries(ITEMS)) {
     it.id = id;
     it.max = SINGLE.includes(it.kind) ? 1 : 999;
@@ -433,6 +456,12 @@
     if (k === "bow") lines.push("+" + it.dmg + " arrow damage · uses arrows" + (it.fire ? " · turns arrows into fire arrows" : ""));
     if (k === "ammo") lines.push(it.dmg + " damage arrow · fire it with a bow");
     if (k === "staff") lines.push(it.dmg + " magic damage · " + it.mana + " mana per cast");
+    if (it.star) lines.push("Calls stars down from the sky onto the cursor (they fall through blocks)");
+    if (it.proj === "stormBolt") lines.push("Fast lightning bolts that pierce up to 4 enemies");
+    if (k === "minionStaff") lines.push("Summons a " + it.name.replace(" Staff", "") + " minion · " + it.dmg + " summon damage · " + it.mana + " mana",
+                                         "Minions follow you and fight on their own", "Minion slots: 1, more with summoner gear (oldest minion leaves when full)");
+    if (it.id === "starstoneBar") lines.push("Sky material: Starweave and Plumeweave armor, Storm Tome, Sky Hawk Staff");
+    if (it.tile === T.CLOUD) lines.push("Soft: landing on a cloud never hurts");
     if (k === "boomerang") lines.push(it.dmg + " damage · thrown, comes back to you");
     if (k === "tile") lines.push(it.tile === T.CHAIN ? "Hangs from blocks or walls · climb with W/S" : it.tile === T.DOOR ? "Door, 2 tall · opens by itself when you walk up to it" : it.tile === T.STORAGE_CHEST ? "Storage for 20 stacks · right-click to open · shared with your room" : "Placeable block");
     if (k === "wall") lines.push("Placeable background wall");

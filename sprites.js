@@ -49,7 +49,10 @@
     mythril: { m: "#3fd0b0", l: "#b6fff0", d: "#187a66" },
     molten: { m: "#e0482a", l: "#ffb04a", d: "#7a1a10" },
     bonewarden: { m: "#e6dec8", l: "#fffaf0", d: "#8f846c" },
-    eyeforged: { m: "#a8203a", l: "#ff8a9a", d: "#4a0a18" }
+    eyeforged: { m: "#a8203a", l: "#ff8a9a", d: "#4a0a18" },
+    starstone: { m: "#6a7aff", l: "#d8e0ff", d: "#2a3080" },
+    starweave: { m: "#3a4ab0", l: "#ffe46a", d: "#1a2060" },
+    plumeweave: { m: "#e8e4f4", l: "#8ad0ff", d: "#6a6488" }
   };
   const HANDLE = { m: "#8a5a2b", d: "#563517" };
 
@@ -2146,7 +2149,7 @@
   }
   const WALL_KEYS = ["dirtWall", "stoneWall", "woodWall", "plankWall", "brickWall", "obsidianWall", "hellbrickWall",
                      "sandstoneWall", "snowWall", "iceWall", "mudWall", "borealWall", "mahoganyWall", "sandstoneBrickWall",
-                     "mushroomWall", "crystalWall"];
+                     "mushroomWall", "crystalWall", "sunplateWall"];
 
 
   // ---------------------------------------------------------------- caves update (v1.22)
@@ -2327,6 +2330,117 @@
     return c;
   }
 
+  // ---------------------------------------------------------------- v1.23 sky update
+  function cloudTile() {
+    return tex((x, y) => {
+      const n = hp(x, y, 131), r = Math.hypot((x % 8) - 4, (y % 8) - 3.5);
+      if (y < 2 && n > 0.5) return "#ffffff";
+      return r < 2.2 && n > 0.3 ? "#ffffff" : (y > 12 ? "#c8d4ec" : (n > 0.7 ? "#f4f8ff" : "#e2eaf8"));
+    });
+  }
+  function sunplate() {
+    return tex((x, y) => {
+      if (y % 8 === 7 || (x + (y >> 3) * 4) % 8 === 7) return "#8a6a20";                         // brick lines
+      if ((x + (y >> 3) * 4) % 8 === 0 || y % 8 === 0) return "#fff1a6";
+      const n = hp(x, y, 133);
+      return n > 0.85 ? "#ffd84a" : (n < 0.15 ? "#c89a30" : "#e8c25a");
+    });
+  }
+  function starstoneBarIcon() { return bar(PAL.starstone); }
+  function bookIcon(cover, page, gem) {
+    return shape((x, y) => {
+      if (x >= 3 && x <= 13 && y >= 2 && y <= 14) {
+        if (x > 12) return page;                                                                       // page edges
+        if (Math.hypot(x - 8, y - 8) < 2.2) return Math.hypot(x - 7.4, y - 7.4) < 0.8 ? "#ffffff" : gem;
+        if (x < 4.2) return "#1a2a50";                                                                // spine
+        return y < 4 || y > 12.5 ? "#c8a040" : cover;
+      }
+      return null;
+    });
+  }
+  function flyingCarpet() {
+    return shape((x, y) => {
+      const wave = Math.sin(x * 0.7) * 1.2;
+      const yy = y - wave;
+      if (x >= 1.5 && x <= 14.5 && yy >= 6 && yy <= 11) {
+        if (x < 2.6 || x > 13.4 || yy < 6.9 || yy > 10.1) return "#ffd04a";
+        return (Math.floor(x) + Math.floor(yy)) % 4 === 0 ? "#ffd04a" : "#c8303a";
+      }
+      if ((x < 1.5 || x > 14.5) && Math.abs(yy - 8.5) < 2 && Math.floor(yy) % 2 === 0) return "#ffd04a";   // tassels
+      return null;
+    });
+  }
+  function arcaneBand() {
+    return shape((x, y) => {
+      const r = Math.hypot(x - 8, y - 10);
+      if (r > 3 && r < 5.4) return y < 9 ? "#8ab8ff" : "#3a5ad8";
+      const d = Math.abs(x - 8) + Math.abs(y - 4.2);
+      if (d < 2.8) return d < 1 ? "#ffffff" : "#4a7aff";                                            // mana gem
+      return null;
+    });
+  }
+  function summonerEmblem() {
+    return shape((x, y) => {
+      const r = Math.hypot(x - 8, y - 8);
+      if (r < 6.5 && r > 5) return "#c8a040";
+      if (r <= 5) {
+        const a = Math.atan2(y - 8, x - 8);
+        if (r < 1.6) return "#ffffff";
+        return Math.cos(a * 5) > 0.55 ? "#8ad0ff" : "#3a3a6a";                                        // a five-pointed spirit star
+      }
+      return null;
+    });
+  }
+  function harpy() {
+    return shape((x, y) => {
+      if (((x - 4) ** 2) / 14 + ((y - 5) ** 2) / 10 <= 1 && y < 8) return y < 4 ? "#c8c0e0" : "#8a80b0";      // left wing
+      if (((x - 14) ** 2) / 14 + ((y - 5) ** 2) / 10 <= 1 && y < 8) return y < 4 ? "#c8c0e0" : "#8a80b0";     // right wing
+      if (Math.hypot(x - 9, y - 4.5) < 2.4) {
+        if (Math.hypot(x - 10, y - 4.2) < 0.6) return "#c02020";
+        return y < 3.5 ? "#4a2a5a" : "#e8c0a0";                                                       // hair / face
+      }
+      if (((x - 9) ** 2) / 5 + ((y - 9) ** 2) / 9 <= 1) return "#8a80b0";                              // body
+      if (y > 11.5 && y < 14 && (Math.abs(x - 7.5) < 0.7 || Math.abs(x - 10.5) < 0.7)) return "#e0b020"; // talons
+      return null;
+    }, "#2a1a3a", 18, 14);
+  }
+  function harpyFeather() {
+    return shape((x, y) => {
+      const s = seg(x, y, 1, 6, 6, 1);
+      if (s.d < 1.6 * Math.sin(s.t * Math.PI) + 0.2) return s.d < 0.4 ? "#ffffff" : "#a89ad0";
+      return null;
+    }, "#2a1a3a", 7, 7);
+  }
+  function minionHawk() {
+    return shape((x, y) => {
+      if (((x - 7) ** 2) / 20 + ((y - 4) ** 2) / 5 <= 1 && y < 5) return y < 3 ? "#ffffff" : "#c8d4ec";    // wings
+      if (((x - 7) ** 2) / 10 + ((y - 6.5) ** 2) / 4 <= 1) return "#e8e4f4";                              // body
+      if (Math.hypot(x - 11.5, y - 5.5) < 1.8) return Math.hypot(x - 12, y - 5) < 0.6 ? "#1a2a50" : "#ffffff";
+      if (x > 12.8 && x < 14.5 && y > 5.3 && y < 7) return "#ffd04a";                                     // beak
+      if (x < 2.5 && y > 5.5 && y < 8) return "#8ad0ff";                                                  // tail
+      return null;
+    }, "#3a3a6a", 15, 10);
+  }
+  function minionSkull() {
+    return shape((x, y) => {
+      if (Math.hypot(x - 6, y - 5.5) < 4.6 && y < 8.5) {
+        if (Math.hypot(x - 4.2, y - 5.5) < 1.2 || Math.hypot(x - 7.8, y - 5.5) < 1.2) return "#5affd8";    // glowing sockets
+        return x + y < 9 ? "#fffaf0" : "#e6dec8";
+      }
+      if (y >= 8.5 && y < 11 && x > 3 && x < 9) return Math.floor(x) % 2 ? "#e6dec8" : "#8f846c";       // jaw
+      return null;
+    }, "#2a2418", 12, 12);
+  }
+  function minionImp() {
+    return shape((x, y) => {
+      if (seg(x, y, 3.5, 2.5, 4.5, 4.5).d < 0.6 || seg(x, y, 8.5, 2.5, 7.5, 4.5).d < 0.6) return "#2a1010";   // horns
+      if (Math.hypot(x - 6, y - 6) < 2.8) return Math.hypot(x - 7.2, y - 5.6) < 0.6 ? "#ffd04a" : "#e0482a";
+      if (((x - 6) ** 2) / 5 + ((y - 10.5) ** 2) / 6 <= 1) return "#c8303a";
+      if (((x - 1.8) ** 2) / 3 + ((y - 8) ** 2) / 4 <= 1 || ((x - 10.2) ** 2) / 3 + ((y - 8) ** 2) / 4 <= 1) return "#7a1a10";   // wings
+      return null;
+    }, "#2a0a06", 12, 14);
+  }
+
   // Builds every generated sprite. `img` holds the loaded base textures and
   // `over` holds any override PNGs that were found.
   function buildAll(img, over) {
@@ -2415,9 +2529,17 @@
       rubyHook: () => gemHook(GEMS.ruby), diamondHook: () => gemHook(GEMS.diamond),
       geodeTile: () => geodeTile(img.stone), geode, crystalBlock, crystalBlue, gasVent: () => gasVent(img.stone), monsterNest,
       minecartTrack, sporeSac, sporeBomb, mushroomStew, sporeling, fungalFloater, shardling, crystalShot, fallingRock, dustMark,
-      crystalSlime: () => slimeOf("#d8b0ff", "#9a6ae0", "#2a1050", (x, y) => (y > 5 && y < 9 && Math.abs(x - 10) < 1.2 ? "#ffffff" : null))
+      crystalSlime: () => slimeOf("#d8b0ff", "#9a6ae0", "#2a1050", (x, y) => (y > 5 && y < 9 && Math.abs(x - 10) < 1.2 ? "#ffffff" : null)),
+      // v1.23 sky
+      cloud: cloudTile, sunplate, starstoneOre: () => ore(img.stone, "#6a7aff", "#ffffff", "#2a3080"), starstoneBar: starstoneBarIcon,
+      starfallStaff: () => staff("#ffe46a", { m: "#3a4ab0", l: "#ffe46a" }),
+      stormTome: () => bookIcon("#2a5ad8", "#f4f0e0", "#8ad0ff"),
+      slimeStaff: () => staff("#6ab0ff", HANDLE), hawkStaff: () => staff("#e8e4f4", { m: "#6a6488", l: "#8ad0ff" }),
+      skullStaff: () => staff("#5affd8", { m: "#8f846c", l: "#fffaf0" }), impStaff: () => staff("#ff7a1e", { m: "#4a1010", l: "#e0482a" }),
+      flyingCarpet, arcaneBand, summonerEmblem, harpy, harpyFeather, minionHawk, minionSkull, minionImp,
+      minionSlime: () => slimeOf("#8ac8ff", "#3a7ad8", "#0e2050")
     };
-    for (const mat of ["cactus", "copper", "iron", "silver", "gold", "mythril", "bonewarden", "eyeforged", "molten"]) {
+    for (const mat of ["cactus", "copper", "iron", "silver", "gold", "mythril", "bonewarden", "eyeforged", "molten", "starweave", "plumeweave"]) {
       gen[mat + "Helmet"] = () => helmet(PAL[mat]);
       gen[mat + "Chest"] = () => chestplate(PAL[mat]);
       gen[mat + "Legs"] = () => leggings(PAL[mat]);
@@ -2442,7 +2564,8 @@
     const wallBase = { dirtWall: img.dirt, stoneWall: img.stone, woodWall: img.wood, plankWall: out.plank, brickWall: out.stoneBrick,
                        obsidianWall: out.obsidian, hellbrickWall: out.hellbrick, sandstoneWall: out.sandstone, snowWall: out.snow,
                        iceWall: out.ice, mudWall: out.mud, borealWall: out.borealPlank, mahoganyWall: out.mahoganyPlank,
-                       sandstoneBrickWall: out.sandstoneBrick, mushroomWall: out.mushroomCap, crystalWall: out.crystalBlock };
+                       sandstoneBrickWall: out.sandstoneBrick, mushroomWall: out.mushroomCap, crystalWall: out.crystalBlock,
+                       sunplateWall: out.sunplate };
     for (const k of WALL_KEYS) out[k] = darken(over[k] || wallBase[k], 0.58);
     return out;
   }

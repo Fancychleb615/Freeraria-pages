@@ -96,7 +96,11 @@
     caveDust:   { name: "Falling Dust",   w: 14, h: 6,  hp: 1,  dmg: 0,  hostile: 1, fly: 1, projectile: 1, sprite: "dustMark", life: 1.3, mark: 1, spawns: "fallingRock", drops: [] },
     fallingRock:{ name: "Falling Rock",   w: 12, h: 12, hp: 1,  dmg: 20, hostile: 1, fly: 1, projectile: 1, sprite: "fallingRock", grav: 900, draw: "rot", drops: [] },
     // the Wandering Prospector (a travelling shopkeeper deep in the caves; caves.js brings and removes him)
-    npcProspector:{ name: "Wandering Prospector", w: 12, h: 28, hp: 500, npc: 1, fireImmune: 1, stepUp: 1, kb: 0, drops: [] }
+    npcProspector:{ name: "Wandering Prospector", w: 12, h: 28, hp: 500, npc: 1, fireImmune: 1, stepUp: 1, kb: 0, drops: [] },
+    // ---- sky update (v1.23): harpies circle the sky islands and throw feathers ----
+    harpy:      { name: "Harpy",          w: 18, h: 14, hp: 60, dmg: 16, hostile: 1, fly: 1, ai: "flyer", speed: 165, swoop: 1, shoots: "harpyFeather", draw: "flap", sprite: "harpy", sky: 1,
+                  drops: [["feather", 1, 3, 1], ["starstoneOre", 1, 2, 0.2]] },
+    harpyFeather:{ name: "Harpy Feather", w: 7,  h: 7,  hp: 1,  dmg: 13, hostile: 1, fly: 1, projectile: 1, draw: "rot", sprite: "harpyFeather", drops: [] }
   };
   const TYPE_LIST = Object.keys(TYPES);
   const MAX_MOBS = 30;
@@ -876,6 +880,11 @@
           const s = spawn("boneSerpent", sx, sy, { vx: 0, vy: -150 });
           if (s) s.trail = [];
         }
+        return;
+      }
+      // high in the sky (sky islands): only harpies
+      if (py < w.surface[px] - 18) {
+        if (count((t) => t.sky) < 4 && rng() < 0.2) trySpawnAir(p, "harpy");
         return;
       }
       // surface: each biome has its own animals and monsters (see biomes.js)

@@ -390,6 +390,28 @@ old terrain exactly, so the new caves only appear in newly created worlds.
   mining gear (E / right-click to trade) before moving on.
 - Zone mobs replace skeletons inside the mushroom and crystal caves. Each zone also has its own themed chest.
 
+### Sky update (v1.23)
+New worlds are **world gen 3** = gen 2 + sky islands (added last with their own random stream, so nothing else
+moves). Gen 1 and gen 2 saves keep their terrain, so islands only appear in newly created worlds.
+- **Sky islands:** ~6 floating islands (in a 2400-wide world) of grass, dirt and soft clouds high above the surface,
+  with Starstone ore and a **sunplate shrine** holding a sky chest (starstone bars, feathers, clouds, sunplate and a
+  rare: Starfall Staff, Sky Hawk Staff, Arcane Band, Summoner Emblem or a Flying Carpet). Clouds let light through
+  and landing on one never hurts; the ground under an island stays sunlit. **Harpies** circle up there, throw
+  feathers and drop Feathers (sometimes Starstone Ore).
+- **Flying Carpet** (accessory, anvil: 20 wool + 10 feathers + 5 gold bars, or sky chests): hold Space in mid-air
+  once your jump is spent to rise on a magic carpet for 6 s (about 60 tiles), then keep holding Space to glide down
+  safely. Refills when you land.
+- **Mage:** Starfall Staff (stars drop from the sky onto the cursor, through blocks), Storm Tome (fast piercing
+  lightning), Arcane Band (+40 max mana, faster refill) and the **Starweave** set (+20% magic damage, 20% less mana
+  cost, +60 max mana). Starstone ore -> Starstone Bars at a furnace.
+- **Summoner:** minion staves call a minion that follows you and fights on its own: Slime Staff (gel + iron),
+  Sky Hawk Staff (starstone + feathers), Bone Skull Staff (ancient bone + gold, shoots), Imp Staff (hellstone +
+  demon horns at the hellforge, shoots fire). You get **1 minion slot**; the **Plumeweave** set adds 2 slots and
+  +20% minion damage, the Summoner Emblem adds 1 slot and +10%. Summoning past your limit replaces the oldest
+  minion. Mix freely: any armor works with any weapon.
+- Network: STATE carries `cp` (on a carpet) and `mn` (your minions as [type, dx, dy, facing]); minions are simulated
+  by their owner like projectiles and hit mobs through the normal MOB_HIT path.
+
 ### Progression (v1.16)
 Ore sets -> **Bone Colossus** (Bonewarden gear) -> **Eye King** (Eyeforged gear + pickaxe) -> **Underworld** (Molten).
 - **Pickaxe tiers** decide what you can mine: tier 1 (wood, cactus) copper · 2 (copper) iron · 3 (iron, silver)

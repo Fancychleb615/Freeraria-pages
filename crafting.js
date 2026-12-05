@@ -165,7 +165,25 @@
     R("sapphireHook", 1, [["sapphire", 10], ["chain", 20], ["ironBar", 3]], "anvil"),
     R("emeraldHook", 1, [["emerald", 10], ["chain", 20], ["silverBar", 3]], "anvil"),
     R("rubyHook", 1, [["ruby", 10], ["chain", 20], ["goldBar", 3]], "anvil"),
-    R("diamondHook", 1, [["diamond", 10], ["chain", 20], ["mythrilBar", 3]], "anvil")
+    R("diamondHook", 1, [["diamond", 10], ["chain", 20], ["mythrilBar", 3]], "anvil"),
+    // ---- sky update (v1.23): sky materials, the flying carpet, mage and summoner gear ----
+    R("starstoneBar", 1, [["starstoneOre", 3]], "furnace"),
+    R("sunplateWall", 4, [["sunplate", 1]], "workbench"),
+    R("flyingCarpet", 1, [["wool", 20], ["feather", 10], ["goldBar", 5]], "anvil"),
+    R("starweaveHelmet", 1, [["starstoneBar", 8], ["crystalShard", 6]], "anvil"),
+    R("starweaveChest", 1, [["starstoneBar", 12], ["crystalShard", 10]], "anvil"),
+    R("starweaveLegs", 1, [["starstoneBar", 10], ["crystalShard", 8]], "anvil"),
+    R("plumeweaveHelmet", 1, [["starstoneBar", 6], ["feather", 10]], "anvil"),
+    R("plumeweaveChest", 1, [["starstoneBar", 10], ["feather", 14]], "anvil"),
+    R("plumeweaveLegs", 1, [["starstoneBar", 8], ["feather", 12]], "anvil"),
+    R("stormTome", 1, [["starstoneBar", 10], ["feather", 6], ["crystalShard", 8]], "anvil"),
+    R("starfallStaff", 1, [["starstoneBar", 14], ["goldBar", 6]], "anvil"),
+    R("arcaneBand", 1, [["starstoneBar", 6], ["manaPotion", 3], ["crystalShard", 5]], "anvil"),
+    R("summonerEmblem", 1, [["starstoneBar", 6], ["feather", 8], ["gel", 15]], "anvil"),
+    R("slimeStaff", 1, [["gel", 35], ["ironBar", 5]], "anvil"),
+    R("hawkStaff", 1, [["starstoneBar", 8], ["feather", 14]], "anvil"),
+    R("skullStaff", 1, [["ancientBone", 10], ["goldBar", 8]], "anvil"),
+    R("impStaff", 1, [["hellstoneBar", 12], ["demonHorn", 4]], "hellforge")
   ];
 
   const ACCESSORIES = ["swiftBoots", "cloudCharm", "springBoots", "regenBand", "minerCharm", "shieldCharm"];
@@ -195,7 +213,10 @@
     mushroom:[["glowMushroom", 4, 10], ["sporeBomb", 3, 6], ["mushroomStew", 1, 3], ["healPotion", 1, 3], ["sporeSac", 2, 5],
               ["mushroom", 4, 8], ["glowstick", 4, 8]],
     mine:    [["minecartTrack", 30, 60], ["ironBar", 3, 8], ["bomb", 3, 6], ["torch", 10, 20], ["geode", 1, 3], ["rope", 15, 30],
-              ["amethyst", 1, 3], ["healPotion", 1, 2]]
+              ["amethyst", 1, 3], ["healPotion", 1, 2]],
+    // sky update: the sunplate shrines on sky islands
+    sky:     [["starstoneBar", 3, 7], ["feather", 4, 10], ["cloud", 20, 40], ["sunplate", 15, 30], ["manaPotion", 2, 4],
+              ["healPotion", 1, 3], ["crystalShard", 3, 6]]
   };
   // rare extras by chest type: at most one is added per chest (checked in order)
   const RARES = {
@@ -207,7 +228,8 @@
     pyramid: [["titanClaymore", 0.12], ["mandibleBlade", 0.3], ["cloudCharm", 0.2], ["swiftBoots", 0.2], ["goldPick", 0.12]],
     crystal: [["diamondStaff", 0.08], ["rubyHook", 0.12], ["emeraldStaff", 0.15], ["spelunkerCharm", 0.12]],
     mushroom:[["spelunkerCharm", 0.1], ["grapplingHook", 0.12], ["sapphireStaff", 0.12]],
-    mine:    [["amethystHook", 0.12], ["minerCharm", 0.12], ["spelunkerCharm", 0.08]]
+    mine:    [["amethystHook", 0.12], ["minerCharm", 0.12], ["spelunkerCharm", 0.08]],
+    sky:     [["starfallStaff", 0.3], ["hawkStaff", 0.3], ["arcaneBand", 0.25], ["summonerEmblem", 0.25], ["flyingCarpet", 0.5]]
   };
   // plus one roll on the biome's own special loot (the Underworld's shadow chests use the table above)
   const BIOME_RARES = {
@@ -223,12 +245,12 @@
     kind = POOLS[kind] ? kind : "under";
     const out = [["torch", 5 + Math.floor(rng() * 8)]];
     const pool = POOLS[kind];
-    const picks = 2 + Math.floor(rng() * 2) + (kind === "shadow" || kind === "pyramid" ? 1 : 0);
+    const picks = 2 + Math.floor(rng() * 2) + (kind === "shadow" || kind === "pyramid" || kind === "sky" ? 1 : 0);
     for (let i = 0; i < picks; i++) {
       const [id, a, b] = pool[Math.floor(rng() * pool.length)];
       out.push([id, a + Math.floor(rng() * (b - a + 1))]);
     }
-    const accChance = { surface: 0.25, under: 0.45, deep: 0.55, shadow: 0.3, pyramid: 0.5, library: 0.35, crystal: 0.3, mushroom: 0.35, mine: 0.25 }[kind];
+    const accChance = { surface: 0.25, under: 0.45, deep: 0.55, shadow: 0.3, pyramid: 0.5, library: 0.35, crystal: 0.3, mushroom: 0.35, mine: 0.25, sky: 0.3 }[kind];
     if (rng() < accChance) out.push([ACCESSORIES[Math.floor(rng() * ACCESSORIES.length)], 1]);
     for (const [id, chance] of RARES[kind]) if (rng() < chance) { out.push([id, 1]); break; }
     if (kind === "shadow" && rng() < 0.05) out.push(["moltenAbyssCore", 1]);   // ~1 in 20 Underworld chests
