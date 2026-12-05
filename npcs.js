@@ -32,6 +32,13 @@
       look: { skin: "#8a5a3a", eyes: "#1a1a2a", hair: "#2a2a2a", hairStyle: 2, shirt: "#6a6a74", pants: "#3a3a44", shoes: "#1a1a1a" },
       shop: [["ironBar", 5, 35], ["silverBar", 5, 50], ["goldBar", 5, 70], ["mythrilBar", 3, 90], ["knife", 20, 12], ["flamingArrow", 25, 20],
              ["shieldCharm", 1, 250], ["regenBand", 1, 250]]
+    },
+    // v1.22: not a resident. Turns up deep in the caves now and then (caves.js) and leaves after a few minutes.
+    prospector: {
+      mob: "npcProspector", name: "Dusty", title: "Wandering Prospector", wanderer: 1,
+      look: { skin: "#d8a47a", eyes: "#2a2a1a", hair: "#bdbdbd", hairStyle: 1, shirt: "#8a6a3a", pants: "#4a3a2a", shoes: "#2a1a10" },
+      shop: [["geode", 1, 22], ["minecartTrack", 30, 25], ["bomb", 4, 22], ["glowstick", 8, 10], ["rope", 30, 8], ["healPotion", 1, 15],
+             ["amethyst", 1, 14], ["sapphire", 1, 20], ["emerald", 1, 26], ["sporeBomb", 3, 30], ["amethystHook", 1, 220], ["spelunkerCharm", 1, 380]]
     }
   };
   const ORDER = ["merchant", "explorer", "armorer"];
@@ -94,7 +101,8 @@
     copperOre: 1, ironOre: 1, silverOre: 2, goldOre: 3, mythrilOre: 4, hellstone: 5, obsidian: 1,
     copperBar: 3, ironBar: 4, silverBar: 6, goldBar: 9, mythrilBar: 16, hellstoneBar: 24,
     batWing: 3, demonHorn: 8, serpentScale: 10, magmaGel: 3, antlionMandible: 3, ancientCloth: 4, fur: 2, frostCore: 6, stinger: 2,
-    ancientBone: 5, cursedFragment: 8, healPotion: 4, manaPotion: 3, torch: 0, arrow: 0
+    ancientBone: 5, cursedFragment: 8, healPotion: 4, manaPotion: 3, torch: 0, arrow: 0,
+    amethyst: 4, sapphire: 6, emerald: 8, ruby: 11, diamond: 16, geode: 6, sporeSac: 2, glowMushroom: 1, mushroomStew: 3, sporeBomb: 3
   };
   function value(id) {
     const it = Items.ITEMS[id];

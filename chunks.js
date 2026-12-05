@@ -19,7 +19,7 @@
     // drawn per frame instead (see main.js): air, doors, ground props, vines
     const skip = new Uint8Array(256);
     skip[T.AIR] = 1;
-    for (const [id, t] of Object.entries(TILES)) if (t.deco || t.door) skip[id] = 1;
+    for (const [id, t] of Object.entries(TILES)) if (t.deco || t.door || t.rail) skip[id] = 1;   // (minecart track: caves.js draws it)
     const opaque = new Uint8Array(256);
     for (const [id, t] of Object.entries(TILES)) if (t.opaque) opaque[id] = 1;
 

@@ -2128,7 +2128,16 @@
     colossusSkull: ["ColossusSkull.png"], colossusHand: ["ColossusHand.png"], colossusFist: ["ColossusFist.png"], boneShard: ["BoneShard.png"],
     colossusJaw: ["ColossusJaw.png"], colossusRibs: ["ColossusRibs.png"], colossusRibsOpen: ["ColossusRibsOpen.png"],
     colossusVert: ["ColossusVertebra.png"], colossusBone: ["ColossusBone.png"], shockwave: ["Shockwave.png"],
-    fallingBone: ["FallingBone.png"], boneMark: ["BoneMark.png"]
+    fallingBone: ["FallingBone.png"], boneMark: ["BoneMark.png"],
+    // ---- v1.22 caves ----
+    amethystOre: ["AmethystOre.png"], sapphireOre: ["SapphireOre.png"], emeraldOre: ["EmeraldOre.png"], rubyOre: ["RubyOre.png"], diamondOre: ["DiamondOre.png"],
+    amethyst: ["Amethyst.png"], sapphire: ["Sapphire.png"], emerald: ["Emerald.png"], ruby: ["Ruby.png"], diamond: ["Diamond.png"],
+    amethystStaff: ["AmethystStaff.png"], sapphireStaff: ["SapphireStaff.png"], emeraldStaff: ["EmeraldStaff.png"], rubyStaff: ["RubyStaff.png"], diamondStaff: ["DiamondStaff.png"],
+    amethystHook: ["AmethystHook.png"], sapphireHook: ["SapphireHook.png"], emeraldHook: ["EmeraldHook.png"], rubyHook: ["RubyHook.png"], diamondHook: ["DiamondHook.png"],
+    geodeTile: ["GeodeTile.png"], geode: ["Geode.png"], crystalBlock: ["CrystalBlock.png"], crystalBlue: ["BlueCrystal.png"], gasVent: ["GasVent.png"],
+    monsterNest: ["MonsterNest.png"], minecartTrack: ["MinecartTrack.png"], sporeSac: ["SporeSac.png"], sporeBomb: ["SporeBomb.png"], mushroomStew: ["MushroomStew.png"],
+    sporeling: ["Sporeling.png"], fungalFloater: ["FungalFloater.png"], crystalSlime: ["CrystalSlime.png"], shardling: ["Shardling.png"], crystalShot: ["CrystalShot.png"],
+    fallingRock: ["FallingRock.png"], dustMark: ["DustMark.png"], mushroomWall: ["MushroomWall.png"], crystalWall: ["CrystalWall.png"]
   };
   for (const [mat, label] of [["cactus", "Cactus"], ["copper", "Copper"], ["iron", "Iron"], ["silver", "Silver"], ["gold", "Gold"], ["mythril", "Mythril"], ["bonewarden", "Bonewarden"], ["eyeforged", "Eyeforged"], ["molten", "Molten"]]) {
     OVERRIDES[mat + "Helmet"] = [label + "Helmet.png"];
@@ -2136,7 +2145,187 @@
     OVERRIDES[mat + "Legs"] = [label + "Leggings.png"];
   }
   const WALL_KEYS = ["dirtWall", "stoneWall", "woodWall", "plankWall", "brickWall", "obsidianWall", "hellbrickWall",
-                     "sandstoneWall", "snowWall", "iceWall", "mudWall", "borealWall", "mahoganyWall", "sandstoneBrickWall"];
+                     "sandstoneWall", "snowWall", "iceWall", "mudWall", "borealWall", "mahoganyWall", "sandstoneBrickWall",
+                     "mushroomWall", "crystalWall"];
+
+
+  // ---------------------------------------------------------------- caves update (v1.22)
+  const GEMS = {
+    amethyst: { m: "#b46aff", l: "#ead2ff", d: "#5a2a9a" }, sapphire: { m: "#3a7aff", l: "#b8d4ff", d: "#1a2a8a" },
+    emerald:  { m: "#2ad870", l: "#b8ffd2", d: "#0e6a32" }, ruby:     { m: "#ff3a4a", l: "#ffc0c4", d: "#8a0e1a" },
+    diamond:  { m: "#c8f4ff", l: "#ffffff", d: "#5a9ab8" }
+  };
+  // gem ore: stone with a few faceted crystals poking out
+  function gemOre(stoneImg, G) {
+    const { c, g } = canvas();
+    g.drawImage(stoneImg, 0, 0, 16, 16);
+    for (const [x, y] of [[3, 3], [10, 2], [7, 8], [2, 11], [12, 11]]) {
+      g.fillStyle = G.d; g.fillRect(x - 1, y, 4, 2); g.fillRect(x, y - 1, 2, 4);
+      g.fillStyle = G.m; g.fillRect(x, y, 2, 2);
+      g.fillStyle = G.l; g.fillRect(x, y, 1, 1);
+    }
+    return c;
+  }
+  // a cut gem icon
+  function gemIcon(G) {
+    return shape((x, y) => {
+      const dx = Math.abs(x - 8), top = 4, mid = 7.5, bot = 14;
+      if (y < top || y > bot) return null;
+      const half = y < mid ? 3 + (y - top) * 1.4 : 6.2 * (bot - y) / (bot - mid);
+      if (dx > half) return null;
+      if (y < mid) return dx < 1.2 ? G.l : (x < 8 ? G.m : G.d);
+      return x < 8 - dx * 0.2 ? G.m : G.d;
+    }, G.d);
+  }
+  function geodeTile(stoneImg) {
+    const { c, g } = canvas();
+    g.drawImage(stoneImg, 0, 0, 16, 16);
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const d = Math.hypot(x - 7.5, y - 7.5);
+      if (d < 6.5) { g.fillStyle = d > 5.2 ? "#5a5266" : (hp(x, y, 91) > 0.55 ? "#8a7aa0" : "#74688a"); g.fillRect(x, y, 1, 1); }
+    }
+    g.fillStyle = "#c8a0ff"; g.fillRect(6, 7, 1, 1); g.fillRect(9, 5, 1, 1);
+    g.fillStyle = "#2a2230"; g.fillRect(4, 9, 3, 1); g.fillRect(6, 10, 1, 1);
+    return c;
+  }
+  function geode() {
+    return shape((x, y) => {
+      const d = Math.hypot(x - 8, y - 9);
+      if (d > 6.2) return null;
+      if (x > 8 && y < 9.5) {                     // a cracked-open wedge showing crystals
+        if (d < 4.6) return hp(Math.floor(x), Math.floor(y), 92) > 0.5 ? "#e2b8ff" : "#a050e0";
+        return "#d8d0e0";
+      }
+      return d > 5 ? "#4a4256" : (hp(Math.floor(x), Math.floor(y), 93) > 0.6 ? "#9a8ab0" : "#7a6c90");
+    });
+  }
+  function crystalBlock() {
+    return tex((x, y) => {
+      const facet = ((x + y * 2) % 11 === 0) || ((x * 2 - y + 32) % 13 === 0);
+      if (facet) return "#e8d4ff";
+      const n = hp(x, y, 94);
+      return n > 0.8 ? "#c08aff" : (n < 0.25 ? "#5a2a9a" : (x + y < 14 ? "#9a6ae0" : "#7a4ac0"));
+    });
+  }
+  function crystalBlue() {
+    return shape((x, y) => {
+      for (const [sx, sy, w] of [[7, 2, 2.4], [11.5, 6, 1.8], [3.5, 8, 1.6]]) {
+        if (y >= sy && y <= 15 && Math.abs(x - sx) <= w * (y - sy + 2) / (16 - sy + 2) + 0.4) return x < sx ? "#c8f0ff" : (x - sx < 0.8 ? "#ffffff" : "#3a9ae0");
+      }
+      return null;
+    }, "#0a2a4a");
+  }
+  function gasVent(stoneImg) {
+    const { c, g } = canvas();
+    g.drawImage(stoneImg, 0, 0, 16, 16);
+    g.fillStyle = "#2a3a1a"; g.fillRect(5, 0, 6, 5); g.fillRect(6, 5, 4, 3);
+    g.fillStyle = "#6a8a3a"; g.fillRect(4, 0, 1, 4); g.fillRect(11, 0, 1, 4);
+    g.fillStyle = "#a8d05a"; g.fillRect(7, 1, 2, 1); g.fillRect(6, 3, 1, 1); g.fillRect(9, 2, 1, 1);
+    return c;
+  }
+  function monsterNest() {
+    return shape((x, y) => {
+      const e = ((x - 8) ** 2) / 49 + ((y - 9.5) ** 2) / 42;
+      if (e > 1 || y < 3) return null;
+      if (Math.hypot(x - 8, y - 9) < 2.2) return y < 9 ? "#ffd04a" : "#ff8a1e";          // the glowing heart
+      if ((Math.floor(x) + Math.floor(y)) % 4 === 0 && e > 0.3) return "#4a1430";        // veins
+      return e > 0.75 ? "#5a1a3a" : (y < 8 ? "#a8406a" : "#7a2a4a");
+    }, "#200814");
+  }
+  function minecartTrack() {
+    return shape((x, y) => {
+      if (y >= 10 && y < 11.2) return "#c8ccd4";                                         // the rail
+      if (y >= 11.2 && y < 12) return "#6a6e78";
+      if (y >= 12 && y < 14.5 && (Math.floor(x) % 5 === 1 || Math.floor(x) % 5 === 2)) return "#8a5a2b";   // sleepers
+      return null;
+    });
+  }
+  function gemHook(G) {
+    return shape((x, y) => {
+      const r = Math.hypot(x - 11, y - 5);
+      if (r > 2.6 && r < 4.2 && !(x < 11 && y > 5)) return G.m;
+      if (Math.hypot(x - 11, y - 2) < 1.4) return G.l;
+      if (seg(x, y, 11, 5, 11, 1).d < 0.7) return G.d;
+      for (let i = 0; i < 4; i++) if (Math.hypot(x - (3 + i * 1.8), y - (14 - i * 2.2)) < 1.1) return i % 2 ? "#5a606b" : "#9aa0ab";
+      return null;
+    });
+  }
+  function sporeSac() {
+    return shape((x, y) => {
+      const d = Math.hypot(x - 8, y - 9);
+      if (d < 5.5) return Math.hypot(x - 6.5, y - 7) < 1.4 ? "#e8fff0" : (d > 4.2 ? "#4a8a5a" : "#8ad89a");
+      if (seg(x, y, 8, 3.5, 10, 1).d < 0.8) return "#4a8a5a";
+      return null;
+    }, "#163a20");
+  }
+  function sporeBomb() {
+    return shape((x, y) => {
+      const d = Math.hypot(x - 8, y - 9.5);
+      if (d < 5.2) { if (hp(Math.floor(x), Math.floor(y), 95) > 0.8) return "#d8ffb0"; return x + y < 17 ? "#7ac85a" : "#4a8a3a"; }
+      if (y > 2.5 && y < 5 && Math.abs(x - 8) < 1.5) return "#5a3a2a";
+      if (Math.hypot(x - 10, y - 2.5) < 1.1) return "#d8ffb0";
+      return null;
+    }, "#183014");
+  }
+  function mushroomStew() {
+    return shape((x, y) => {
+      if (y > 8 && y < 14.5 && Math.abs(x - 8) < 6.5 - (y - 8) * 0.35) return y < 10 ? "#d8b07a" : "#a8743f";   // bowl
+      if (y > 6 && y <= 8.5 && Math.abs(x - 8) < 6) return (Math.floor(x) % 3 === 0) ? "#3ab0f0" : "#c8783a";    // stew + glowing bits
+      if (y > 2 && y <= 6 && (Math.floor(x) === 5 || Math.floor(x) === 10) && hp(Math.floor(x), Math.floor(y), 96) > 0.3) return "rgba(230,230,240,0.8)";   // steam
+      return null;
+    }, "#3a2410");
+  }
+  // ---- cave monsters ----
+  function sporeling() {
+    return shape((x, y) => {
+      const cap = ((x - 8) ** 2) / 49 + ((y - 6) ** 2) / 20;
+      if (cap <= 1 && y <= 7.5) { if ([[5, 4], [10, 3.5], [8, 6]].some(([sx, sy]) => Math.hypot(x - sx, y - sy) < 1.1)) return "#c8f4ff"; return y < 4 ? "#5a9af0" : "#3a7ad8"; }
+      if (y > 7.5 && y < 13.5 && Math.abs(x - 8) < 3.2) {
+        if ((Math.hypot(x - 6.8, y - 10) < 0.8) || (Math.hypot(x - 9.4, y - 10) < 0.8)) return "#1a1a2a";
+        return "#e8ecf4";
+      }
+      if (y >= 13.5 && y < 16 && (Math.abs(x - 6) < 1 || Math.abs(x - 10) < 1)) return "#c8d0e0";
+      return null;
+    }, "#0e1a3a");
+  }
+  function fungalFloater() {
+    return shape((x, y) => {
+      const bell = ((x - 8) ** 2) / 42 + ((y - 6) ** 2) / 22;
+      if (bell <= 1 && y <= 8) return Math.hypot(x - 6, y - 4) < 1.5 ? "#e0f8ff" : (bell > 0.6 ? "#2a7ab8" : "#5ac0f0");
+      for (const tx of [4, 7, 10, 13]) if (y > 8 && y < 15 && Math.abs(x - tx + Math.sin(y * 0.9 + tx) * 0.8) < 0.6) return "#8ad8ff";
+      return null;
+    }, "#0a2a4a");
+  }
+  function shardling() {
+    return shape((x, y) => {
+      if (y > 10 && y < 15 && Math.abs(x - 8) < 6 - (y - 10) * 0.4) return (Math.floor(x) % 3 === 0) ? "#3a3448" : "#5a5268";   // rocky shell
+      for (const [sx, sy, w, col] of [[8, 1, 2, "#c08aff"], [4, 4, 1.4, "#9a6ae0"], [12, 4, 1.4, "#e2b8ff"]]) {
+        if (y >= sy && y <= 11 && Math.abs(x - sx) <= w * (y - sy + 1.5) / (11 - sy + 1.5) + 0.4) return x < sx ? col : "#7a4ac0";
+      }
+      if (Math.hypot(x - 8, y - 12.5) < 1) return "#ffd04a";
+      return null;
+    }, "#1a0e2a");
+  }
+  function crystalShot() {
+    return shape((x, y) => {
+      const s = seg(x, y, 1, 4, 7, 4);
+      if (s.d < 1.8 * Math.sin(s.t * Math.PI) + 0.2) return s.d < 0.6 ? "#ffffff" : "#c08aff";
+      return null;
+    }, "#3a1060", 8, 8);
+  }
+  function fallingRock() {
+    return shape((x, y) => {
+      const d = Math.hypot(x - 6, y - 6);
+      if (d > 5) return null;
+      return hp(Math.floor(x), Math.floor(y), 97) > 0.7 ? "#9a9aa4" : (x + y < 11 ? "#7d7d86" : "#5a5a62");
+    }, "#1b1822", 12, 12);
+  }
+  // falling dust: the warning before a cave-in rock drops
+  function dustMark() {
+    const { c, g } = canvas(14, 6);
+    for (let i = 0; i < 10; i++) { g.fillStyle = i % 2 ? "rgba(200,190,170,0.9)" : "rgba(150,140,120,0.9)"; g.fillRect((i * 5) % 13, (i * 3) % 6, 1, 1); }
+    return c;
+  }
 
   // Builds every generated sprite. `img` holds the loaded base textures and
   // `over` holds any override PNGs that were found.
@@ -2213,7 +2402,20 @@
       giantEye: () => giantEye(false), giantEyeMaw: () => giantEye(true), eyeBolt, eyeArtifact, eyeStaff,
       bucket: () => bucketIcon(null), waterBucket: () => bucketIcon("#2f6fd8", "#8ac4ff"), lavaBucket: () => bucketIcon("#ff6a1e", "#ffd04a"),
       colossusSkull, colossusHand, colossusFist, boneShard, colossusJaw, colossusRibs: () => colossusRibs(false),
-      colossusRibsOpen: () => colossusRibs(true), colossusVert, colossusBone, shockwave, fallingBone, boneMark
+      colossusRibsOpen: () => colossusRibs(true), colossusVert, colossusBone, shockwave, fallingBone, boneMark,
+      // v1.22 caves
+      amethystOre: () => gemOre(img.stone, GEMS.amethyst), sapphireOre: () => gemOre(img.stone, GEMS.sapphire),
+      emeraldOre: () => gemOre(img.stone, GEMS.emerald), rubyOre: () => gemOre(img.stone, GEMS.ruby), diamondOre: () => gemOre(img.stone, GEMS.diamond),
+      amethyst: () => gemIcon(GEMS.amethyst), sapphire: () => gemIcon(GEMS.sapphire), emerald: () => gemIcon(GEMS.emerald),
+      ruby: () => gemIcon(GEMS.ruby), diamond: () => gemIcon(GEMS.diamond),
+      amethystStaff: () => staff(GEMS.amethyst.m, { m: "#6a4a2a", l: "#c8a070" }), sapphireStaff: () => staff(GEMS.sapphire.m, { m: "#6a4a2a", l: "#b4bac4" }),
+      emeraldStaff: () => staff(GEMS.emerald.m, { m: "#5a5a64", l: "#d8dde6" }), rubyStaff: () => staff(GEMS.ruby.m, { m: "#a57510", l: "#fff1a6" }),
+      diamondStaff: () => staff(GEMS.diamond.m, { m: "#187a66", l: "#b6fff0" }),
+      amethystHook: () => gemHook(GEMS.amethyst), sapphireHook: () => gemHook(GEMS.sapphire), emeraldHook: () => gemHook(GEMS.emerald),
+      rubyHook: () => gemHook(GEMS.ruby), diamondHook: () => gemHook(GEMS.diamond),
+      geodeTile: () => geodeTile(img.stone), geode, crystalBlock, crystalBlue, gasVent: () => gasVent(img.stone), monsterNest,
+      minecartTrack, sporeSac, sporeBomb, mushroomStew, sporeling, fungalFloater, shardling, crystalShot, fallingRock, dustMark,
+      crystalSlime: () => slimeOf("#d8b0ff", "#9a6ae0", "#2a1050", (x, y) => (y > 5 && y < 9 && Math.abs(x - 10) < 1.2 ? "#ffffff" : null))
     };
     for (const mat of ["cactus", "copper", "iron", "silver", "gold", "mythril", "bonewarden", "eyeforged", "molten"]) {
       gen[mat + "Helmet"] = () => helmet(PAL[mat]);
@@ -2240,7 +2442,7 @@
     const wallBase = { dirtWall: img.dirt, stoneWall: img.stone, woodWall: img.wood, plankWall: out.plank, brickWall: out.stoneBrick,
                        obsidianWall: out.obsidian, hellbrickWall: out.hellbrick, sandstoneWall: out.sandstone, snowWall: out.snow,
                        iceWall: out.ice, mudWall: out.mud, borealWall: out.borealPlank, mahoganyWall: out.mahoganyPlank,
-                       sandstoneBrickWall: out.sandstoneBrick };
+                       sandstoneBrickWall: out.sandstoneBrick, mushroomWall: out.mushroomCap, crystalWall: out.crystalBlock };
     for (const k of WALL_KEYS) out[k] = darken(over[k] || wallBase[k], 0.58);
     return out;
   }

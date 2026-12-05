@@ -148,7 +148,24 @@
     R("cursedVoidIris", 1, [["cursedFragment", 20], ["hellstoneBar", 8]], "hellforge"),
     R("moltenAbyssCore", 1, [["hellstoneBar", 40], ["obsidian", 30], ["magmaGel", 20], ["demonHorn", 6], ["serpentScale", 6]], "hellforge"),
     R("abyssalCompass", 1, [["hellstoneBar", 6], ["obsidian", 10], ["magmaGel", 3]], "hellforge"),
-    R("hellPlatform", 2, [["hellbrick", 1]], "hellforge")
+    R("hellPlatform", 2, [["hellbrick", 1]], "hellforge"),
+    // ---- caves update (v1.22) ----
+    R("minecartTrack", 20, [["ironBar", 1], ["wood", 2]], "anvil"),
+    R("crystalBlock", 2, [["crystalShard", 1], ["stone", 2]], "workbench"),
+    R("crystalWall", 4, [["crystalBlock", 1]], "workbench"),
+    R("mushroomWall", 4, [["glowMushroom", 1], ["mud", 1]], "workbench"),
+    R("sporeBomb", 3, [["sporeSac", 3], ["gel", 2]], "workbench"),
+    R("mushroomStew", 1, [["glowMushroom", 3], ["mushroom", 2]], "workbench"),
+    R("amethystStaff", 1, [["amethyst", 8], ["copperBar", 6]], "anvil"),
+    R("sapphireStaff", 1, [["sapphire", 8], ["ironBar", 6]], "anvil"),
+    R("emeraldStaff", 1, [["emerald", 8], ["silverBar", 6]], "anvil"),
+    R("rubyStaff", 1, [["ruby", 8], ["goldBar", 6]], "anvil"),
+    R("diamondStaff", 1, [["diamond", 8], ["mythrilBar", 4], ["crystalShard", 6]], "anvil"),
+    R("amethystHook", 1, [["amethyst", 10], ["chain", 20], ["copperBar", 3]], "anvil"),
+    R("sapphireHook", 1, [["sapphire", 10], ["chain", 20], ["ironBar", 3]], "anvil"),
+    R("emeraldHook", 1, [["emerald", 10], ["chain", 20], ["silverBar", 3]], "anvil"),
+    R("rubyHook", 1, [["ruby", 10], ["chain", 20], ["goldBar", 3]], "anvil"),
+    R("diamondHook", 1, [["diamond", 10], ["chain", 20], ["mythrilBar", 3]], "anvil")
   ];
 
   const ACCESSORIES = ["swiftBoots", "cloudCharm", "springBoots", "regenBand", "minerCharm", "shieldCharm"];
@@ -171,7 +188,14 @@
     library: [["manaPotion", 2, 4], ["healPotion", 1, 3], ["glowstick", 6, 12], ["crystalShard", 3, 6], ["silverBar", 3, 6],
               ["goldBar", 2, 4], ["bookshelf", 1, 2], ["glowMushroom", 3, 6]],
     pyramid: [["goldBar", 4, 9], ["silverBar", 4, 8], ["healPotion", 2, 3], ["manaPotion", 1, 2], ["antlionMandible", 2, 4],
-              ["ancientCloth", 2, 4], ["sandstoneBrick", 20, 40], ["flamingArrow", 20, 40], ["bomb", 3, 6]]
+              ["ancientCloth", 2, 4], ["sandstoneBrick", 20, 40], ["flamingArrow", 20, 40], ["bomb", 3, 6]],
+    // caves update: crystal caverns, mushroom caves and the supply chests at the start of minecart lines
+    crystal: [["amethyst", 2, 5], ["sapphire", 2, 4], ["emerald", 1, 3], ["ruby", 1, 2], ["geode", 2, 4], ["crystalShard", 4, 10],
+              ["manaPotion", 1, 3], ["crystalBlock", 15, 30]],
+    mushroom:[["glowMushroom", 4, 10], ["sporeBomb", 3, 6], ["mushroomStew", 1, 3], ["healPotion", 1, 3], ["sporeSac", 2, 5],
+              ["mushroom", 4, 8], ["glowstick", 4, 8]],
+    mine:    [["minecartTrack", 30, 60], ["ironBar", 3, 8], ["bomb", 3, 6], ["torch", 10, 20], ["geode", 1, 3], ["rope", 15, 30],
+              ["amethyst", 1, 3], ["healPotion", 1, 2]]
   };
   // rare extras by chest type: at most one is added per chest (checked in order)
   const RARES = {
@@ -180,7 +204,10 @@
     under:   [["grapplingHook", 0.1], ["greatblade", 0.06], ["spelunkerCharm", 0.06], ["ironSpear", 0.1], ["silverBow", 0.08], ["ironPick", 0.08], ["sparkWand", 0.08]],
     deep:    [["titanClaymore", 0.06], ["spelunkerCharm", 0.08], ["grapplingHook", 0.08], ["mythrilChakram", 0.08], ["mythrilSpear", 0.06], ["sparkWand", 0.1], ["goldPick", 0.06]],
     shadow:  [["doombringer", 0.12], ["infernoStaff", 0.22], ["hellBow", 0.15], ["flamarang", 0.12], ["fierySword", 0.08], ["obsidianSkull", 0.25], ["lavaCharm", 0.1]],
-    pyramid: [["titanClaymore", 0.12], ["mandibleBlade", 0.3], ["cloudCharm", 0.2], ["swiftBoots", 0.2], ["goldPick", 0.12]]
+    pyramid: [["titanClaymore", 0.12], ["mandibleBlade", 0.3], ["cloudCharm", 0.2], ["swiftBoots", 0.2], ["goldPick", 0.12]],
+    crystal: [["diamondStaff", 0.08], ["rubyHook", 0.12], ["emeraldStaff", 0.15], ["spelunkerCharm", 0.12]],
+    mushroom:[["spelunkerCharm", 0.1], ["grapplingHook", 0.12], ["sapphireStaff", 0.12]],
+    mine:    [["amethystHook", 0.12], ["minerCharm", 0.12], ["spelunkerCharm", 0.08]]
   };
   // plus one roll on the biome's own special loot (the Underworld's shadow chests use the table above)
   const BIOME_RARES = {
@@ -201,7 +228,7 @@
       const [id, a, b] = pool[Math.floor(rng() * pool.length)];
       out.push([id, a + Math.floor(rng() * (b - a + 1))]);
     }
-    const accChance = { surface: 0.25, under: 0.45, deep: 0.55, shadow: 0.3, pyramid: 0.5, library: 0.35 }[kind];
+    const accChance = { surface: 0.25, under: 0.45, deep: 0.55, shadow: 0.3, pyramid: 0.5, library: 0.35, crystal: 0.3, mushroom: 0.35, mine: 0.25 }[kind];
     if (rng() < accChance) out.push([ACCESSORIES[Math.floor(rng() * ACCESSORIES.length)], 1]);
     for (const [id, chance] of RARES[kind]) if (rng() < chance) { out.push([id, 1]); break; }
     if (kind === "shadow" && rng() < 0.05) out.push(["moltenAbyssCore", 1]);   // ~1 in 20 Underworld chests

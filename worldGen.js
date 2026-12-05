@@ -66,8 +66,12 @@
   }
 
   // ---- Generation ----
-  function generate(seed, Wreq, Hreq) {
+  // gen: world generation version. 1 = before v1.22 (kept for old saves, so their terrain doesn't change),
+  // 2 = the caves update (crystal caverns, mushroom caves, gems, geodes, nests, gas vents, minecart lines).
+  const LATEST_GEN = 2;
+  function generate(seed, Wreq, Hreq, genReq) {
     seed = seed | 0;
+    const gen = genReq === 1 ? 1 : LATEST_GEN;
     const W = clampInt(Wreq || DEFAULT_W, 1000, 4000, DEFAULT_W), H = clampInt(Hreq || DEFAULT_H, 260, 400, DEFAULT_H);
     const k = H / 300;                          // depth scale
     const tiles = new Uint8Array(W * H);
@@ -270,6 +274,7 @@
     const mark = (name, x0, x1, y0, y1) => { used.push([x0, x1, y0, y1]); built.push([x0, x1, y0, y1]); structures.push({ name, x: Math.round((x0 + x1) / 2), y: Math.round((y0 + y1) / 2) }); };
     const groundAt = (x0, x1) => { let g = 0; for (let x = x0; x <= x1; x++) g = Math.max(g, surface[x]); return g; };
     const nearMouth = (x0, x1) => caveMouths.some((m) => m > x0 - 12 && m < x1 + 12);
+    const caveCtx = { W, H, k, seed, tiles, walls, liquid, surface, ashTop, rng, fbm2, scaleN, free, mark, used, chests, spawnX, inb };
 
     // ONE starter house next to spawn
     {
@@ -330,6 +335,10 @@
         made++;
       }
     }
+
+    // caves update: crystal caverns, mushroom caves and monster nests claim their space first
+    const caveZones = gen >= 2 ? CaveGen.zones(caveCtx) : [];
+    const nests = gen >= 2 ? CaveGen.nests(caveCtx) : [];
 
     // underground structures
     const deepY = (x0, x1, minD, maxD) => {
@@ -403,6 +412,9 @@
       for (const [xx, yy] of fill) liquid[idx(xx, yy)] = 24;
       pools++;
     }
+
+    // caves update: gems, geodes and gas vents in the rock, then the minecart lines
+    if (gen >= 2) { CaveGen.minerals(caveCtx); CaveGen.rails(caveCtx); }
 
     // Underworld: bridges over lava, towers and fortresses on the ash floor
     for (const l of lakes) {
@@ -525,9 +537,9 @@
     let hellTop = 0; for (let x = 0; x < W; x++) hellTop += hellCeil[x];
     hellTop = Math.round(hellTop / W) - 6;
     let hellCeilMin = H; for (let x = 0; x < W; x++) hellCeilMin = Math.min(hellCeilMin, hellCeil[x]);
-    return { W, H, seed, tiles, walls, liquid, surface, spawnX, chests, chestTags, spawners, structures, lakes, caveMouths, sanctum,
+    return { W, H, seed, gen, caveZones, nests, tiles, walls, liquid, surface, spawnX, chests, chestTags, spawners, structures, lakes, caveMouths, sanctum,
              hellTop, hellCeilMin, ashTop, hellCeil, hellFloor, biome, biomeW };
   }
 
-  window.WorldGen = { W: DEFAULT_W, H: DEFAULT_H, T, generate, chestRng, chestKind, mulberry32, hash2, buildCabin: S.buildCabin };
+  window.WorldGen = { W: DEFAULT_W, H: DEFAULT_H, T, LATEST_GEN, generate, chestRng, chestKind, mulberry32, hash2, buildCabin: S.buildCabin };
 })();

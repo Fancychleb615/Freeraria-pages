@@ -369,6 +369,27 @@ its pupil toward its target. 3200 HP solo, 30 contact damage, a bit faster than 
   `window.Freeraria` debug API (reads as undefined) are disabled in online rooms. Only the host may change the time of day
   (TIME packets from anyone else are ignored).
 
+### Caves update (v1.22)
+New worlds are generated with **world gen 2** (`world.gen`). Worlds saved before v1.22 are gen 1 and keep their
+old terrain exactly, so the new caves only appear in newly created worlds.
+- **Minecart lines:** long rail lines underground (tunnels, wooden trestles over gaps, torches, a "mine" chest at
+  the start). Right-click a rail to ride: A / D speed up, Space jumps, S gets out, right-click again also gets out.
+  Slopes speed you up, a fast cart rams monsters, and flying off the end of a line can hop you out.
+  Craft *Minecart Track* x20 at an anvil to lay your own.
+- **Gems and geodes:** amethyst, sapphire, emerald, ruby and diamond ore (deeper = rarer, need a better pickaxe).
+  Geodes (in the rock and from nests) crack open with a left-click for 2-3 gems, sometimes shards or coins.
+  Anvil: **gem staffs** (8 gems + a bar, 13-27 damage bolts) and **gem hooks** (10 gems + 20 chain + a bar,
+  range 380-520, coloured chain).
+- **Mushroom caves:** glowing giant mushrooms, gas vents (a cloud puffs 3 s of every 9 and hurts 7 per 0.6 s),
+  Sporelings and Fungal Floaters, Spore Sacs -> Spore Bombs (poison cloud) and Mushroom Stew.
+- **Crystal caverns:** crystal walls, packed gem ore, big geodes, Crystal Slimes and Shardlings (turrets that lob
+  crystal shards). Crystal Blocks and Crystal Walls to build with.
+- **Cave events (host):** cave-ins in tunnels (dust warnings, then falling rocks, 20 damage), Monster Nests
+  (keep spawning the local monsters while you're near; break one for coins, geodes, a gem and maybe a potion),
+  and **Dusty the Wandering Prospector**, who sometimes sets up camp near someone deep underground and sells
+  mining gear (E / right-click to trade) before moving on.
+- Zone mobs replace skeletons inside the mushroom and crystal caves. Each zone also has its own themed chest.
+
 ### Progression (v1.16)
 Ore sets -> **Bone Colossus** (Bonewarden gear) -> **Eye King** (Eyeforged gear + pickaxe) -> **Underworld** (Molten).
 - **Pickaxe tiers** decide what you can mine: tier 1 (wood, cactus) copper · 2 (copper) iron · 3 (iron, silver)

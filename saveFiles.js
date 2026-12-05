@@ -98,7 +98,8 @@
     const bd = (Array.isArray(world.bd) ? world.bd : []).filter((b) => b === "boneColossus" || b === "giantEye" || b === "abyssWall");
     const clock = world.clock === undefined ? 8 / 24 : +world.clock;
     if (!Number.isFinite(clock) || clock < 0 || clock > 1000000) throw new Error("World file contains invalid time data.");
-    return { seed: world.seed | 0, W, H, mods: modList, wmods: wallList, lmods: liquids, ct: chests, dr: drops, ex: world.ex || "", clock, mk, bd };
+    const gen = world.gen === 2 ? 2 : 1;                 // files from before v1.22 have no gen: they keep the old terrain
+    return { seed: world.seed | 0, W, H, mods: modList, wmods: wallList, lmods: liquids, ct: chests, dr: drops, ex: world.ex || "", clock, mk, bd, gen };
   }
 
   function validatePlayer(data) {
