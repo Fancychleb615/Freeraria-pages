@@ -40,7 +40,36 @@
           if (w) {
             const wd = WALLS[w];
             let wk = wd.tex;
-            if (wd.auto) wk += "_" + ((y > 0 && walls[i - W] === w ? 1 : 0) | (x < W - 1 && walls[i + 1] === w ? 2 : 0) | (y < H - 1 && walls[i + W] === w ? 4 : 0) | (x > 0 && walls[i - 1] === w ? 8 : 0)) + "_" + ((x & 1) | ((y & 1) << 1));
+            if (wd.auto) {
+              const wu = y > 0 ? walls[i - W] : 0, wr = x < W - 1 ? walls[i + 1] : 0, wdn = y < H - 1 ? walls[i + W] : 0, wl = x > 0 ? walls[i - 1] : 0;
+              let m = (wu === w ? 1 : 0) | (wr === w ? 2 : 0) | (wdn === w ? 4 : 0) | (wl === w ? 8 : 0);
+              if (wd.round && (m & 5) !== 5 && (m & 10) !== 10) {
+                // an edge that steps on diagonally (diamonds, octagons): cut that corner off along the slope
+                const at = (dx, dy) => { const xx = x + dx, yy = y + dy; return xx >= 0 && yy >= 0 && xx < W && yy < H && walls[yy * W + xx] === w; };
+                const ul = at(-1, -1), ur = at(1, -1), dl = at(-1, 1), dr = at(1, 1);
+                if (!(m & 1) && !(m & 8) && (dl || ur)) m |= 16;
+                if (!(m & 1) && !(m & 2) && (dr || ul)) m |= 32;
+                if (!(m & 4) && !(m & 8) && (ul || dr)) m |= 64;
+                if (!(m & 4) && !(m & 2) && (ur || dl)) m |= 128;
+              }
+              const ph = (x & 1) | ((y & 1) << 1);
+              wk += "_" + m + "_" + ph;
+              if (!images[wk] && window.Sprites) images[wk] = Sprites.glassVariant(wd.tex, m, ph);
+              // rounded-off corners: show the wall around the window there (not the sky)
+              if (wd.round) {
+                const C = TS * 6 / 16, F = TS + 1;
+                const fill = (a, b) => (a && a !== w && !WALLS[a].auto ? a : b && b !== w && !WALLS[b].auto ? b : 0);
+                const corners = [[!(m & 1) && !(m & 8), fill(wu, wl), px, py, 1, 1, m & 16], [!(m & 1) && !(m & 2), fill(wu, wr), px + TS, py, -1, 1, m & 32],
+                                 [!(m & 4) && !(m & 8), fill(wdn, wl), px, py + TS, 1, -1, m & 64], [!(m & 4) && !(m & 2), fill(wdn, wr), px + TS, py + TS, -1, -1, m & 128]];
+                for (const [open, nw, cx0, cy0, sx, sy, full] of corners) {
+                  if (!open || !nw) continue;
+                  const L = full ? F : C;
+                  g.save(); g.beginPath(); g.moveTo(cx0, cy0); g.lineTo(cx0 + sx * L, cy0); g.lineTo(cx0, cy0 + sy * L); g.closePath(); g.clip();
+                  g.drawImage(images[WALLS[nw].tex], px, py, TS, TS);
+                  g.restore();
+                }
+              }
+            }
             g.drawImage(images[wk] || images[wd.tex], px, py, TS, TS);
           }
           else if (y > surface[x] && y < hellCeil[x]) { g.fillStyle = "#120e0b"; g.fillRect(px, py, TS, TS); }
