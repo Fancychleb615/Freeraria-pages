@@ -390,6 +390,19 @@ old terrain exactly, so the new caves only appear in newly created worlds.
   mining gear (E / right-click to trade) before moving on.
 - Zone mobs replace skeletons inside the mushroom and crystal caves. Each zone also has its own themed chest.
 
+### Builder's update, oceans and new music (v1.25)
+New worlds are **world gen 4** = gen 3 + oceans (`oceanGen.js`). Older saves keep their terrain.
+- **Oceans** at both ends of the world (about 110 tiles each in a 2400-wide world): the land slopes down into a sandy
+  beach, then the sea gets deeper toward the edge (about 35 tiles at the very end). Buildings are kept out of the
+  ocean strips; caves under the sea floor are sealed so the sea doesn't drain into them.
+- **Building blocks:** Glass (furnace: 2 sand) and Wooden Windows (workbench: 2 glass + 1 plank = 2) are solid but
+  see-through, Red Brick (furnace: 2 dirt + 1 stone = 2), Roof Shingles (workbench: 2 planks + 2 stone = 4), Polished
+  Stone (furnace: 2 stone), Wooden Fence (workbench: 2 planks = 4, you walk through it) and the Hanging Lantern
+  (anvil: 1 iron bar + 1 torch, hangs under a block or platform, bright light).
+- **Walls:** Glass Wall (1 glass = 4) is see-through and lets sunlight in; Red Brick Wall and Polished Stone Wall.
+- **Music:** `audio/ocean.mp3` on the beaches and seas, `audio/hell.mp3` while exploring the Underworld and
+  `audio/hellfight.mp3` for 12 s after a fight there (and for the Abyssal Wall).
+
 ### Laptop controls (v1.24.1)
 `laptop.js` guesses when you're on a laptop (touchpad-style scrolling, or a battery that isn't full and plugged in)
 and offers touchpad-friendly controls once per browser. Turn them on or off any time in Settings (Esc). Phones and

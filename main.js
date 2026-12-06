@@ -286,6 +286,7 @@
       if (m.st === 5) dmg *= 2; else if (strings) dmg = Math.max(1, Math.round(dmg * 0.4));
     }
     if (m.type === "shadowCopy" && (m.st & 4)) dmg *= 2;          // limp puppets break easily
+    if (Mobs.TYPES[m.type].hostile && !Mobs.TYPES[m.type].projectile) hellFight();
     if (m.type === "abyssWall" || (m.type === "boneColossus" && [...mobs.all()].some((h) => h.type === "colossusHand"))) {   // shielded: hit the weak points
       if (!m.immuneT || time - m.immuneT > 0.4) { floatText(m.x + m.w / 2, m.y - 2, "immune", "#a8a8b8"); m.immuneT = time; }
       return;
@@ -763,6 +764,7 @@
       if (it.tile === T.ROPE && !(isSolid(tx, ty - 1) || climbable(up) || up === T.PLATFORM || climbable(getTile(tx, ty + 1)))) return false;
       // chains hang from blocks, platforms or other chains, or can be fixed to a background wall
       if (it.tile === T.CHAIN && !(isSolid(tx, ty - 1) || climbable(up) || up === T.PLATFORM || getWall(tx, ty) || climbable(getTile(tx, ty + 1)))) return false;
+      if (d.hangs && !(isSolid(tx, ty - 1) || up === T.PLATFORM || up === T.HELL_PLATFORM)) { toast("Lanterns hang under a block or platform", "lanternhang"); return false; }
       if (!d.solid && liquidAt(tx, ty)) { toast("Can't place that in " + (waterAt(tx, ty) ? "water" : "lava"), "inlava"); return false; }
       const touching = getWall(tx, ty) || getTile(tx - 1, ty) || getTile(tx + 1, ty) || getTile(tx, ty - 1) || getTile(tx, ty + 1);
       if (!touching) return false;
@@ -1000,6 +1002,7 @@
     const real = Math.max(1, Math.round(dmg - defense() * 0.5));
     player.hp -= real;
     player.hurt = 0.3; player.lastHurt = time;
+    hellFight();
     const kb = hasEffect("shield") ? 0.3 : 1;
     player.vx = kx * kb; player.vy = ky * kb; player.onGround = false;
     spawnDmg(player.x + 6, player.y - 4, real, "player");
@@ -2761,7 +2764,19 @@
       if (m.type === "boneColossus") return "boss";
     }
     const p = shrinePedestalHere();
-    return p && getTile(p[0], p[1]) === T.SWORD_PEDESTAL ? "silent" : "";
+    if (p && getTile(p[0], p[1]) === T.SWORD_PEDESTAL) return "silent";
+    // places: the Underworld (calm, or its fight theme for a while after a fight) and the oceans
+    const tx = clamp(Math.floor((player.x + 6) / TS), 0, world.W - 1), ty = Math.floor((player.y + 14) / TS);
+    if (world.hellCeil && ty > world.hellCeil[tx] - 4) return time < hellFightUntil ? "hellFight" : "hell";
+    if ((world.oceans || []).some((o) => tx >= o.x0 && tx <= o.x1 && ty < o.sea + 50)) return "ocean";
+    return "";
+  }
+  let hellFightUntil = -99;
+  // a fight in the Underworld: switch to its fight music for a while
+  function hellFight() {
+    if (!world || !world.hellCeil) return;
+    const tx = clamp(Math.floor((player.x + 6) / TS), 0, world.W - 1);
+    if ((player.y + 14) / TS > world.hellCeil[tx] - 4) hellFightUntil = time + 12;
   }
   // the pedestal [x, y] of the Sword Shrine you're standing in, or null
   function shrinePedestalHere() {
@@ -3347,7 +3362,7 @@
         sendLook();
         toast(info.host ? "Room \"" + info.room + "\" created. Click the room code (top right) to copy it." : "Joined room \"" + info.room + "\"");
       },
-      onWorld: (c) => buildWorld(c.seed, c.mods || [], c.wmods || [], c.lmods || [], c.ex || "", c.W, c.H, c.ct || [], c.dr || [], c.clock, c.mk || [], c.bd || [], [1, 2, 3].includes(c.gen) ? c.gen : 2),
+      onWorld: (c) => buildWorld(c.seed, c.mods || [], c.wmods || [], c.lmods || [], c.ex || "", c.W, c.H, c.ct || [], c.dr || [], c.clock, c.mk || [], c.bd || [], [1, 2, 3, 4].includes(c.gen) ? c.gen : 2),
       getWorldForSync: worldForSync,
       onState: (actor, d) => {
         if (!running) return;
