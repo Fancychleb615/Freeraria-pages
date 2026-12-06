@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Freeraria – test build</title>
-  <link rel="stylesheet" href="./style.css?v=40">
+  <link rel="stylesheet" href="./style.css?v=41">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -82,6 +82,7 @@
     </div>
     <label>Zoom <input type="range" id="zoomRange" min="1" max="6" step="1"></label>
     <label class="small"><input type="checkbox" id="showHelp"> show controls at the bottom</label>
+    <label id="laptopRow" class="small"><input type="checkbox" id="laptopMode"> laptop controls (touchpad): hold Shift = use, hold C = place / open, smart cursor mining, calmer scrolling, pinch to zoom</label>
     <label class="small">Music volume <input type="range" id="musicVol" min="0" max="100" step="1"> <span id="musicVolText"></span></label>
     <label class="small"><input type="checkbox" id="musicMute"> mute music</label>
     <label id="mapRevealRow" class="small"><input type="checkbox" id="mapReveal"> reveal the whole map (no fog of war)</label>
@@ -192,34 +193,35 @@
   </script>
 
   <!-- bump ?v= on every update so browsers fetch the new files -->
-  <script src="./config.js?v=40"></script>
-  <script src="./accessories.js?v=40"></script>
-  <script src="./items.js?v=40"></script>
-  <script src="./crafting.js?v=40"></script>
-  <script src="./sprites.js?v=40"></script>
-  <script src="./assets.js?v=40"></script>
-  <script src="./structures.js?v=40"></script>
-  <script src="./biomes.js?v=40"></script>
-  <script src="./caveGen.js?v=40"></script>
-<script src="./skyGen.js?v=40"></script>
-  <script src="./worldGen.js?v=40"></script>
-  <script src="./liquids.js?v=40"></script>
-  <script src="./lighting.js?v=40"></script>
-  <script src="./chunks.js?v=40"></script>
-  <script src="./backdrop.js?v=40"></script>
-  <script src="./mapUI.js?v=40"></script>
-  <script src="./character.js?v=40"></script>
-  <script src="./drops.js?v=40"></script>
-  <script src="./storage.js?v=40"></script>
-  <script src="./saveFiles.js?v=40"></script>
-  <script src="./npcs.js?v=40"></script>
-  <script src="./mobs.js?v=40"></script>
-  <script src="./caves.js?v=40"></script>
-<script src="./minions.js?v=40"></script>
-  <script src="./chatfilter.js?v=40"></script>
-  <script src="./network.js?v=40"></script>
-  <script src="./audio.js?v=40"></script>
-  <script src="./ui.js?v=40"></script>
-  <script src="./main.js?v=40"></script>
+  <script src="./config.js?v=41"></script>
+  <script src="./accessories.js?v=41"></script>
+  <script src="./items.js?v=41"></script>
+  <script src="./crafting.js?v=41"></script>
+  <script src="./sprites.js?v=41"></script>
+  <script src="./assets.js?v=41"></script>
+  <script src="./structures.js?v=41"></script>
+  <script src="./biomes.js?v=41"></script>
+  <script src="./caveGen.js?v=41"></script>
+<script src="./skyGen.js?v=41"></script>
+  <script src="./worldGen.js?v=41"></script>
+  <script src="./liquids.js?v=41"></script>
+  <script src="./lighting.js?v=41"></script>
+  <script src="./chunks.js?v=41"></script>
+  <script src="./backdrop.js?v=41"></script>
+  <script src="./mapUI.js?v=41"></script>
+  <script src="./character.js?v=41"></script>
+  <script src="./drops.js?v=41"></script>
+  <script src="./storage.js?v=41"></script>
+  <script src="./saveFiles.js?v=41"></script>
+  <script src="./npcs.js?v=41"></script>
+  <script src="./mobs.js?v=41"></script>
+  <script src="./caves.js?v=41"></script>
+<script src="./minions.js?v=41"></script>
+  <script src="./chatfilter.js?v=41"></script>
+  <script src="./network.js?v=41"></script>
+  <script src="./audio.js?v=41"></script>
+  <script src="./laptop.js?v=41"></script>
+  <script src="./ui.js?v=41"></script>
+  <script src="./main.js?v=41"></script>
 </body>
 </html>

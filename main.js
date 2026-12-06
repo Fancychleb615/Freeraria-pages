@@ -918,9 +918,25 @@
     return false;
   }
 
+  // the tile a pickaxe or hammer works on: under the cursor, or with laptop controls' smart cursor the first block
+  // (or wall) between you and the cursor, so a touchpad doesn't need pixel-perfect aim
+  function aimTile(kind) {
+    const m = mouseWorld(), cx = Math.floor(m.x / TS), cy = Math.floor(m.y / TS);
+    if (!LaptopMode.enabled() || (kind !== "pickaxe" && kind !== "hammer")) return [cx, cy];
+    const reach = (REACH + (hasEffect("miner") ? 1.5 : 0)) * TS;
+    const ok = kind === "pickaxe"
+      ? (x, y) => {
+          if (!inb(x, y) || !inReach(x, y)) return false;
+          const id = getTile(x, y), d = def(id);
+          if (id === T.AIR) return false;
+          return (x === cx && y === cy) || !(d.deco || d.chest || d.storage || d.unbreakable || d.door);   // only on purpose
+        }
+      : (x, y) => inb(x, y) && inReach(x, y) && !!getWall(x, y) && !def(getTile(x, y)).opaque;
+    return LaptopMode.smartTile(player.x + player.w / 2, player.y + player.h / 2, m.x, m.y, reach, TS, ok) || [cx, cy];
+  }
+
   function swingImpact(sw) {
-    const m = mouseWorld();
-    const tx = Math.floor(m.x / TS), ty = Math.floor(m.y / TS);
+    const [tx, ty] = aimTile(sw.kind);
     const it = sw.item;
     if (sw.kind === "spear") {
       const pts = hitMobsOnLine(sw);
@@ -2888,6 +2904,18 @@
       for (let i = 0; i < Math.ceil(r * 4); i++) ctx.fillRect(px + cracks[i][0], py + cracks[i][1], cracks[i][2], cracks[i][3]);
     }
 
+    // laptop controls: outline the block the smart cursor will mine
+    if (LaptopMode.enabled() && running && !player.dead && !UI.isInvOpen()) {
+      const hi = heldItem();
+      if (hi && (hi.kind === "pickaxe" || hi.kind === "hammer")) {
+        const [ax, ay] = aimTile(hi.kind);
+        if (inReach(ax, ay) && (hi.kind === "hammer" ? getWall(ax, ay) : getTile(ax, ay) !== T.AIR)) {
+          ctx.strokeStyle = "rgba(255,226,120," + (0.55 + 0.25 * Math.sin(time * 6)).toFixed(2) + ")";
+          ctx.lineWidth = 1; ctx.strokeRect(ax * TS + 0.5, ay * TS + 0.5, TS - 1, TS - 1);
+        }
+      }
+    }
+
     // big tree canopies (each biome's own shape), drawn over trunks and branches
     drawCanopies(vx0, vy0, vx1, vy1);
 
@@ -3157,7 +3185,9 @@
     drawTeammateWaypoints(z);
     drawBossBar();
     if (flashT > 0) { ctx.fillStyle = "rgba(255,255,255," + Math.min(0.85, flashT * 2.6).toFixed(3) + ")"; ctx.fillRect(0, 0, canvas.width, canvas.height); }
-    if (settings.help && !mobileControlsEnabled) ctx.fillText("A/D move  W/Space jump  S drop  W/S climb  1-0/wheel pick  LMB use  RMB place/open chest  Q throw item  F hook  E inventory  M map  H heal  N mana  Esc settings", 12, canvas.height - 32);
+    if (settings.help && !mobileControlsEnabled) ctx.fillText(LaptopMode.enabled()
+      ? "LAPTOP  A/D move  Space jump  hold Shift use  hold C place/open  swipe or 1-0 pick  pinch zoom  F hook  E inventory  M map  Esc settings"
+      : "A/D move  W/Space jump  S drop  W/S climb  1-0/wheel pick  LMB use  RMB place/open chest  Q throw item  F hook  E inventory  M map  H heal  N mana  Esc settings", 12, canvas.height - 32);
   }
 
   // ---------------------------------------------------------------- loop
@@ -3206,6 +3236,8 @@
     if (mobileControls) mobileControls.classList.remove("hidden");
     UI.init(G);
     changed();
+    LaptopMode.start((on) => toast(on ? "Laptop controls ON: hold Shift to use, hold C to place / open. Change it in Settings (Esc)."
+                                      : "OK, normal mouse controls. You can turn laptop controls on in Settings (Esc)."), mobileControlsEnabled);
   }
 
   // object the UI works with
@@ -3245,6 +3277,8 @@
     toHell: singlePlayerTest(toHell), testGear: singlePlayerTest(testGear),
     testBossRoom: singlePlayerTest(testBossRoom), testSanctum: singlePlayerTest(testSanctum),
     customize: () => Character.openEditor(),
+    get laptop() { return LaptopMode.enabled(); },
+    setLaptop: (on) => { LaptopMode.set(on); toast(on ? "Laptop controls ON: hold Shift to use, hold C to place / open, smart cursor mining" : "Laptop controls OFF"); },
     get music() { return music; },
     toggleMap: () => { if (mapui && running) mapui.toggle(playerCenter(), canvas); }
   };
@@ -3452,6 +3486,10 @@
     if (document.activeElement && document.activeElement.tagName === "INPUT" && document.activeElement.type !== "checkbox" && document.activeElement.type !== "range") return;
     if (!e.repeat) pressed[e.code] = true;
     keys[e.code] = true;
+    if (LaptopMode.enabled() && !e.repeat) {                  // laptop controls: keys instead of holding touchpad buttons
+      if ((e.code === "ShiftLeft" || e.code === "ShiftRight") && !UI.isInvOpen()) { laptopUse = true; mouse.left = true; mouse.leftPressed = true; }
+      if (e.code === "KeyC") { laptopAlt = true; mouse.right = true; mouse.rightPressed = true; }
+    }
     if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault();
     if (/^Digit[0-9]$/.test(e.code)) { const n = +e.code.slice(5); sel = n === 0 ? 9 : n - 1; changed(); }
     if (e.code === "KeyE" && !e.repeat) {                     // next to a shopkeeper: trade; otherwise the inventory
@@ -3473,8 +3511,13 @@
     if (e.key === "-" || e.key === "_") { if (mapOpen) mapui.zoom(canvas, 1 / 1.25); else G.setSetting("zoom", Math.max(1, settings.zoom - 1)); }
     if (e.code === "KeyR" && !e.repeat && !player.dead && !multiplayer) spawnPlayer();   // test shortcut: solo only
   });
-  window.addEventListener("keyup", (e) => { keys[e.code] = false; });
-  window.addEventListener("blur", () => { for (const k in keys) keys[k] = false; mouse.left = mouse.right = false; clearMobileInput(); });
+  window.addEventListener("keyup", (e) => {
+    keys[e.code] = false;
+    if ((e.code === "ShiftLeft" || e.code === "ShiftRight") && laptopUse) { laptopUse = false; mouse.left = false; }
+    if (e.code === "KeyC" && laptopAlt) { laptopAlt = false; mouse.right = false; }
+  });
+  let laptopUse = false, laptopAlt = false;
+  window.addEventListener("blur", () => { for (const k in keys) keys[k] = false; mouse.left = mouse.right = false; laptopUse = laptopAlt = false; clearMobileInput(); });
 
   canvas.addEventListener("mousemove", (e) => { mouse.x = e.clientX; mouse.y = e.clientY; if (mapui) mapui.onMouseMove(e, canvas); });
   canvas.addEventListener("mousedown", (e) => {
@@ -3495,7 +3538,10 @@
   canvas.addEventListener("wheel", (e) => {
     e.preventDefault();
     if (mapui && mapui.onWheel(e, canvas)) return;                          // zoom the big map
-    if (running) { sel = (sel + (e.deltaY > 0 ? 1 : -1) + HOTBAR) % HOTBAR; changed(); }
+    const w = LaptopMode.wheel(e);                                          // mouse notches and touchpad swipes
+    if (!running) return;
+    if (w.zoom) G.setSetting("zoom", clamp(settings.zoom + w.zoom, 1, 6));   // touchpad pinch zooms the game
+    if (w.hotbar) { sel = (sel + w.hotbar + HOTBAR) % HOTBAR; changed(); }
   }, { passive: false });
 
   if (mobileControls) {
