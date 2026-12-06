@@ -326,6 +326,8 @@
       $("pvpToggle").classList.toggle("on", G.settings.pvp);
       $("zoomRange").value = G.settings.zoom;
       $("showHelp").checked = G.settings.help;
+      $("laptopMode").checked = !!G.laptop;
+      $("laptopRow").hidden = document.body.classList.contains("mobile-device");
       syncMusic();
       $("mapReveal").checked = !!G.settings.mapReveal;
       const multiplayer = !!G.multiplayer;
@@ -391,6 +393,7 @@
     $("btnBoss").onclick = () => { G.testBossRoom(); setSettings(false); };
     $("btnSanctum").onclick = () => { G.testSanctum(); setSettings(false); };
     $("mapReveal").onchange = (e) => G.setSetting("mapReveal", e.target.checked);
+    $("laptopMode").onchange = (e) => G.setLaptop(e.target.checked);
     $("btnMap").onclick = () => G.toggleMap();
     $("btnCustomize2").onclick = () => { setSettings(false); G.customize(); };
     $("btnDownloadWorld").onclick = () => G.downloadWorld();

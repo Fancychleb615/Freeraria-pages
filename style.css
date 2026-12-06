@@ -400,3 +400,15 @@ body.mobile-device #overlay:not(.hidden) ~ #mobileControls { display: none !impo
 
 /* chat: messages from the game itself (filter / rate-limit notices) */
 .chatLine.chat-system { color: #ffb070; font-style: italic; }
+
+/* v1.25 laptop controls offer */
+#laptopPrompt {
+  position: fixed; left: 50%; top: 18px; transform: translateX(-50%); z-index: 60; max-width: 520px;
+  background: rgba(20, 16, 34, 0.95); border: 2px solid #ffd85a; border-radius: 8px; padding: 10px 14px;
+  color: #f0ecff; font: 13px/1.45 monospace; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+}
+#laptopPrompt b { color: #ffd85a; display: block; margin-bottom: 4px; }
+#laptopPrompt kbd { background: #3a3458; border: 1px solid #6a6488; border-radius: 3px; padding: 0 4px; }
+#laptopPrompt .row { display: flex; gap: 8px; margin-top: 8px; }
+#laptopPrompt button { flex: 1; cursor: pointer; }
+#laptopPrompt button#laptopYes { background: #ffd85a; color: #1a1426; font-weight: bold; }

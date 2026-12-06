@@ -390,6 +390,17 @@ old terrain exactly, so the new caves only appear in newly created worlds.
   mining gear (E / right-click to trade) before moving on.
 - Zone mobs replace skeletons inside the mushroom and crystal caves. Each zone also has its own themed chest.
 
+### Laptop controls (v1.24.1)
+`laptop.js` guesses when you're on a laptop (touchpad-style scrolling, or a battery that isn't full and plugged in)
+and offers touchpad-friendly controls once per browser. Turn them on or off any time in Settings (Esc). Phones and
+tablets keep the touch controls and never see the offer.
+- **Hold Shift** = use your item (like holding the left button), so you never have to click-and-drag on a touchpad.
+- **Hold C** = right-click actions: place blocks, open chests, talk to shopkeepers, ride minecarts.
+- **Smart cursor:** a pickaxe or hammer works on the first block (or wall) between you and the cursor, outlined in
+  yellow, so you don't need pixel-perfect aim. Chests, doors and plants are only hit when you point right at them.
+- **Calmer scrolling:** a two-finger swipe moves the hotbar a slot or two instead of racing through it (a mouse wheel
+  still moves one slot per notch, with or without laptop controls). **Pinch** zooms the game instead of the page.
+
 ### The Puppeteer (v1.24)
 A post-game boss for after the **Abyssal Wall**. Craft a **Cursed Marionette** at the hellforge (8 hellstone bars,
 6 cursed eye fragments, 6 ancient bones, 10 wool) and use it anywhere: it only answers once the Abyssal Wall has
