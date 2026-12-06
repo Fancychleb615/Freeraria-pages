@@ -302,13 +302,29 @@
   }
 
   // Tile an image horizontally across the screen. bottom = screen y of its lower edge.
-  function strip(ctx, img, s, par, camX, bottom, alpha) {
+  // fillBelow: carry on below the image in the colour of its bottom edge (so there's no line where it ends)
+  function strip(ctx, img, s, par, camX, bottom, alpha, fillBelow) {
     if (alpha <= 0.004) return;
     const w = img.width * s, h = img.height * s;
     const off = -(((camX * par) % w) + w) % w;
     ctx.globalAlpha = Math.min(1, alpha);
     for (let x = off; x < ctx.canvas.width; x += w) ctx.drawImage(img, Math.floor(x), Math.round(bottom - h), w, h);
+    if (fillBelow) { ctx.fillStyle = bottomColor(img); ctx.fillRect(0, Math.round(bottom), ctx.canvas.width, ctx.canvas.height); }
     ctx.globalAlpha = 1;
+  }
+  // the average colour of an image's bottom two rows (worked out once)
+  function bottomColor(img) {
+    if (img._bottomCol) return img._bottomCol;
+    let col = "#000";
+    try {
+      const c = document.createElement("canvas"); c.width = img.width; c.height = 2;
+      const g = c.getContext("2d"); g.drawImage(img, 0, 2 - img.height);
+      const d = g.getImageData(0, 0, img.width, 2).data;
+      let r = 0, gg = 0, b = 0, n = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; n++; }
+      if (n) col = "rgb(" + Math.round(r / n) + "," + Math.round(gg / n) + "," + Math.round(b / n) + ")";
+    } catch (e) { /* tainted image: plain black */ }
+    return (img._bottomCol = col);
   }
 
   // st: { world, cam, zoom, hours, day (0..1 daylight), time, days }
@@ -387,6 +403,11 @@
       if (dusk > 0.02) strip(ctx, art.clouds.dusk, s, 0.035, camX + drift / 0.035, cy + art.clouds.day.height * s, cloudA * dusk);
       if (night > 0.02) strip(ctx, art.clouds.night, s, 0.035, camX + drift / 0.035, cy + art.clouds.day.height * s, cloudA * night);
 
+      // ground colour below the layers (the nearest layer covers it with its own bottom colour)
+      let gcol = [0, 0, 0];
+      BIOME_KEYS.forEach((k, b) => { const c = hx(Biomes.LIST[b].ground); for (let i = 0; i < 3; i++) gcol[i] += c[i] * bw[b]; });
+      gcol = mixC(gcol, [10, 14, 34], night * 0.7);
+      ctx.fillStyle = css(gcol); ctx.fillRect(0, bottom - 2, W, H);
       // parallax layers, far to near, each biome faded in by its weight
       const order = [0, 1, 2, 3].filter((b) => bw[b] > 0.01).sort((a, b) => bw[b] - bw[a]);
       for (let depth = 0; depth < 3; depth++) {
@@ -398,9 +419,10 @@
           const [v, par, lift] = L;
           const a = n === 0 ? 1 : bw[b] / (bw[b] + bw[order[0]]) * 2;
           const yb = bottom - lift * s * 0.5;
-          if (night < 0.99) strip(ctx, v.day, s, par, camX, yb, Math.min(1, a));
-          if (dusk > 0.02) strip(ctx, v.dusk, s, par, camX, yb, Math.min(1, a) * dusk);
-          if (night > 0.01) strip(ctx, v.night, s, par, camX, yb, Math.min(1, a) * night);
+          const near = depth === 2;
+          if (night < 0.99) strip(ctx, v.day, s, par, camX, yb, Math.min(1, a), near);
+          if (dusk > 0.02) strip(ctx, v.dusk, s, par, camX, yb, Math.min(1, a) * dusk, near);
+          if (night > 0.01) strip(ctx, v.night, s, par, camX, yb, Math.min(1, a) * night, near);
           if (b === 3 && depth === 0) {                 // jungle waterfalls shimmer
             const img = v.day, w = img.width * s, off = -(((camX * par) % w) + w) % w;
             ctx.fillStyle = "rgba(255,255,255," + (0.5 * Math.min(1, a) * (1 - night * 0.7)).toFixed(3) + ")";
@@ -410,11 +432,6 @@
           }
         });
       }
-      // ground colour below the layers
-      let gcol = [0, 0, 0];
-      BIOME_KEYS.forEach((k, b) => { const c = hx(Biomes.LIST[b].ground); for (let i = 0; i < 3; i++) gcol[i] += c[i] * bw[b]; });
-      gcol = mixC(gcol, [10, 14, 34], night * 0.7);
-      ctx.fillStyle = css(gcol); ctx.fillRect(0, bottom - 2, W, H);
     } else {
       ctx.fillStyle = "#120e0b"; ctx.fillRect(0, 0, W, H);
     }
