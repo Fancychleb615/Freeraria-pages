@@ -1388,11 +1388,12 @@
     const base = avgColor(doorImg, [168, 116, 63]);
     const m = rgb(base), d = rgb(mul(base, 0.68)), l = rgb(mix(base, [255, 235, 190], 0.2));
     return shape((x, y, ix, iy) => {
-      if (ix < 3 || ix > 12) return null;
-      if (ix === 7) return d;                                       // seam between the two planks
+      // flush against the left of its tile (the outline fills column 0)
+      if (ix < 1 || ix > 10) return null;
+      if (ix === 5) return d;                                       // seam between the two planks
       if (iy === 9 || iy === 22) return d;                          // cross bars
-      if (ix === 11 && iy === 16) return "#f0c84a";                 // knob
-      return ix === 3 || ix === 8 ? l : m;
+      if (ix === 9 && iy === 16) return "#f0c84a";                  // knob
+      return ix === 1 || ix === 6 ? l : m;
     }, "#3a2412", 16, 32);
   }
   // open (16x32): the door seen edge-on, pushed against the right side (mirrored for the left)
