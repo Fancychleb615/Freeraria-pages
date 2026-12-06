@@ -37,13 +37,19 @@
         if (!opaque[t]) {
           const w = walls[i];
           if (w && WALLS[w].clear && y > surface[x] && y < hellCeil[x]) { g.fillStyle = "#120e0b"; g.fillRect(px, py, TS, TS); }   // glass underground: cave dark behind
-          if (w) g.drawImage(images[WALLS[w].tex], px, py, TS, TS);
+          if (w) {
+            const wd = WALLS[w];
+            let wk = wd.tex;
+            if (wd.auto) wk += "_" + ((y > 0 && walls[i - W] === w ? 1 : 0) | (x < W - 1 && walls[i + 1] === w ? 2 : 0) | (y < H - 1 && walls[i + W] === w ? 4 : 0) | (x > 0 && walls[i - 1] === w ? 8 : 0)) + "_" + ((x & 1) | ((y & 1) << 1));
+            g.drawImage(images[wk] || images[wd.tex], px, py, TS, TS);
+          }
           else if (y > surface[x] && y < hellCeil[x]) { g.fillStyle = "#120e0b"; g.fillRect(px, py, TS, TS); }
         }
         if (skip[t]) continue;
         const d = def(t);
         let tex = d.tex;
         if (d.texTop && (y === 0 || tiles[i - W] !== t)) tex = d.texTop;
+        if (d.auto) tex += "_" + ((y > 0 && tiles[i - W] === t ? 1 : 0) | (x < W - 1 && tiles[i + 1] === t ? 2 : 0) | (y < H - 1 && tiles[i + W] === t ? 4 : 0) | (x > 0 && tiles[i - 1] === t ? 8 : 0)) + "_" + ((x & 1) | ((y & 1) << 1));
         if (t === T.PLATFORM) {                       // a rope or chain tied through the platform
           const up = y > 0 ? tiles[i - W] : 0, dn = y < H - 1 ? tiles[i + W] : 0;
           const rope = (up === T.ROPE ? 1 : 0) | (dn === T.ROPE ? 2 : 0), chain = (up === T.CHAIN ? 1 : 0) | (dn === T.CHAIN ? 2 : 0);

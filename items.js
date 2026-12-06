@@ -30,7 +30,8 @@
     GEODE: 91, CRYSTAL_BLOCK: 92, GAS_VENT: 93, MONSTER_NEST: 94, CRYSTAL_BLUE: 95,
     CLOUD: 96, SUNPLATE: 97, STARSTONE_ORE: 98,
     // builder's blocks (v1.25)
-    GLASS: 99, WINDOW: 100, RED_BRICK: 101, SHINGLES: 102, POLISHED_STONE: 103, FENCE: 104, HANGING_LANTERN: 105
+    GLASS: 99, WINDOW: 100, RED_BRICK: 101, SHINGLES: 102, POLISHED_STONE: 103, FENCE: 104, HANGING_LANTERN: 105,
+    CURTAIN_RED: 106, CURTAIN_GREEN: 107
   };
 
   // solid: blocks movement · opaque: blocks light and hides the wall behind it
@@ -157,14 +158,18 @@
     [T.STARSTONE_ORE]: { name: "Starstone Ore",    solid: 1, opaque: 1, hard: 5, drop: "starstoneOre", tex: "starstoneOre", color: "#8a9aff", minTier: 3, light: 0.18 },
     // ---- builder's blocks (v1.25) ----
     // glass and windows are solid but see-through: light (and sunshine) comes in, the wall behind shows
-    [T.GLASS]:         { name: "Glass",            solid: 1, hard: 1,   drop: "glass",          tex: "glass",          color: "#bfe4ff" },
-    [T.WINDOW]:        { name: "Wooden Window",    solid: 1, hard: 1.5, drop: "woodWindow",     tex: "woodWindow",     color: "#a8c8e0" },
+    // auto: joins up with the same block next to it (one big pane, frame only around the outside)
+    [T.GLASS]:         { name: "Glass",            solid: 1, hard: 1,   drop: "glass",          tex: "glass",          color: "#bfe4ff", auto: 1 },
+    [T.WINDOW]:        { name: "Wooden Window",    solid: 1, hard: 1.5, drop: "woodWindow",     tex: "woodWindow",     color: "#a8c8e0", auto: 1 },
     [T.RED_BRICK]:     { name: "Red Brick",        solid: 1, opaque: 1, hard: 4, drop: "redBrick", tex: "redBrick",     color: "#a8442e" },
     [T.SHINGLES]:      { name: "Roof Shingles",    solid: 1, opaque: 1, hard: 2.5, drop: "shingles", tex: "shingles",   color: "#6a3a44" },
     [T.POLISHED_STONE]:{ name: "Polished Stone",   solid: 1, opaque: 1, hard: 4, drop: "polishedStone", tex: "polishedStone", color: "#a4a6b0" },
     // fences: decoration you can walk through; lanterns hang from a block or platform above
     [T.FENCE]:         { name: "Wooden Fence",     hard: 1,    drop: "woodFence",      tex: "woodFence",      color: "#b07a44" },
-    [T.HANGING_LANTERN]:{ name: "Hanging Lantern", hard: 0.8,  drop: "hangingLantern", tex: "hangingLantern", color: "#ffd04a", light: 1.0, hangs: 1 }
+    [T.HANGING_LANTERN]:{ name: "Hanging Lantern", hard: 0.8,  drop: "hangingLantern", tex: "hangingLantern", color: "#ffd04a", light: 1.0, hangs: 1 },
+    // curtains (v1.27): cloth you walk through; the top one gets a curtain rod
+    [T.CURTAIN_RED]:   { name: "Red Curtain",      hard: 0.5,  drop: "redCurtain",     tex: "curtainRed",     texTop: "curtainRedTop",   color: "#a8283a" },
+    [T.CURTAIN_GREEN]: { name: "Green Curtain",    hard: 0.5,  drop: "greenCurtain",   tex: "curtainGreen",   texTop: "curtainGreenTop", color: "#2a9a3a" }
   };
   // tree tops: oak keeps its old id (LEAVES), the others have their own
   TILES[T.LEAVES].crown = "oak";
@@ -172,7 +177,7 @@
   // ---- Background walls ----
   const W = { NONE: 0, DIRT: 1, STONE: 2, WOOD: 3, PLANK: 4, BRICK: 5, OBSIDIAN: 6, HELLBRICK: 7,
               SANDSTONE: 8, SNOW: 9, ICE: 10, MUD: 11, BOREAL: 12, MAHOGANY: 13, SANDSTONE_BRICK: 14,
-              MUSHROOM: 15, CRYSTAL: 16, SUNPLATE: 17, GLASS: 18, RED_BRICK: 19, POLISHED_STONE: 20 };
+              MUSHROOM: 15, CRYSTAL: 16, SUNPLATE: 17, GLASS: 18, RED_BRICK: 19, POLISHED_STONE: 20, SEA_GLASS: 21, FRAMED_GLASS: 22 };
   const WALLS = {
     [W.DIRT]:      { name: "Dirt Wall",        hard: 1.5, drop: "dirtWall",      tex: "dirtWall",      color: "#4a3020" },
     [W.STONE]:     { name: "Stone Wall",       hard: 2.5, drop: "stoneWall",     tex: "stoneWall",     color: "#44444a" },
@@ -192,7 +197,11 @@
     [W.CRYSTAL]:   { name: "Crystal Wall",     hard: 2.5, drop: "crystalWall",   tex: "crystalWall",   color: "#3a2a5a" },
     [W.SUNPLATE]:  { name: "Sunplate Wall",    hard: 2,   drop: "sunplateWall",  tex: "sunplateWall",  color: "#6a5428" },
     // clear: sunlight shines through it and you can see the sky (or the dark cave) behind it
-    [W.GLASS]:     { name: "Glass Wall",       hard: 1,   drop: "glassWall",     tex: "glassWall",     color: "#8ab0cc", clear: 1 },
+    // auto: joins with the same wall next to it; outside corners are rounded off, so shapes like octagons, diamonds
+    // and arches come out of plain squares
+    [W.GLASS]:     { name: "Glass Wall",       hard: 1,   drop: "glassWall",     tex: "glassWall",     color: "#8ab0cc", clear: 1, auto: 1 },
+    [W.SEA_GLASS]: { name: "Sea Glass Wall",   hard: 1,   drop: "seaGlassWall",  tex: "seaGlassWall",  color: "#3fa7a0", clear: 1, auto: 1 },
+    [W.FRAMED_GLASS]: { name: "Framed Glass Wall", hard: 1, drop: "framedGlassWall", tex: "framedGlassWall", color: "#7a9ab0", clear: 1, auto: 1 },
     [W.RED_BRICK]: { name: "Red Brick Wall",   hard: 2.5, drop: "redBrickWall",  tex: "redBrickWall",  color: "#5a2418" },
     [W.POLISHED_STONE]: { name: "Polished Stone Wall", hard: 2.5, drop: "polishedStoneWall", tex: "polishedStoneWall", color: "#55565e" }
   };
@@ -323,6 +332,10 @@
     woodFence:     { name: "Wooden Fence",      icon: "woodFence",      kind: "tile", tile: T.FENCE },
     hangingLantern:{ name: "Hanging Lantern",   icon: "hangingLantern", kind: "tile", tile: T.HANGING_LANTERN },
     glassWall:     { name: "Glass Wall",        icon: "glassWall",      kind: "wall", wall: W.GLASS },
+    seaGlassWall:  { name: "Sea Glass Wall",    icon: "seaGlassWall",   kind: "wall", wall: W.SEA_GLASS },
+    framedGlassWall:{ name: "Framed Glass Wall", icon: "framedGlassWall", kind: "wall", wall: W.FRAMED_GLASS },
+    redCurtain:    { name: "Red Curtain",       icon: "curtainRed",     kind: "tile", tile: T.CURTAIN_RED },
+    greenCurtain:  { name: "Green Curtain",     icon: "curtainGreen",   kind: "tile", tile: T.CURTAIN_GREEN },
     redBrickWall:  { name: "Red Brick Wall",    icon: "redBrickWall",   kind: "wall", wall: W.RED_BRICK },
     polishedStoneWall:{ name: "Polished Stone Wall", icon: "polishedStoneWall", kind: "wall", wall: W.POLISHED_STONE },
     starstoneBar:  { name: "Starstone Bar",     icon: "starstoneBar",   kind: "material" },
@@ -503,7 +516,10 @@
     if (it.tile === T.GLASS || it.tile === T.WINDOW) lines.push("See-through: light and sunshine come in, the wall behind shows");
     if (it.tile === T.FENCE) lines.push("Decoration: you can walk through it");
     if (it.tile === T.HANGING_LANTERN) lines.push("Hangs under a block or platform · bright light");
-    if (it.wall === W.GLASS) lines.push("See-through wall: sunlight shines in and you see the sky behind it");
+    if (it.wall === W.GLASS || it.wall === W.SEA_GLASS || it.wall === W.FRAMED_GLASS) lines.push("See-through wall: sunlight shines in", "Joins up with the same glass next to it: outside corners round off, so you can shape windows (crosses, diamonds, arches...)");
+    if (it.wall === W.FRAMED_GLASS) lines.push("Wooden bars between the panes");
+    if (it.tile === T.WINDOW || it.tile === T.GLASS) lines.push("Joins up with the same block next to it");
+    if (it.tile === T.CURTAIN_RED || it.tile === T.CURTAIN_GREEN) lines.push("Cloth you walk through · stack them to hang a long curtain");
     if (k === "wall") lines.push("Placeable background wall");
     if (k === "material") lines.push("Crafting material");
     if (it.tile === T.ICE) lines.push("Slippery!");

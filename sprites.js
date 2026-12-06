@@ -2476,29 +2476,6 @@
   }
 
   // ---------------------------------------------------------------- v1.25 builder's blocks
-  // see-through glass: a faint blue tint, a light rim and two glints (the wall or sky behind shows through)
-  function glassTile() {
-    const { c, g } = canvas();
-    g.fillStyle = "rgba(170,215,255,0.22)"; g.fillRect(0, 0, 16, 16);
-    g.fillStyle = "rgba(225,245,255,0.65)"; g.fillRect(0, 0, 16, 1); g.fillRect(0, 0, 1, 16);
-    g.fillStyle = "rgba(90,130,170,0.6)"; g.fillRect(0, 15, 16, 1); g.fillRect(15, 0, 1, 16);
-    g.fillStyle = "rgba(255,255,255,0.7)";
-    for (let i = 0; i < 4; i++) g.fillRect(3 + i, 7 - i, 1, 1);
-    for (let i = 0; i < 3; i++) g.fillRect(9 + i, 12 - i, 1, 1);
-    return c;
-  }
-  // a wooden frame with a cross bar and four glass panes
-  function woodWindow() {
-    const { c, g } = canvas();
-    g.fillStyle = "rgba(170,215,255,0.28)"; g.fillRect(2, 2, 12, 12);
-    g.fillStyle = "rgba(255,255,255,0.65)"; g.fillRect(3, 5, 1, 1); g.fillRect(4, 4, 1, 1); g.fillRect(5, 3, 1, 1); g.fillRect(10, 11, 1, 1); g.fillRect(11, 10, 1, 1);
-    g.fillStyle = "#8a5a2b";
-    g.fillRect(0, 0, 16, 2); g.fillRect(0, 14, 16, 2); g.fillRect(0, 0, 2, 16); g.fillRect(14, 0, 2, 16);
-    g.fillRect(7, 2, 2, 12); g.fillRect(2, 7, 12, 2);
-    g.fillStyle = "#c99058"; g.fillRect(0, 0, 16, 1); g.fillRect(0, 0, 1, 16); g.fillRect(7, 2, 1, 12); g.fillRect(2, 7, 12, 1);
-    g.fillStyle = "#563517"; g.fillRect(0, 15, 16, 1); g.fillRect(15, 0, 1, 16);
-    return c;
-  }
   // overlapping rows of rounded roof tiles
   function shingles() {
     return tex((x, y) => {
@@ -2541,14 +2518,77 @@
       return null;
     }, "#1a1d22");
   }
-  // background glass: a pale tinted pane with a window grid, mostly see-through
-  function glassWall() {
+  // ---- connected glass (v1.27) ----
+  // Every glass piece comes in 16 shapes x 4 phases: key + "_" + mask + "_" + phase, where mask says which sides
+  // join the same piece (1 up, 2 right, 4 down, 8 left) and phase = (x & 1) | (y & 1) << 1 picks a quarter of a
+  // 32x32 pattern, so the swirls and glints run on across a whole window instead of repeating every tile.
+  // A frame is only drawn on sides that don't join; walls also round off outside corners.
+  const TAU = Math.PI * 2;
+  function mottle(X, Y) {              // 0..1, repeats every 32 px both ways (seamless)
+    return 0.5 + 0.24 * Math.sin(TAU * (X + Y * 0.5) / 32) + 0.15 * Math.sin(TAU * (2 * X - Y) / 32 + 1.3) +
+           0.1 * Math.sin(TAU * (3 * Y + X) / 32 + 0.4);
+  }
+  const GLINTS = [[6, 5], [7, 4], [8, 3], [21, 20], [22, 19], [12, 27], [27, 9], [28, 8]];
+  // style: { pane(X, Y, v) -> color, frame: "edge" | "wood", corners: round off outside corners, mullion: inner bars }
+  function glassPiece(style, mask, phase) {
     const { c, g } = canvas();
-    g.fillStyle = "rgba(150,200,240,0.16)"; g.fillRect(0, 0, 16, 16);
-    g.fillStyle = "rgba(60,80,100,0.55)"; g.fillRect(0, 0, 16, 1); g.fillRect(0, 0, 1, 16); g.fillRect(8, 0, 1, 16); g.fillRect(0, 8, 16, 1);
-    g.fillStyle = "rgba(255,255,255,0.35)"; g.fillRect(3, 4, 1, 1); g.fillRect(4, 3, 1, 1); g.fillRect(11, 12, 1, 1); g.fillRect(12, 11, 1, 1);
+    const ox = (phase & 1) * 16, oy = (phase >> 1) * 16;
+    const up = mask & 1, rt = mask & 2, dn = mask & 4, lf = mask & 8;
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const X = ox + x, Y = oy + y;
+      let col = style.pane(X, Y, mottle(X, Y));
+      if (GLINTS.some(([gx, gy]) => gx === X && gy === Y)) col = style.glint || "rgba(255,255,255,0.8)";
+      if (col) { g.fillStyle = col; g.fillRect(x, y, 1, 1); }
+    }
+    const px = (col, x, y, w, h) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
+    if (style.frame === "wood") {
+      // a wooden frame round the outside, thin bars where panes meet
+      const W1 = "#563517", W2 = "#8a5a2b", W3 = "#c99058";
+      if (!up) { px(W1, 0, 0, 16, 1); px(W3, 0, 1, 16, 1); } else if (style.mullion) px(W2, 0, 0, 16, 1);
+      if (!dn) { px(W2, 0, 14, 16, 1); px(W1, 0, 15, 16, 1); } else if (style.mullion) px(W1, 0, 15, 16, 1);
+      if (!lf) { px(W1, 0, 0, 1, 16); px(W3, 1, up ? 0 : 1, 1, dn ? 16 : 14); } else if (style.mullion) px(W2, 0, 0, 1, 16);
+      if (!rt) { px(W2, 14, up ? 0 : 1, 1, dn ? 16 : 14); px(W1, 15, 0, 1, 16); } else if (style.mullion) px(W1, 15, 0, 1, 16);
+    } else {
+      // a thin dark lead frame with a soft inner highlight
+      const D = style.edge || "#1a1622", HI = style.hi || "rgba(255,255,255,0.28)";
+      if (!up) { px(D, 0, 0, 16, 1); px(HI, 1, 1, 14, 1); }
+      if (!dn) { px(D, 0, 15, 16, 1); }
+      if (!lf) { px(D, 0, 0, 1, 16); px(HI, 1, 1, 1, 14); }
+      if (!rt) { px(D, 15, 0, 1, 16); }
+    }
+    if (style.corners) {
+      // round off corners where both sides are open: a dark diagonal, so squares turn into octagons and diamonds
+      const D = style.edge || "#1a1622";
+      for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+        const tl = !up && !lf && x + y < 5, tr = !up && !rt && (15 - x) + y < 5;
+        const bl = !dn && !lf && x + (15 - y) < 5, br = !dn && !rt && (15 - x) + (15 - y) < 5;
+        if (tl || tr || bl || br) { g.fillStyle = D; g.fillRect(x, y, 1, 1); }
+      }
+    }
     return c;
   }
+  const GLASS_STYLES = {
+    // clear blue glass block: frame-less, just a light rim on the open sides
+    glass: { pane: (X, Y, v) => (v > 0.82 ? "rgba(230,248,255,0.42)" : "rgba(170,215,255," + (0.16 + v * 0.14).toFixed(3) + ")"),
+             edge: "rgba(90,130,170,0.8)", hi: "rgba(235,248,255,0.7)" },
+    woodWindow: { pane: (X, Y, v) => (v > 0.8 ? "rgba(225,245,255,0.5)" : "rgba(150,200,235," + (0.24 + v * 0.16).toFixed(3) + ")"),
+                  frame: "wood", mullion: 1 },
+    glassWall: { pane: (X, Y, v) => (v > 0.8 ? "rgba(220,242,255,0.38)" : "rgba(140,195,235," + (0.14 + v * 0.14).toFixed(3) + ")"), corners: 1 },
+    seaGlassWall: { pane: (X, Y, v) => ["#215f60", "#2b7b78", "#379590", "#4fb2a8", "#78d0c2"][Math.max(0, Math.min(4, Math.floor(v * 5)))],
+                    glint: "#d8fff6", corners: 1, edge: "#10201f" },
+    framedGlassWall: { pane: (X, Y, v) => (v > 0.8 ? "rgba(220,242,255,0.42)" : "rgba(130,185,225," + (0.18 + v * 0.14).toFixed(3) + ")"),
+                       frame: "wood", mullion: 1 }
+  };
+  // curtains: soft vertical folds; the top piece hangs from a brass rod
+  function curtain(base, light, dark, top) {
+    return tex((x, y) => {
+      if (top && y < 2) return y === 0 ? "#e8c860" : "#8a6a20";
+      if (top && y < 4 && (x === 2 || x === 13)) return "#c8a040";                    // rings
+      const f = x % 5;
+      return f === 0 ? light : f === 4 ? dark : (f === 2 && (y + x) % 7 === 0 ? light : base);
+    });
+  }
+
 
   // ---------------------------------------------------------------- v1.24 The Puppeteer
   // 48x56: control bar held up in gloved hands, top hat, cracked porcelain mask, ruff and a ragged cloak
@@ -2771,8 +2811,9 @@
       shadowBolt: shadowBoltSpr, threadMark, threadNeedle, minionPuppet, cursedMarionette, puppeteerSpool, soulThread,
       marionetteStaff: () => staff("#c8a0ff", { m: "#2a1838", l: "#c8a0ff" }),
       // v1.25 builder's blocks
-      glass: glassTile, woodWindow, redBrick: () => brickOf("#a8442e", "#c8664a", "#5a2014", "#8a3424"), shingles, polishedStone,
-      woodFence, hangingLantern
+      redBrick: () => brickOf("#a8442e", "#c8664a", "#5a2014", "#8a3424"), shingles, polishedStone, woodFence, hangingLantern,
+      curtainRed: () => curtain("#a8283a", "#d8485a", "#6a1424", false), curtainRedTop: () => curtain("#a8283a", "#d8485a", "#6a1424", true),
+      curtainGreen: () => curtain("#2a9a3a", "#4ac85a", "#14601e", false), curtainGreenTop: () => curtain("#2a9a3a", "#4ac85a", "#14601e", true)
     };
     for (const mat of ["cactus", "copper", "iron", "silver", "gold", "mythril", "bonewarden", "eyeforged", "molten", "starweave", "plumeweave", "threadbound"]) {
       gen[mat + "Helmet"] = () => helmet(PAL[mat]);
@@ -2807,7 +2848,11 @@
                        sandstoneBrickWall: out.sandstoneBrick, mushroomWall: out.mushroomCap, crystalWall: out.crystalBlock,
                        sunplateWall: out.sunplate, redBrickWall: out.redBrick, polishedStoneWall: out.polishedStone };
     for (const k of WALL_KEYS) out[k] = darken(over[k] || wallBase[k], 0.58);
-    out.glassWall = over.glassWall || glassWall();             // see-through, so it isn't darkened
+    // connected glass: 16 shapes x 4 phases each; the plain key (a lone piece) is the item icon
+    for (const [key, style] of Object.entries(GLASS_STYLES)) {
+      for (let m = 0; m < 16; m++) for (let p = 0; p < 4; p++) out[key + "_" + m + "_" + p] = glassPiece(style, m, p);
+      out[key] = over[key] || out[key + "_0_0"];
+    }
     return out;
   }
 
