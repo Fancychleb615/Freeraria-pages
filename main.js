@@ -64,6 +64,20 @@
   const mobilePointers = new Map();
   const MOBILE_TAP_MS = 280, MOBILE_HOLD_MS = 180;
   let touchPress = null, pendingTouchTap = null;
+  // weather (weather.js): created once, reset when a game starts
+  const weather = Weather.create({
+    TS: 16, getTile: (x, y) => getTile(x, y),
+    blocks: (id) => { const d = Items.TILES[id]; return !!(d && (d.solid || d.platform || d.opaque || d.tree)); },
+    isSnow: (tx) => !!world && Biomes.at(world, tx) === Biomes.LIST[Biomes.SNOW],
+    sfx: (n) => { if (music) music.sfx(n); }
+  });
+  weather.onChange((k, was) => {
+    if (!running || !world) return;
+    const tx = Math.max(0, Math.min(world.W - 1, Math.floor((player.x + 6) / 16)));
+    if ((player.y + 14) / 16 > world.surface[tx] + 30) return;          // deep underground you don't notice
+    const snow = Biomes.at(world, tx) === Biomes.LIST[Biomes.SNOW];
+    toast(k === Weather.STORM ? "A storm is rolling in..." : k === Weather.RAIN ? (was === Weather.STORM ? "The storm eases into rain." : snow ? "It's starting to snow." : "It's starting to rain.") : "The sky clears up.");
+  });
   const isTouchMobile = (() => {
     const ua = navigator.userAgent || "";
     const iosTablet = navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
@@ -1905,6 +1919,8 @@
     }
     tod += dt / DAY_SECONDS;
     if (tod >= 1) { tod -= 1; days++; }
+    if (!net || !net.connected() || net.isMaster()) weather.hostTick(dt);   // the host decides the weather
+    weather.update(dt, { x: cam.x, y: cam.y, w: canvas.width / settings.zoom, h: canvas.height / settings.zoom });
     if (player.iframes > 0) player.iframes -= dt;
     if (player.foodCd > 0) player.foodCd -= dt;
     if (player.potionCd > 0) player.potionCd -= dt;
@@ -2025,7 +2041,8 @@
           as: Math.max(0, Character.STATES.indexOf(player.anim ? player.anim.state : "idle")),
           hk: player.hook ? [Math.round(player.hook.x), Math.round(player.hook.y), player.hook.state === "latched" ? 1 : 0] : 0,
           mc: player.cart ? 1 : 0, cp: player.carpetOn || player.carpetGlide ? 1 : 0, mn: minions && minions.count() ? minions.snapshot() : 0,
-          tod: net.isMaster() ? +(days + tod).toFixed(4) : undefined
+          tod: net.isMaster() ? +(days + tod).toFixed(4) : undefined,
+          wx: net.isMaster() ? weather.kind : undefined
         });
       }
     }
@@ -2772,6 +2789,7 @@
     // places: the Underworld (calm, or its fight theme for a while after a fight) and the oceans
     const tx = clamp(Math.floor((player.x + 6) / TS), 0, world.W - 1), ty = Math.floor((player.y + 14) / TS);
     if (world.hellCeil && ty > world.hellCeil[tx] - 4) return time < hellFightUntil ? "hellFight" : "hell";
+    if (weather.musicOn() && ty < world.surface[tx] + 20) return "rain";     // rain beats the beach
     if ((world.oceans || []).some((o) => tx >= o.x0 && tx <= o.x1 && ty < o.sea + 50)) return "ocean";
     return "";
   }
@@ -2871,6 +2889,7 @@
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingEnabled = false;
     Backdrop.draw(ctx, { world, cam, zoom: z, hours: hours(), day: daylight(), time, days });
+    weather.drawSky(ctx);
 
     let ox = Math.round(cam.x * z), oy = Math.round(cam.y * z);
     if (shakeT > 0) { ox += Math.round((Math.random() - 0.5) * 2 * shakeAmp * z); oy += Math.round((Math.random() - 0.5) * 2 * shakeAmp * z); }
@@ -2978,11 +2997,13 @@
     for (const r of remotes.values()) if (!r.dead && r.bn) sources.push({ x: (r.x + 6) / TS, y: (r.y + 14) / TS, s: 0.7 });
     for (const l of lights) sources.push(l);
     if (mobs) for (const m of mobs.all()) { const L = Mobs.TYPES[m.type].light; if (L) sources.push({ x: (m.x + m.w / 2) / TS, y: (m.y + m.h / 2) / TS, s: L }); }
-    lightRes = Lighting.compute(world, vx0, vy0, vx1, vy1, sources, 0.45 + 0.55 * daylight());
+    weather.draw(ctx);
+    lightRes = Lighting.compute(world, vx0, vy0, vx1, vy1, sources, Math.min(1, (0.45 + 0.55 * daylight()) * weather.dim()));
     Lighting.draw(ctx, lightRes, TS, world);
     drawWorldFog(vx0, vy0, vx1, vy1);
     drawFireGlows();
     if (hasEffect("spelunker") && !player.dead) drawSpelunker(vx0, vy0, vx1, vy1);
+    weather.drawFlash(ctx, { x: vx0 * TS, y: vy0 * TS, w: (vx1 - vx0 + 1) * TS, h: (vy1 - vy0 + 1) * TS });
     // warm volcanic colour grade over the Underworld
     if (vy1 >= world.hellTop - 6) {
       const hy = Math.max(vy0, world.hellTop - 6);
@@ -3250,6 +3271,7 @@
     });
     player.cart = null;
     minions = Minions.create({ player, mobs: () => mobs.all(), hitMob, rectHitsSolid, fire: fireFrom, particles, TS });
+    weather.reset();
     spawnPlayer();
     running = true;
     if (mobileControls) mobileControls.classList.remove("hidden");
@@ -3294,6 +3316,7 @@
     })),
     testCabin: singlePlayerTest(testCabin), testKit: singlePlayerTest(testKit), skipTime: singlePlayerTest(skipTime),
     toHell: singlePlayerTest(toHell), testGear: singlePlayerTest(testGear),
+    setWeather: singlePlayerTest((k) => weather.set(k)),
     testBossRoom: singlePlayerTest(testBossRoom), testSanctum: singlePlayerTest(testSanctum),
     customize: () => Character.openEditor(),
     get laptop() { return LaptopMode.enabled(); },
@@ -3379,6 +3402,7 @@
         r.as = d.as | 0; r.hk = Array.isArray(d.hk) && d.hk.length === 3 ? d.hk : 0; r.mc = d.mc ? 1 : 0; r.cp = d.cp ? 1 : 0;
         r.mn = Array.isArray(d.mn) ? d.mn.slice(0, 6) : 0;
         if (d.tod !== undefined && actor === net.masterActor()) setClock(d.tod);
+        if (d.wx !== undefined && actor === net.masterActor()) weather.set(d.wx);
         if (d.n) r.name = ChatFilter.cleanName(String(d.n).slice(0, 14));
         if (r.fresh) { r.x = r.tx; r.y = r.ty; r.fresh = false; }
       },
@@ -3793,7 +3817,7 @@
     dropItem, dropSelected, openStorage, get openBox() { return openBox; }, get trash() { return trash; },
     spawnMob(type, dx, dy) { return mobs.spawn(type, player.x + (dx || 0) * TS, player.y + (dy || 0) * TS); },
     get caveDirector() { return caveDirector; }, mountCart, crackGeode, hookItem, get minions() { return minions; }, minionSlots,
-    get bossDefeated() { return bossDefeated; }, useSummon, hitMob, get bossInfo() { return bossInfo(); },
+    get bossDefeated() { return bossDefeated; }, get weather() { return weather; }, useSummon, hitMob, get bossInfo() { return bossInfo(); },
     step(frames) { for (let i = 0; i < (frames || 1); i++) update(1 / 60); render(); }
   }
   window.Freeraria = new Proxy(debugApi, {
