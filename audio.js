@@ -17,10 +17,11 @@
     // places (v1.25): they replace day / night music while you're there
     ocean: "./audio/ocean.mp3",          // on the beaches and seas at both ends of the world
     hell: "./audio/hell.mp3",            // exploring the Underworld
-    hellFight: "./audio/hellfight.mp3"   // fighting in the Underworld, and the Abyssal Wall
+    hellFight: "./audio/hellfight.mp3",  // fighting in the Underworld, and the Abyssal Wall
+    rain: "./audio/rain.mp3"             // rain and storms, near the surface (v1.26)
   };
-  const FADE = { day: 4, night: 4, boss: 1.5, eyeBoss: 1.5, puppetBoss: 1.5, ocean: 3, hell: 3, hellFight: 1.5 };
-  const BOSSES = ["boss", "eyeBoss", "puppetBoss", "hellFight"], PLACES = ["ocean", "hell"];   // seconds to fade a track fully in or out
+  const FADE = { day: 4, night: 4, boss: 1.5, eyeBoss: 1.5, puppetBoss: 1.5, ocean: 3, hell: 3, hellFight: 1.5, rain: 4 };
+  const BOSSES = ["boss", "eyeBoss", "puppetBoss", "hellFight"], PLACES = ["ocean", "hell", "rain"];   // seconds to fade a track fully in or out
   // Sound effect slots: drop files at these paths and they play; missing ones are simply silent.
   // Each is only requested the first time it's needed.
   const SFX = {
@@ -32,7 +33,8 @@
     bossDeath: "./audio/sfx/boss_death.mp3",   // the Bone Colossus shatters
     clink: "./audio/sfx/clink.mp3",            // a pickaxe bouncing off Lava Rock
     ritual: "./audio/sfx/ritual.mp3",          // the altar is complete: the abyss tears open
-    wallRoar: "./audio/sfx/wall_roar.mp3"      // the Abyssal Wall inhales (suction telegraph)
+    wallRoar: "./audio/sfx/wall_roar.mp3",     // the Abyssal Wall inhales (suction telegraph)
+    thunder: "./audio/sfx/thunder.mp3"         // a lightning strike in a storm
   };
   const SILENT_FADE = 2;                           // seconds to fade to silence (e.g. walking into a Sword Shrine)
   const SILENCE = 0.003;                           // samples quieter than this at either end are trimmed

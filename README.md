@@ -390,6 +390,18 @@ old terrain exactly, so the new caves only appear in newly created worlds.
   mining gear (E / right-click to trade) before moving on.
 - Zone mobs replace skeletons inside the mushroom and crystal caves. Each zone also has its own themed chest.
 
+### Weather (v1.26)
+`weather.js`: the host rolls the weather every few minutes (clear, rain or a thunderstorm) and sends it in its STATE
+(`wx`), like the clock. Everyone draws it locally:
+- **Rain** slants in the wind, stops at roofs, platforms, trees and sky islands (so you stay dry indoors and
+  underground) and splashes where it lands. In the snow biome it falls as **snow** instead.
+- **Storms**: heavier rain, a darker sky and **lightning** bolts with a flash (sound slot `audio/sfx/thunder.mp3`).
+  Storms often ease into rain before clearing.
+- The sky turns grey and daylight dims a little while it's wet.
+- **Music:** `audio/rain.mp3` plays while it rains near the surface (it wins over the ocean theme; bosses and the
+  Underworld still win over it).
+- Solo test tools (Settings): Clear sky / Rain / Storm buttons.
+
 ### Builder's update, oceans and new music (v1.25)
 New worlds are **world gen 4** = gen 3 + oceans (`oceanGen.js`). Older saves keep their terrain.
 - **Oceans** at both ends of the world (about 110 tiles each in a 2400-wide world): the land slopes down into a sandy

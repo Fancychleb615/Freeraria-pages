@@ -390,6 +390,9 @@
     $("btnDay").onclick = () => { G.skipTime(false); };
     $("btnHell").onclick = () => { G.toHell(); setSettings(false); };
     $("btnGear").onclick = () => { G.testGear(); };
+    $("btnClear").onclick = () => G.setWeather(0);
+    $("btnRain").onclick = () => G.setWeather(1);
+    $("btnStorm").onclick = () => G.setWeather(2);
     $("btnBoss").onclick = () => { G.testBossRoom(); setSettings(false); };
     $("btnSanctum").onclick = () => { G.testSanctum(); setSettings(false); };
     $("mapReveal").onchange = (e) => G.setSetting("mapReveal", e.target.checked);
