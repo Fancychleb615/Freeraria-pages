@@ -2150,7 +2150,7 @@
   }
   const WALL_KEYS = ["dirtWall", "stoneWall", "woodWall", "plankWall", "brickWall", "obsidianWall", "hellbrickWall",
                      "sandstoneWall", "snowWall", "iceWall", "mudWall", "borealWall", "mahoganyWall", "sandstoneBrickWall",
-                     "mushroomWall", "crystalWall", "sunplateWall"];
+                     "mushroomWall", "crystalWall", "sunplateWall", "redBrickWall", "polishedStoneWall"];
 
 
   // ---------------------------------------------------------------- caves update (v1.22)
@@ -2442,6 +2442,81 @@
     }, "#2a0a06", 12, 14);
   }
 
+  // ---------------------------------------------------------------- v1.25 builder's blocks
+  // see-through glass: a faint blue tint, a light rim and two glints (the wall or sky behind shows through)
+  function glassTile() {
+    const { c, g } = canvas();
+    g.fillStyle = "rgba(170,215,255,0.22)"; g.fillRect(0, 0, 16, 16);
+    g.fillStyle = "rgba(225,245,255,0.65)"; g.fillRect(0, 0, 16, 1); g.fillRect(0, 0, 1, 16);
+    g.fillStyle = "rgba(90,130,170,0.6)"; g.fillRect(0, 15, 16, 1); g.fillRect(15, 0, 1, 16);
+    g.fillStyle = "rgba(255,255,255,0.7)";
+    for (let i = 0; i < 4; i++) g.fillRect(3 + i, 7 - i, 1, 1);
+    for (let i = 0; i < 3; i++) g.fillRect(9 + i, 12 - i, 1, 1);
+    return c;
+  }
+  // a wooden frame with a cross bar and four glass panes
+  function woodWindow() {
+    const { c, g } = canvas();
+    g.fillStyle = "rgba(170,215,255,0.28)"; g.fillRect(2, 2, 12, 12);
+    g.fillStyle = "rgba(255,255,255,0.65)"; g.fillRect(3, 5, 1, 1); g.fillRect(4, 4, 1, 1); g.fillRect(5, 3, 1, 1); g.fillRect(10, 11, 1, 1); g.fillRect(11, 10, 1, 1);
+    g.fillStyle = "#8a5a2b";
+    g.fillRect(0, 0, 16, 2); g.fillRect(0, 14, 16, 2); g.fillRect(0, 0, 2, 16); g.fillRect(14, 0, 2, 16);
+    g.fillRect(7, 2, 2, 12); g.fillRect(2, 7, 12, 2);
+    g.fillStyle = "#c99058"; g.fillRect(0, 0, 16, 1); g.fillRect(0, 0, 1, 16); g.fillRect(7, 2, 1, 12); g.fillRect(2, 7, 12, 1);
+    g.fillStyle = "#563517"; g.fillRect(0, 15, 16, 1); g.fillRect(15, 0, 1, 16);
+    return c;
+  }
+  // overlapping rows of rounded roof tiles
+  function shingles() {
+    return tex((x, y) => {
+      const row = y >> 2, ox = (row % 2) * 2, cx = ((x + ox) % 4) - 1.5, cy = (y % 4);
+      if (cy === 3 && Math.abs(cx) > 0.6) return "#3a1a22";
+      if (Math.abs(cx) > 1.4 && cy > 1) return "#4a2630";
+      return cy === 0 ? "#8a4a56" : (hp(x, y, 211) > 0.8 ? "#7a404c" : "#6a3a44");
+    });
+  }
+  // smooth stone slab with a bevelled edge
+  function polishedStone() {
+    return tex((x, y) => {
+      if (x === 0 || y === 0) return "#c8cad2";
+      if (x === 15 || y === 15) return "#6a6c76";
+      if (x === 1 || y === 1) return "#b4b6c0";
+      const n = hp(x, y, 223);
+      return n > 0.92 ? "#b0b2bc" : (n < 0.06 ? "#9496a0" : "#a4a6b0");
+    });
+  }
+  // two posts and two rails; the rest is open
+  function woodFence() {
+    return shape((x, y) => {
+      const post = (x > 1.5 && x < 4.5) || (x > 11.5 && x < 14.5);
+      const rail = (y > 4 && y < 6.5) || (y > 10 && y < 12.5);
+      if (post && y > 1) return x < 2.6 || (x > 11.5 && x < 12.6) ? "#c99058" : (y < 2.6 ? "#c99058" : "#b07a44");
+      if (rail) return y < 5.2 || (y > 10 && y < 11.2) ? "#c99058" : "#9a6638";
+      return null;
+    }, "#563517");
+  }
+  // a lantern hanging on a short chain
+  function hangingLantern() {
+    return shape((x, y) => {
+      if (Math.abs(x - 8) < 0.7 && y < 4) return Math.floor(y) % 2 ? "#5a606b" : "#8a909b";
+      if (y >= 4 && y < 5.5 && Math.abs(x - 8) < 3) return "#3a3f48";
+      if (y >= 5.5 && y < 12.5 && Math.abs(x - 8) < 3.5) {
+        if (Math.abs(x - 8) > 2.6) return "#3a3f48";
+        return Math.hypot(x - 8, y - 9) < 1.6 ? "#ffffff" : "#ffd04a";
+      }
+      if (y >= 12.5 && y < 14 && Math.abs(x - 8) < 2.5) return "#3a3f48";
+      return null;
+    }, "#1a1d22");
+  }
+  // background glass: a pale tinted pane with a window grid, mostly see-through
+  function glassWall() {
+    const { c, g } = canvas();
+    g.fillStyle = "rgba(150,200,240,0.16)"; g.fillRect(0, 0, 16, 16);
+    g.fillStyle = "rgba(60,80,100,0.55)"; g.fillRect(0, 0, 16, 1); g.fillRect(0, 0, 1, 16); g.fillRect(8, 0, 1, 16); g.fillRect(0, 8, 16, 1);
+    g.fillStyle = "rgba(255,255,255,0.35)"; g.fillRect(3, 4, 1, 1); g.fillRect(4, 3, 1, 1); g.fillRect(11, 12, 1, 1); g.fillRect(12, 11, 1, 1);
+    return c;
+  }
+
   // ---------------------------------------------------------------- v1.24 The Puppeteer
   // 48x56: control bar held up in gloved hands, top hat, cracked porcelain mask, ruff and a ragged cloak
   function puppeteer() {
@@ -2661,7 +2736,10 @@
       // v1.24 The Puppeteer
       puppeteer, puppetKnot, shadowWisp, puppetNeedle: () => needleShot("#d8dde6", "#ffffff"), shadowArrow: shadowArrowSpr,
       shadowBolt: shadowBoltSpr, threadMark, threadNeedle, minionPuppet, cursedMarionette, puppeteerSpool, soulThread,
-      marionetteStaff: () => staff("#c8a0ff", { m: "#2a1838", l: "#c8a0ff" })
+      marionetteStaff: () => staff("#c8a0ff", { m: "#2a1838", l: "#c8a0ff" }),
+      // v1.25 builder's blocks
+      glass: glassTile, woodWindow, redBrick: () => brickOf("#a8442e", "#c8664a", "#5a2014", "#8a3424"), shingles, polishedStone,
+      woodFence, hangingLantern
     };
     for (const mat of ["cactus", "copper", "iron", "silver", "gold", "mythril", "bonewarden", "eyeforged", "molten", "starweave", "plumeweave", "threadbound"]) {
       gen[mat + "Helmet"] = () => helmet(PAL[mat]);
@@ -2689,8 +2767,9 @@
                        obsidianWall: out.obsidian, hellbrickWall: out.hellbrick, sandstoneWall: out.sandstone, snowWall: out.snow,
                        iceWall: out.ice, mudWall: out.mud, borealWall: out.borealPlank, mahoganyWall: out.mahoganyPlank,
                        sandstoneBrickWall: out.sandstoneBrick, mushroomWall: out.mushroomCap, crystalWall: out.crystalBlock,
-                       sunplateWall: out.sunplate };
+                       sunplateWall: out.sunplate, redBrickWall: out.redBrick, polishedStoneWall: out.polishedStone };
     for (const k of WALL_KEYS) out[k] = darken(over[k] || wallBase[k], 0.58);
+    out.glassWall = over.glassWall || glassWall();             // see-through, so it isn't darkened
     return out;
   }
 

@@ -28,7 +28,9 @@
     // the caves update (v1.22): minecart track, gem ores, geodes, crystal caverns, mushroom caves, cave hazards
     RAIL: 85, AMETHYST_ORE: 86, SAPPHIRE_ORE: 87, EMERALD_ORE: 88, RUBY_ORE: 89, DIAMOND_ORE: 90,
     GEODE: 91, CRYSTAL_BLOCK: 92, GAS_VENT: 93, MONSTER_NEST: 94, CRYSTAL_BLUE: 95,
-    CLOUD: 96, SUNPLATE: 97, STARSTONE_ORE: 98
+    CLOUD: 96, SUNPLATE: 97, STARSTONE_ORE: 98,
+    // builder's blocks (v1.25)
+    GLASS: 99, WINDOW: 100, RED_BRICK: 101, SHINGLES: 102, POLISHED_STONE: 103, FENCE: 104, HANGING_LANTERN: 105
   };
 
   // solid: blocks movement · opaque: blocks light and hides the wall behind it
@@ -152,7 +154,17 @@
     // clouds are solid but let light through, and landing on one never hurts
     [T.CLOUD]:         { name: "Cloud",            solid: 1, hard: 0.6, drop: "cloud",        tex: "cloud",        color: "#eef4ff", soft: 1 },
     [T.SUNPLATE]:      { name: "Sunplate Block",   solid: 1, opaque: 1, hard: 3, drop: "sunplate", tex: "sunplate",   color: "#e8c25a" },
-    [T.STARSTONE_ORE]: { name: "Starstone Ore",    solid: 1, opaque: 1, hard: 5, drop: "starstoneOre", tex: "starstoneOre", color: "#8a9aff", minTier: 3, light: 0.18 }
+    [T.STARSTONE_ORE]: { name: "Starstone Ore",    solid: 1, opaque: 1, hard: 5, drop: "starstoneOre", tex: "starstoneOre", color: "#8a9aff", minTier: 3, light: 0.18 },
+    // ---- builder's blocks (v1.25) ----
+    // glass and windows are solid but see-through: light (and sunshine) comes in, the wall behind shows
+    [T.GLASS]:         { name: "Glass",            solid: 1, hard: 1,   drop: "glass",          tex: "glass",          color: "#bfe4ff" },
+    [T.WINDOW]:        { name: "Wooden Window",    solid: 1, hard: 1.5, drop: "woodWindow",     tex: "woodWindow",     color: "#a8c8e0" },
+    [T.RED_BRICK]:     { name: "Red Brick",        solid: 1, opaque: 1, hard: 4, drop: "redBrick", tex: "redBrick",     color: "#a8442e" },
+    [T.SHINGLES]:      { name: "Roof Shingles",    solid: 1, opaque: 1, hard: 2.5, drop: "shingles", tex: "shingles",   color: "#6a3a44" },
+    [T.POLISHED_STONE]:{ name: "Polished Stone",   solid: 1, opaque: 1, hard: 4, drop: "polishedStone", tex: "polishedStone", color: "#a4a6b0" },
+    // fences: decoration you can walk through; lanterns hang from a block or platform above
+    [T.FENCE]:         { name: "Wooden Fence",     hard: 1,    drop: "woodFence",      tex: "woodFence",      color: "#b07a44" },
+    [T.HANGING_LANTERN]:{ name: "Hanging Lantern", hard: 0.8,  drop: "hangingLantern", tex: "hangingLantern", color: "#ffd04a", light: 1.0, hangs: 1 }
   };
   // tree tops: oak keeps its old id (LEAVES), the others have their own
   TILES[T.LEAVES].crown = "oak";
@@ -160,7 +172,7 @@
   // ---- Background walls ----
   const W = { NONE: 0, DIRT: 1, STONE: 2, WOOD: 3, PLANK: 4, BRICK: 5, OBSIDIAN: 6, HELLBRICK: 7,
               SANDSTONE: 8, SNOW: 9, ICE: 10, MUD: 11, BOREAL: 12, MAHOGANY: 13, SANDSTONE_BRICK: 14,
-              MUSHROOM: 15, CRYSTAL: 16, SUNPLATE: 17 };
+              MUSHROOM: 15, CRYSTAL: 16, SUNPLATE: 17, GLASS: 18, RED_BRICK: 19, POLISHED_STONE: 20 };
   const WALLS = {
     [W.DIRT]:      { name: "Dirt Wall",        hard: 1.5, drop: "dirtWall",      tex: "dirtWall",      color: "#4a3020" },
     [W.STONE]:     { name: "Stone Wall",       hard: 2.5, drop: "stoneWall",     tex: "stoneWall",     color: "#44444a" },
@@ -178,7 +190,11 @@
     [W.SANDSTONE_BRICK]: { name: "Sandstone Brick Wall", hard: 2.5, drop: "sandstoneBrickWall", tex: "sandstoneBrickWall", color: "#6e5634" },
     [W.MUSHROOM]:  { name: "Mushroom Wall",    hard: 1.5, drop: "mushroomWall",  tex: "mushroomWall",  color: "#1e2a52" },
     [W.CRYSTAL]:   { name: "Crystal Wall",     hard: 2.5, drop: "crystalWall",   tex: "crystalWall",   color: "#3a2a5a" },
-    [W.SUNPLATE]:  { name: "Sunplate Wall",    hard: 2,   drop: "sunplateWall",  tex: "sunplateWall",  color: "#6a5428" }
+    [W.SUNPLATE]:  { name: "Sunplate Wall",    hard: 2,   drop: "sunplateWall",  tex: "sunplateWall",  color: "#6a5428" },
+    // clear: sunlight shines through it and you can see the sky (or the dark cave) behind it
+    [W.GLASS]:     { name: "Glass Wall",       hard: 1,   drop: "glassWall",     tex: "glassWall",     color: "#8ab0cc", clear: 1 },
+    [W.RED_BRICK]: { name: "Red Brick Wall",   hard: 2.5, drop: "redBrickWall",  tex: "redBrickWall",  color: "#5a2418" },
+    [W.POLISHED_STONE]: { name: "Polished Stone Wall", hard: 2.5, drop: "polishedStoneWall", tex: "polishedStoneWall", color: "#55565e" }
   };
 
   // ---- Items ----
@@ -298,6 +314,17 @@
     sunplate:      { name: "Sunplate Block",    icon: "sunplate",       kind: "tile", tile: T.SUNPLATE },
     starstoneOre:  { name: "Starstone Ore",     icon: "starstoneOre",   kind: "tile", tile: T.STARSTONE_ORE },
     sunplateWall:  { name: "Sunplate Wall",     icon: "sunplateWall",   kind: "wall", wall: W.SUNPLATE },
+    // builder's blocks (v1.25)
+    glass:         { name: "Glass",             icon: "glass",          kind: "tile", tile: T.GLASS },
+    woodWindow:    { name: "Wooden Window",     icon: "woodWindow",     kind: "tile", tile: T.WINDOW },
+    redBrick:      { name: "Red Brick",         icon: "redBrick",       kind: "tile", tile: T.RED_BRICK },
+    shingles:      { name: "Roof Shingles",     icon: "shingles",       kind: "tile", tile: T.SHINGLES },
+    polishedStone: { name: "Polished Stone",    icon: "polishedStone",  kind: "tile", tile: T.POLISHED_STONE },
+    woodFence:     { name: "Wooden Fence",      icon: "woodFence",      kind: "tile", tile: T.FENCE },
+    hangingLantern:{ name: "Hanging Lantern",   icon: "hangingLantern", kind: "tile", tile: T.HANGING_LANTERN },
+    glassWall:     { name: "Glass Wall",        icon: "glassWall",      kind: "wall", wall: W.GLASS },
+    redBrickWall:  { name: "Red Brick Wall",    icon: "redBrickWall",   kind: "wall", wall: W.RED_BRICK },
+    polishedStoneWall:{ name: "Polished Stone Wall", icon: "polishedStoneWall", kind: "wall", wall: W.POLISHED_STONE },
     starstoneBar:  { name: "Starstone Bar",     icon: "starstoneBar",   kind: "material" },
     // mage: mana weapons (the Starweave set and the Arcane Band make them stronger)
     starfallStaff: { name: "Starfall Staff",    icon: "starfallStaff",  kind: "staff", dmg: 30, mana: 11, speed: 0.4, proj: "fallingStar", star: 1 },
@@ -473,6 +500,10 @@
     if (it.tile === T.CLOUD) lines.push("Soft: landing on a cloud never hurts");
     if (k === "boomerang") lines.push(it.dmg + " damage · thrown, comes back to you");
     if (k === "tile") lines.push(it.tile === T.CHAIN ? "Hangs from blocks or walls · climb with W/S" : it.tile === T.DOOR ? "Door, 2 tall · opens by itself when you walk up to it" : it.tile === T.STORAGE_CHEST ? "Storage for 20 stacks · right-click to open · shared with your room" : "Placeable block");
+    if (it.tile === T.GLASS || it.tile === T.WINDOW) lines.push("See-through: light and sunshine come in, the wall behind shows");
+    if (it.tile === T.FENCE) lines.push("Decoration: you can walk through it");
+    if (it.tile === T.HANGING_LANTERN) lines.push("Hangs under a block or platform · bright light");
+    if (it.wall === W.GLASS) lines.push("See-through wall: sunlight shines in and you see the sky behind it");
     if (k === "wall") lines.push("Placeable background wall");
     if (k === "material") lines.push("Crafting material");
     if (it.tile === T.ICE) lines.push("Slippery!");

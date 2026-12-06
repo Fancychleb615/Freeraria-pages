@@ -36,6 +36,7 @@
         // transparent so its backdrop shows through; the sky above ground too)
         if (!opaque[t]) {
           const w = walls[i];
+          if (w && WALLS[w].clear && y > surface[x] && y < hellCeil[x]) { g.fillStyle = "#120e0b"; g.fillRect(px, py, TS, TS); }   // glass underground: cave dark behind
           if (w) g.drawImage(images[WALLS[w].tex], px, py, TS, TS);
           else if (y > surface[x] && y < hellCeil[x]) { g.fillStyle = "#120e0b"; g.fillRect(px, py, TS, TS); }
         }

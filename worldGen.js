@@ -69,10 +69,10 @@
   // gen: world generation version. 1 = before v1.22 (kept for old saves, so their terrain doesn't change),
   // 2 = the caves update (crystal caverns, mushroom caves, gems, geodes, nests, gas vents, minecart lines).
   // 3 = sky islands (v1.23), added last with their own random stream, so gen 3 = gen 2 + islands.
-  const LATEST_GEN = 3;
+  const LATEST_GEN = 4;                // 4 = gen 3 + oceans at both ends (v1.25)
   function generate(seed, Wreq, Hreq, genReq) {
     seed = seed | 0;
-    const gen = genReq === 1 || genReq === 2 ? genReq : LATEST_GEN;
+    const gen = genReq === 1 || genReq === 2 || genReq === 3 ? genReq : LATEST_GEN;
     const W = clampInt(Wreq || DEFAULT_W, 1000, 4000, DEFAULT_W), H = clampInt(Hreq || DEFAULT_H, 260, 400, DEFAULT_H);
     const k = H / 300;                          // depth scale
     const tiles = new Uint8Array(W * H);
@@ -276,6 +276,10 @@
     const groundAt = (x0, x1) => { let g = 0; for (let x = x0; x <= x1; x++) g = Math.max(g, surface[x]); return g; };
     const nearMouth = (x0, x1) => caveMouths.some((m) => m > x0 - 12 && m < x1 + 12);
     const caveCtx = { W, H, k, seed, tiles, walls, liquid, surface, ashTop, rng, fbm2, scaleN, free, mark, used, chests, spawnX, inb };
+    if (gen >= 4) {                          // keep buildings out of the ocean strips (they're carved out later)
+      const ow = OceanGen.width(W) + 12;
+      used.push([0, ow, 0, 150], [W - 1 - ow, W - 1, 0, 150]);
+    }
 
     // ONE starter house next to spawn
     {
@@ -531,6 +535,9 @@
     }
     for (let i = 0; i < W * H; i++) if (liquid[i] && Items.TILES[tiles[i]] && Items.TILES[tiles[i]].solid) liquid[i] = 0;
 
+    // oceans at both ends (gen 4)
+    const oceans = gen >= 4 ? OceanGen.carve({ W, H, seed, tiles, walls, liquid, surface, ashTop, chests, structures, fbm1 }) : [];
+
     // sky islands (gen 3)
     const sky = gen >= 3 ? SkyGen.islands({ W, H, seed, tiles, walls, surface, chests, mark, scaleN, spawnX, mulberry32, fbm1 }) : null;
 
@@ -541,7 +548,7 @@
     let hellTop = 0; for (let x = 0; x < W; x++) hellTop += hellCeil[x];
     hellTop = Math.round(hellTop / W) - 6;
     let hellCeilMin = H; for (let x = 0; x < W; x++) hellCeilMin = Math.min(hellCeilMin, hellCeil[x]);
-    return { W, H, seed, gen, caveZones, nests, skyIslands: sky ? sky.islands : [], skyUnder: sky ? sky.skyUnder : null, tiles, walls, liquid, surface, spawnX, chests, chestTags, spawners, structures, lakes, caveMouths, sanctum,
+    return { W, H, seed, gen, caveZones, nests, skyIslands: sky ? sky.islands : [], skyUnder: sky ? sky.skyUnder : null, oceans, tiles, walls, liquid, surface, spawnX, chests, chestTags, spawners, structures, lakes, caveMouths, sanctum,
              hellTop, hellCeilMin, ashTop, hellCeil, hellFloor, biome, biomeW };
   }
 

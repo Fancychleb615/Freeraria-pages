@@ -10,10 +10,11 @@
   const HELL_AMBIENT = 0.62; // minimum light in the Underworld's open air
   const HELL_ROCK = 0.34;    // ...and inside its rock (so terrain edges stay readable)
 
-  let opaque = null, emit = null;
+  let opaque = null, emit = null, shade = null;
   function tables() {
     if (opaque) return;
-    opaque = new Uint8Array(256); emit = new Float32Array(256);
+    opaque = new Uint8Array(256); emit = new Float32Array(256); shade = new Uint8Array(256);
+    for (const [id, w] of Object.entries(Items.WALLS)) if (!w.clear) shade[id] = 1;   // walls that block sunlight (glass doesn't)
     for (const [id, t] of Object.entries(Items.TILES)) {
       if (t.opaque) opaque[id] = 1;
       if (t.light) emit[id] = t.light;
@@ -43,11 +44,11 @@
       const su = skyU ? skyU[x] : 0;
       for (let y = 0; y <= ry1; y++) {
         const k = y * W + x, t = tiles[k];
-        if (!sun && su && y > su && y <= su + 3 && !opaque[t] && !walls[k]) sun = true;
+        if (!sun && su && y > su && y <= su + 3 && !opaque[t] && !shade[walls[k]]) sun = true;
         if (y >= ry0) {
           const i = (y - ry0) * w + (x - rx0);
           fade[i] = opaque[t] ? SOLID_FADE : AIR_FADE;
-          if (sun && !opaque[t] && !walls[k]) L[i] = sunLevel;
+          if (sun && !opaque[t] && !shade[walls[k]]) L[i] = sunLevel;
           if (emit[t] > L[i]) L[i] = emit[t];
           const hell = y >= hellTop || (hellCeil && y >= hellCeil[x] - 1);
           if (liquid && liquid[k] && !(liquid[k] & 16)) { const e = (hell ? 0.9 : 0.55) + (liquid[k] & 15) * 0.05; if (e > L[i]) L[i] = e; }   // lava glows, water doesn't
@@ -57,7 +58,7 @@
             if (L[i] < amb) L[i] = amb;
           }
         }
-        if (opaque[t] || walls[k]) sun = false;
+        if (opaque[t] || shade[walls[k]]) sun = false;
       }
     }
     for (const s of sources) {

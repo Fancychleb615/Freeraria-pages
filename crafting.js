@@ -169,6 +169,17 @@
     // ---- sky update (v1.23): sky materials, the flying carpet, mage and summoner gear ----
     R("starstoneBar", 1, [["starstoneOre", 3]], "furnace"),
     R("sunplateWall", 4, [["sunplate", 1]], "workbench"),
+    // ---- builder's blocks (v1.25) ----
+    R("glass", 1, [["sand", 2]], "furnace"),
+    R("woodWindow", 2, [["glass", 2], ["plank", 1]], "workbench"),
+    R("redBrick", 2, [["dirt", 2], ["stone", 1]], "furnace"),
+    R("shingles", 4, [["plank", 2], ["stone", 2]], "workbench"),
+    R("polishedStone", 1, [["stone", 2]], "furnace"),
+    R("woodFence", 4, [["plank", 2]], "workbench"),
+    R("hangingLantern", 1, [["ironBar", 1], ["torch", 1]], "anvil"),
+    R("glassWall", 4, [["glass", 1]], "workbench"),
+    R("redBrickWall", 4, [["redBrick", 1]], "workbench"),
+    R("polishedStoneWall", 4, [["polishedStone", 1]], "workbench"),
     R("flyingCarpet", 1, [["wool", 20], ["feather", 10], ["goldBar", 5]], "anvil"),
     R("starweaveHelmet", 1, [["starstoneBar", 8], ["crystalShard", 6]], "anvil"),
     R("starweaveChest", 1, [["starstoneBar", 12], ["crystalShard", 10]], "anvil"),
