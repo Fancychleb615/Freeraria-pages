@@ -44,6 +44,11 @@
         const d = def(t);
         let tex = d.tex;
         if (d.texTop && (y === 0 || tiles[i - W] !== t)) tex = d.texTop;
+        if (t === T.PLATFORM) {                       // a rope or chain tied through the platform
+          const up = y > 0 ? tiles[i - W] : 0, dn = y < H - 1 ? tiles[i + W] : 0;
+          const rope = (up === T.ROPE ? 1 : 0) | (dn === T.ROPE ? 2 : 0), chain = (up === T.CHAIN ? 1 : 0) | (dn === T.CHAIN ? 2 : 0);
+          if (rope) tex = "platformRope" + rope; else if (chain) tex = "platformChain" + chain;
+        }
         if (tex && images[tex]) g.drawImage(images[tex], px, py, TS, TS);
         if (opaque[t]) {
           // thin shadow on edges that face open space, so blocks pop against walls

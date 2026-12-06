@@ -1389,7 +1389,11 @@
   function climbAtPlayer() {
     const tx = Math.floor((player.x + player.w / 2) / TS);
     const y0 = Math.floor(player.y / TS), y1 = Math.floor((player.y + player.h - 1) / TS);
-    for (let y = y0; y <= y1; y++) if (climbable(getTile(tx, y))) return tx;
+    for (let y = y0; y <= y1; y++) {
+      const t = getTile(tx, y);
+      if (climbable(t)) return tx;
+      if (t === T.PLATFORM && (climbable(getTile(tx, y - 1)) || climbable(getTile(tx, y + 1)))) return tx;   // tied through a platform
+    }
     return -1;
   }
   // is any part of this rect inside lava? (a tile with level L is filled from the bottom)

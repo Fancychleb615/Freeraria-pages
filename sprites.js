@@ -628,6 +628,39 @@
     }
     return c;
   }
+  // a platform with a rope (or chain) tied through it. mode: 1 = strand above, 2 = strand below, 3 = both.
+  // The strand runs behind the plank, then rope gets a crossed lashing and a knot, a chain a bolted iron bracket.
+  function joinedPlatform(plat, strand, mode, chain) {
+    const { c, g } = canvas();
+    if (mode & 2) g.drawImage(strand, 0, 3, 16, 13, 0, 3, 16, 13);         // hangs down from inside the plank
+    if (mode & 1) g.drawImage(strand, 0, 0, 16, 3, 0, 0, 16, 3);
+    g.drawImage(plat, 0, 0);
+    const px = (col, pts) => { g.fillStyle = col; for (const [x, y] of pts) g.fillRect(x, y, 1, 1); };
+    if (!chain) {
+      // two coils wrapped around the plank (light top, darker underside, dark ends), then a knot underneath
+      for (const by of [0, 2]) {
+        g.fillStyle = "#4e3a20"; g.fillRect(4, by, 1, 2); g.fillRect(11, by, 1, 2);
+        g.fillStyle = "#ecd09a"; g.fillRect(5, by, 6, 1);
+        g.fillStyle = "#a8834c"; g.fillRect(5, by + 1, 6, 1);
+        px("#c8a46a", [[6 + by, by], [8 + by / 2, by + 1]]);                 // twist marks
+      }
+      g.fillStyle = "#c8a46a"; g.fillRect(6, 4, 4, 1);
+      if (mode & 2) {
+        g.fillStyle = "#4e3a20"; g.fillRect(5, 5, 6, 1); g.fillRect(4, 6, 1, 1); g.fillRect(11, 6, 1, 1); g.fillRect(5, 7, 6, 1);
+        g.fillStyle = "#d8b47a"; g.fillRect(5, 6, 6, 1);
+        px("#ecd09a", [[6, 6], [7, 6]]);
+        px("#a8834c", [[9, 6], [10, 6]]);
+      }
+    } else {
+      // an iron bracket bolted over the plank, holding the chain's end link(s)
+      g.fillStyle = "#3a3e48"; g.fillRect(4, 0, 8, 5);
+      g.fillStyle = "#8a909b"; g.fillRect(5, 1, 6, 3);
+      g.fillStyle = "#c4c9d2"; g.fillRect(5, 1, 6, 1);
+      px("#2a2d34", [[6, 2], [9, 2]]);
+      if (mode & 2) { g.fillStyle = "#3a3e48"; g.fillRect(6, 5, 4, 1); g.fillRect(5, 6, 1, 2); g.fillRect(10, 6, 1, 2); g.fillStyle = "#b4bac4"; g.fillRect(6, 6, 1, 1); }
+    }
+    return c;
+  }
   function campfire() {
     return shape((x, y) => {
       if (y > 12 && (seg(x, y, 2, 15, 13, 12.5).d < 1 || seg(x, y, 3, 12.5, 14, 15).d < 1)) return "#7c5230";
@@ -2759,6 +2792,11 @@
     out.jungleGrass = over.jungleGrass || jungleGrass(out.mud);
     out.doorClosed = over.doorClosed || doorClosed(img.door);       // coloured from your Wood Door open.png
     out.doorOpen = over.doorOpen || doorOpen(img.door);
+    // platforms with a rope / chain tied through them (chunks.js picks these when a strand is above or below)
+    for (const m of [1, 2, 3]) {
+      out["platformRope" + m] = joinedPlatform(out.platform, out.rope, m, false);
+      out["platformChain" + m] = joinedPlatform(out.platform, out.chain, m, true);
+    }
     // hellstone ore sits in ash, not stone
     out.hellstone = over.hellstone || ore(out.ash, "#ff5a2a", "#ffd04a", "#8a1a10");
     if (over.skeleton) out.skeleton = over.skeleton; // otherwise skeletons are drawn in code
