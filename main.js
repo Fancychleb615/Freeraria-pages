@@ -66,7 +66,7 @@
   let touchPress = null, pendingTouchTap = null;
   // weather (weather.js): created once, reset when a game starts
   const weather = Weather.create({
-    TS: 16, getTile: (x, y) => getTile(x, y),
+    TS: 16, getTile: (x, y) => getTile(x, y), W: () => (world ? world.W : 1), H: () => (world ? world.H : 1),
     blocks: (id) => { const d = Items.TILES[id]; return !!(d && (d.solid || d.platform || d.opaque || d.tree)); },
     isSnow: (tx) => !!world && Biomes.at(world, tx) === Biomes.LIST[Biomes.SNOW],
     sfx: (n) => { if (music) music.sfx(n); }
@@ -179,6 +179,7 @@
     const i = y * world.W + x;
     if (world.tiles[i] === T.STORAGE_CHEST && id !== T.STORAGE_CHEST && chests) { if (openBox === i) closeBox(); chests.remove(i); }
     world.tiles[i] = id; mods.set(i, id);
+    weather.touch(x);
     if (liquids) liquids.touched(x, y);
     if (chunks) chunks.mark(x, y);
     if (mapui) mapui.markTile(x, y);
@@ -3143,19 +3144,29 @@
       }
     }
   }
+  let canopyBuf = new Float32Array(4 * 96);
   function drawCanopies(vx0, vy0, vx1, vy1) {
     const Wd = world.W, tiles = world.tiles;
+    const wet = weather.active();
+    let cn = 0;
+    // while it rains, remember each crown's shape so the rain lands on the leaves (x0, x1, top, droop at the edges)
+    const keep = (img, dx, dy, pine) => {
+      if (!wet || cn >= canopyBuf.length) return;
+      canopyBuf[cn++] = dx + img.width * 0.12; canopyBuf[cn++] = dx + img.width * 0.88;
+      canopyBuf[cn++] = dy + img.height * (pine ? 0.04 : 0.1); canopyBuf[cn++] = img.height * (pine ? 0.75 : 0.35);
+    };
     for (let y = Math.max(0, vy0 - 7); y <= Math.min(world.H - 1, vy1 + 4); y++) {
       for (let x = Math.max(0, vx0 - 3); x <= Math.min(Wd - 1, vx1 + 3); x++) {
         const c = def(tiles[y * Wd + x]).crown;
         if (!c) continue;
         const v = tileHash(x, y, 11), flip = tileHash(x, y, 12) < 0.5;
         const cx = x * TS + 8;
-        if (c === "oak") { const img = v < 0.5 ? images.oakCanopy : images.oakCanopy2; drawFlipped(img, cx - img.width / 2, y * TS + 18 - img.height, flip); }
-        else if (c === "pine") { const img = v < 0.5 ? images.pineCanopy : images.pineCanopy2; drawFlipped(img, cx - img.width / 2, y * TS - 10, flip); }
-        else if (c === "jungle") { const img = v < 0.5 ? images.jungleCanopy : images.jungleCanopy2; drawFlipped(img, cx - img.width / 2, y * TS - 24, flip); }
+        if (c === "oak") { const img = v < 0.5 ? images.oakCanopy : images.oakCanopy2; drawFlipped(img, cx - img.width / 2, y * TS + 18 - img.height, flip); keep(img, cx - img.width / 2, y * TS + 18 - img.height); }
+        else if (c === "pine") { const img = v < 0.5 ? images.pineCanopy : images.pineCanopy2; drawFlipped(img, cx - img.width / 2, y * TS - 10, flip); keep(img, cx - img.width / 2, y * TS - 10, true); }
+        else if (c === "jungle") { const img = v < 0.5 ? images.jungleCanopy : images.jungleCanopy2; drawFlipped(img, cx - img.width / 2, y * TS - 24, flip); keep(img, cx - img.width / 2, y * TS - 24); }
       }
     }
+    weather.setCanopies(canopyBuf, cn);
   }
   // closed: a full panel in its frame · open: frame on the hinge side + the panel swung out (decorative only)
   function drawDoor(id, d, x, y) {

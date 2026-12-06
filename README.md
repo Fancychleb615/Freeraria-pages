@@ -390,6 +390,16 @@ old terrain exactly, so the new caves only appear in newly created worlds.
   mining gear (E / right-click to trade) before moving on.
 - Zone mobs replace skeletons inside the mushroom and crystal caves. Each zone also has its own themed chest.
 
+### Windows that join up, faster rain (v1.27)
+- **Connected glass:** Glass blocks, Wooden Windows and the glass walls join with the same piece next to them: one big
+  pane with a frame only around the outside (no grid lines). Wooden Windows and Framed Glass Walls keep thin wooden
+  bars between panes. Glass walls round off their outside corners, so you can shape windows from squares: crosses,
+  diamonds, octagons, arches. (chunks.js picks `tex_mask_phase`: mask 1 up, 2 right, 4 down, 8 left; phase = x&1 | (y&1)<<1.)
+- New: **Sea Glass Wall** (teal stained glass: glass 2 + copper bar 1 → 8), **Framed Glass Wall** (glass 1 + plank 1 → 4),
+  **Red / Green Curtains** (wool 3 + mushroom / vine → 2; walk-through cloth, the top piece gets a curtain rod).
+- **Rain on slow PCs:** drops live in fixed arrays, the row where rain stops is cached per column, all streaks are one
+  draw call, and the amount of rain drops automatically when the frame rate falls. Rain now lands on tree leaves too.
+
 ### Weather (v1.26)
 `weather.js`: the host rolls the weather every few minutes (clear, rain or a thunderstorm) and sends it in its STATE
 (`wx`), like the clock. Everyone draws it locally:
