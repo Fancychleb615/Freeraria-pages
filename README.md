@@ -393,7 +393,8 @@ old terrain exactly, so the new caves only appear in newly created worlds.
 ### Windows that join up, faster rain (v1.27)
 - **Connected glass:** Glass blocks, Wooden Windows and the glass walls join with the same piece next to them: one big
   pane with a frame only around the outside (no grid lines). Wooden Windows and Framed Glass Walls keep thin wooden
-  bars between panes. Glass walls round off their outside corners, so you can shape windows from squares: crosses,
+  bars between panes. Glass and Sea Glass walls round off outside corners and turn stepped edges into straight 45° slopes
+  (the wall around shows in the cut corners), so you can shape windows from squares: crosses,
   diamonds, octagons, arches. (chunks.js picks `tex_mask_phase`: mask 1 up, 2 right, 4 down, 8 left; phase = x&1 | (y&1)<<1.)
 - New: **Sea Glass Wall** (teal stained glass: glass 2 + copper bar 1 → 8), **Framed Glass Wall** (glass 1 + plank 1 → 4),
   **Red / Green Curtains** (wool 3 + mushroom / vine → 2; walk-through cloth, the top piece gets a curtain rod).

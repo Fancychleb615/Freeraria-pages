@@ -199,8 +199,8 @@
     // clear: sunlight shines through it and you can see the sky (or the dark cave) behind it
     // auto: joins with the same wall next to it; outside corners are rounded off, so shapes like octagons, diamonds
     // and arches come out of plain squares
-    [W.GLASS]:     { name: "Glass Wall",       hard: 1,   drop: "glassWall",     tex: "glassWall",     color: "#8ab0cc", clear: 1, auto: 1 },
-    [W.SEA_GLASS]: { name: "Sea Glass Wall",   hard: 1,   drop: "seaGlassWall",  tex: "seaGlassWall",  color: "#3fa7a0", clear: 1, auto: 1 },
+    [W.GLASS]:     { name: "Glass Wall",       hard: 1,   drop: "glassWall",     tex: "glassWall",     color: "#8ab0cc", clear: 1, auto: 1, round: 1 },
+    [W.SEA_GLASS]: { name: "Sea Glass Wall",   hard: 1,   drop: "seaGlassWall",  tex: "seaGlassWall",  color: "#3fa7a0", clear: 1, auto: 1, round: 1 },
     [W.FRAMED_GLASS]: { name: "Framed Glass Wall", hard: 1, drop: "framedGlassWall", tex: "framedGlassWall", color: "#7a9ab0", clear: 1, auto: 1 },
     [W.RED_BRICK]: { name: "Red Brick Wall",   hard: 2.5, drop: "redBrickWall",  tex: "redBrickWall",  color: "#5a2418" },
     [W.POLISHED_STONE]: { name: "Polished Stone Wall", hard: 2.5, drop: "polishedStoneWall", tex: "polishedStoneWall", color: "#55565e" }

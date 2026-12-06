@@ -2523,61 +2523,84 @@
   // join the same piece (1 up, 2 right, 4 down, 8 left) and phase = (x & 1) | (y & 1) << 1 picks a quarter of a
   // 32x32 pattern, so the swirls and glints run on across a whole window instead of repeating every tile.
   // A frame is only drawn on sides that don't join; walls also round off outside corners.
-  const TAU = Math.PI * 2;
-  function mottle(X, Y) {              // 0..1, repeats every 32 px both ways (seamless)
-    return 0.5 + 0.24 * Math.sin(TAU * (X + Y * 0.5) / 32) + 0.15 * Math.sin(TAU * (2 * X - Y) / 32 + 1.3) +
-           0.1 * Math.sin(TAU * (3 * Y + X) / 32 + 0.4);
+  // Stained glass is cut into irregular cells with dark lead lines between them (a Voronoi pattern that repeats every
+  // 32 px, so it runs on seamlessly across a whole window); clear glass gets diagonal light streaks.
+  const CUT = 5;                       // how far an outside corner is rounded off (pixels from the corner)
+  const SEEDS = [[4, 5], [15, 2], [26, 6], [9, 14], [20, 13], [30, 18], [3, 24], [14, 26], [25, 27]];
+  function cellAt(X, Y) {              // -> [nearest seed, distance, gap to the second nearest]
+    let k = 0, d1 = 1e9, d2 = 1e9;
+    for (let i = 0; i < SEEDS.length; i++) {
+      const dx = ((SEEDS[i][0] - X + 48) % 32) - 16, dy = ((SEEDS[i][1] - Y + 48) % 32) - 16;
+      const d = dx * dx + dy * dy;
+      if (d < d1) { d2 = d1; d1 = d; k = i; } else if (d < d2) d2 = d;
+    }
+    return [k, Math.sqrt(d1), Math.sqrt(d2) - Math.sqrt(d1)];
   }
-  const GLINTS = [[6, 5], [7, 4], [8, 3], [21, 20], [22, 19], [12, 27], [27, 9], [28, 8]];
-  // style: { pane(X, Y, v) -> color, frame: "edge" | "wood", corners: round off outside corners, mullion: inner bars }
+  const rgbs = (c, f, a) => "rgba(" + Math.round(Math.min(255, c[0] * f)) + "," + Math.round(Math.min(255, c[1] * f)) + "," +
+                             Math.round(Math.min(255, c[2] * f)) + "," + (a == null ? 1 : a) + ")";
+  // a pane of stained glass: cells in a few shades, lighter toward the middle, with lead between them
+  function stained(pal, lead, alpha) {
+    return (X, Y) => {
+      const [k, d, gap] = cellAt(X, Y);
+      if (gap < 1.1) return lead;
+      const f = 1.18 - Math.min(1, d / 10) * 0.3 + (hp(X, Y, 77) - 0.5) * 0.08;
+      return rgbs(pal[k % pal.length], f, alpha);
+    };
+  }
+  // clear glass: a light tint with soft diagonal streaks of reflected light
+  function clearPane(tint, a, streak) {
+    return (X, Y) => {
+      const s = (X - Y + 64) % 32;
+      if (s === 3 || s === 4 || s === 8) return streak;
+      return rgbs(tint, 1 + (s < 12 ? 0.05 : 0), a);
+    };
+  }
+  // style: { pane(X, Y) -> color, frame: "edge" | "wood", edge / rim colors, corners: round off outside corners }
   function glassPiece(style, mask, phase) {
     const { c, g } = canvas();
     const ox = (phase & 1) * 16, oy = (phase >> 1) * 16;
     const up = mask & 1, rt = mask & 2, dn = mask & 4, lf = mask & 8;
+    const wood = style.frame === "wood";
     for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
-      const X = ox + x, Y = oy + y;
-      let col = style.pane(X, Y, mottle(X, Y));
-      if (GLINTS.some(([gx, gy]) => gx === X && gy === Y)) col = style.glint || "rgba(255,255,255,0.8)";
-      if (col) { g.fillStyle = col; g.fillRect(x, y, 1, 1); }
-    }
-    const px = (col, x, y, w, h) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
-    if (style.frame === "wood") {
-      // a wooden frame round the outside, thin bars where panes meet
-      const W1 = "#563517", W2 = "#8a5a2b", W3 = "#c99058";
-      if (!up) { px(W1, 0, 0, 16, 1); px(W3, 0, 1, 16, 1); } else if (style.mullion) px(W2, 0, 0, 16, 1);
-      if (!dn) { px(W2, 0, 14, 16, 1); px(W1, 0, 15, 16, 1); } else if (style.mullion) px(W1, 0, 15, 16, 1);
-      if (!lf) { px(W1, 0, 0, 1, 16); px(W3, 1, up ? 0 : 1, 1, dn ? 16 : 14); } else if (style.mullion) px(W2, 0, 0, 1, 16);
-      if (!rt) { px(W2, 14, up ? 0 : 1, 1, dn ? 16 : 14); px(W1, 15, 0, 1, 16); } else if (style.mullion) px(W1, 15, 0, 1, 16);
-    } else {
-      // a thin dark lead frame with a soft inner highlight
-      const D = style.edge || "#1a1622", HI = style.hi || "rgba(255,255,255,0.28)";
-      if (!up) { px(D, 0, 0, 16, 1); px(HI, 1, 1, 14, 1); }
-      if (!dn) { px(D, 0, 15, 16, 1); }
-      if (!lf) { px(D, 0, 0, 1, 16); px(HI, 1, 1, 1, 14); }
-      if (!rt) { px(D, 15, 0, 1, 16); }
-    }
-    if (style.corners) {
-      // round off corners where both sides are open: a dark diagonal, so squares turn into octagons and diamonds
-      const D = style.edge || "#1a1622";
-      for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
-        const tl = !up && !lf && x + y < 5, tr = !up && !rt && (15 - x) + y < 5;
-        const bl = !dn && !lf && x + (15 - y) < 5, br = !dn && !rt && (15 - x) + (15 - y) < 5;
-        if (tl || tr || bl || br) { g.fillStyle = D; g.fillRect(x, y, 1, 1); }
+      // distance to the nearest open edge (or rounded corner); negative = cut away
+      let d = 99;
+      if (!up) d = Math.min(d, y);
+      if (!dn) d = Math.min(d, 15 - y);
+      if (!lf) d = Math.min(d, x);
+      if (!rt) d = Math.min(d, 15 - x);
+      if (style.corners) {
+        // bits 16/32/64/128 (top-left, top-right, bottom-left, bottom-right): the edge steps on diagonally there,
+        // so cut the whole corner off and the steps of a diamond or octagon join into one straight slope
+        if (!up && !lf) d = Math.min(d, x + y - (mask & 16 ? 15 : CUT));
+        if (!up && !rt) d = Math.min(d, (15 - x) + y - (mask & 32 ? 15 : CUT));
+        if (!dn && !lf) d = Math.min(d, x + (15 - y) - (mask & 64 ? 15 : CUT));
+        if (!dn && !rt) d = Math.min(d, (15 - x) + (15 - y) - (mask & 128 ? 15 : CUT));
       }
+      if (d < 0) continue;
+      let col;
+      if (wood) {
+        // a wooden frame round the outside (lit from the top left), thin bars where panes meet
+        const inner = (up && y === 0) || (lf && x === 0), inner2 = (dn && y === 15) || (rt && x === 15);
+        if (d === 0) col = "#3e2610";
+        else if (d === 1) col = (!up && y === 1) || (!lf && x === 1) ? "#c99058" : "#7a4e24";
+        else if (inner) col = "#a06a34";
+        else if (inner2) col = "#6a4220";
+        else col = style.pane(ox + x, oy + y);
+      } else if (d === 0) col = style.edge;
+      else if (d === 1 && style.rim) col = style.rim;
+      else col = style.pane(ox + x, oy + y);
+      if (col) { g.fillStyle = col; g.fillRect(x, y, 1, 1); }
     }
     return c;
   }
+  const SEA = [[54, 160, 150], [40, 128, 128], [70, 182, 166], [46, 140, 156], [88, 196, 176], [36, 112, 118]];
   const GLASS_STYLES = {
-    // clear blue glass block: frame-less, just a light rim on the open sides
-    glass: { pane: (X, Y, v) => (v > 0.82 ? "rgba(230,248,255,0.42)" : "rgba(170,215,255," + (0.16 + v * 0.14).toFixed(3) + ")"),
-             edge: "rgba(90,130,170,0.8)", hi: "rgba(235,248,255,0.7)" },
-    woodWindow: { pane: (X, Y, v) => (v > 0.8 ? "rgba(225,245,255,0.5)" : "rgba(150,200,235," + (0.24 + v * 0.16).toFixed(3) + ")"),
-                  frame: "wood", mullion: 1 },
-    glassWall: { pane: (X, Y, v) => (v > 0.8 ? "rgba(220,242,255,0.38)" : "rgba(140,195,235," + (0.14 + v * 0.14).toFixed(3) + ")"), corners: 1 },
-    seaGlassWall: { pane: (X, Y, v) => ["#215f60", "#2b7b78", "#379590", "#4fb2a8", "#78d0c2"][Math.max(0, Math.min(4, Math.floor(v * 5)))],
-                    glint: "#d8fff6", corners: 1, edge: "#10201f" },
-    framedGlassWall: { pane: (X, Y, v) => (v > 0.8 ? "rgba(220,242,255,0.42)" : "rgba(130,185,225," + (0.18 + v * 0.14).toFixed(3) + ")"),
-                       frame: "wood", mullion: 1 }
+    // clear glass block: a pale rim on the open sides, no lines inside a window
+    glass: { pane: clearPane([170, 215, 250], 0.26, "rgba(235,248,255,0.55)"), edge: "rgba(215,238,255,0.85)", rim: "rgba(120,165,205,0.45)" },
+    woodWindow: { pane: clearPane([160, 205, 240], 0.34, "rgba(235,248,255,0.6)"), frame: "wood" },
+    glassWall: { pane: clearPane([150, 200, 240], 0.32, "rgba(230,245,255,0.55)"), edge: "#22262e", rim: "#7c8a98", corners: 1 },
+    seaGlassWall: { pane: stained(SEA, "#12302f"), edge: "#0c1a1a", rim: "#245a56", corners: 1 },
+    framedGlassWall: { pane: clearPane([140, 190, 230], 0.36, "rgba(230,245,255,0.55)"), frame: "wood" }
   };
   // curtains: soft vertical folds; the top piece hangs from a brass rod
   function curtain(base, light, dark, top) {
@@ -2856,5 +2879,11 @@
     return out;
   }
 
-  window.Sprites = { OVERRIDES, buildAll, darken, avgColor };
+  // a glass piece that isn't made up front (the diagonal-slope shapes): made the first time a chunk needs it
+  function glassVariant(key, mask, phase) {
+    const st = GLASS_STYLES[key];
+    return st ? glassPiece(st, mask, phase) : null;
+  }
+
+  window.Sprites = { OVERRIDES, buildAll, darken, avgColor, glassVariant };
 })();
